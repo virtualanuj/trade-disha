@@ -19,8 +19,8 @@ def conn(tmp_path: Path) -> sqlite3.Connection:
     return connect(tmp_path / "db.sqlite", [])
 
 
-def _at(monkeypatch: pytest.MonkeyPatch, *when: int) -> None:
-    ms = ist_to_ms(datetime(*when, tzinfo=IST))  # type: ignore[arg-type,misc]
+def _at(monkeypatch: pytest.MonkeyPatch, y: int, mo: int, d: int, h: int, mi: int) -> None:
+    ms = ist_to_ms(datetime(y, mo, d, h, mi, tzinfo=IST))
     monkeypatch.setattr(module, "epoch_ms_now", lambda: ms)
 
 

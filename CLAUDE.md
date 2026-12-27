@@ -27,7 +27,7 @@ The frontend uses npm in `frontend/`.
 make setup      # uv sync, npm install, install the pre-commit hook
 make backend    # API on http://127.0.0.1:8000, reload on change
 make frontend   # Vite on http://localhost:5173, proxies /api and /ws to the backend
-make dev        # both at once (backend in the background; Ctrl-C stops the frontend)
+make dev        # both at once (the backend stops when the frontend does, or on Ctrl-C)
 make start      # build the app's bundle (dist/<app>/) and run it on :8000, the repo as home
 make start APP=nse      # the NSE-only app; APP=shares, APP=bullion the other lean ones (also on
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
@@ -351,7 +351,7 @@ Things that are easy to get wrong, by package.
   its pieces (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`, `paper`,
   `gift`; bullion's `tracker`, `desk`, `world`; macro's `tracker`) are `None` until
   then, as are the session's `provider` and `hub`. `provider` is the hub's `exchange_feed` stream,
-  read-only; a test that needs a connected feed patches `session.health`.
+  read-only; a test that needs a connected feed calls `testsupport:app.py:connected(session)`.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
   `Session.feed_live()`, each part's `track_gaps()` and spec §4. The app's first market
@@ -599,14 +599,20 @@ generation. Within a package the layering holds by convention: `api` depends on 
   (`spec §8.5`), never an enhancement or milestone number: those are in plan.md and git.
 
 - Python 3.12, ruff with a broad rule set including `ANN` (annotate everything), `T20`
-  (no `print`) and `PL` with at most 8 arguments, line length 100, mypy strict with the
-  pydantic plugin over every package's `src` and `tests`. pytest uses
+  (no `print`), `DTZ` (no date or time without its zone) and `PL` with at most 8 arguments, line
+  length 100, mypy strict with the pydantic plugin over every package's `src` and `tests`. No
+  `type: ignore` in a test or in testsupport (`core:tests/test_typed_tests.py`): give a helper
+  real parameters, a `TypedDict`, or change a whole object with `dataclasses.replace`. A package's
+  `pyproject.toml` lists the libraries its code imports and no other (the boundary test checks):
+  `uv add --package tradedisha-<name> <library>`, then `uv sync`. pytest uses
   `--import-mode=importlib`, so a test folder has no `__init__.py` and test modules import
   only from `tradedisha.*`.
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
 - **A test lives in the lowest place that can run it** (spec §29.2): its package, then its market's
   lean app (`apps/<app>/tests`), and `apps/full/tests` only for two markets at once or the whole
-  suite. The `client` and `settings` fixtures start the app whose folder the test is in.
+  suite. A book of paper trades is tested in `trade` on signals made by hand
+  (`testsupport:trade_book.py:BookHarness`); a market's tests keep what the trade takes from that
+  market. The `client` and `settings` fixtures start the app whose folder the test is in.
 - `make test` (`testsupport:affected.py`, spec §29.1) picks tests by the code they run (testmon) and
   the definitions they import. A test that reads the repository's files as text goes in its
   `READS` table with what it reads (`core:tests/test_reads.py` checks). Never pass testmon
@@ -616,7 +622,8 @@ generation. Within a package the layering holds by convention: `api` depends on 
   testsupport depends on core alone, so the app gates can load it: `testsupport:app.py` (core
   only) gives the `client` fixture's typed state (`app_state`, `feed_session`), `publish`,
   `on_loop` (every write to a running app's database goes through it: from the test's own thread
-  it can land inside the feed's transaction), and `wait_until` / `eventually`: wait for a
+  it can land inside the feed's transaction), `stand_in` (one thing in place of another on an
+  object made for the test), and `wait_until` / `eventually`: wait for a
   condition, never sleep for a guess. A market's or connector's helpers go in its own module,
   which imports it (`testsupport:nse.py`: `nse_of`, `wait_for_chain`, `hold_option_prices`, ...;
   `shares.py`: `shares_of`; `bullion.py`: `bullion_of`; `macro.py`: `macro_of`), never in

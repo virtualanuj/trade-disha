@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -46,28 +48,26 @@ DAY = date(2026, 12, 8)
 T0 = ist_ms(DAY, 10, 0)
 
 
-def _signal(**changes: object) -> Signal:
-    base: dict[str, object] = {
-        "id": "s",
-        "index": "GOLD",
-        "ts": T0 + 10_000,
-        "minute_ts": T0 - M,
-        "direction": "BUY_FUT",
-        "key": "MCX_FO|1",
-        "strike": 0.0,
-        "expiry": "2027-02-05",
-        "lot_size": 100,
-        "entry": 1000.0,
-        "target": 1020.0,
-        "stop": 990.0,
-        "bias": 0.7,
-        "shadow": False,
-        "spread_pct": None,
-        "delta": None,
-        "groups": {},
-        "factors": {},
-    }
-    return Signal(**{**base, **changes})  # type: ignore[arg-type]
+SIGNAL = Signal(
+    id="s",
+    index="GOLD",
+    ts=T0 + 10_000,
+    minute_ts=T0 - M,
+    direction="BUY_FUT",
+    key="MCX_FO|1",
+    strike=0.0,
+    expiry="2027-02-05",
+    lot_size=100,
+    entry=1000.0,
+    target=1020.0,
+    stop=990.0,
+    bias=0.7,
+    shadow=False,
+    spread_pct=None,
+    delta=None,
+    groups={},
+    factors={},
+)
 
 
 def _bars(*hlc: tuple[float, float, float], start: int = T0 + M) -> list[Bar]:
@@ -147,7 +147,7 @@ def test_a_session_ends_at_its_close_on_the_day_the_signal_fired() -> None:
 
 
 def test_levels_are_as_fired_or_a_fixed_share_of_the_entry_on_the_signals_side() -> None:
-    long, short = _signal(), _signal(direction="SELL_FUT", target=980.0, stop=1010.0)
+    long, short = SIGNAL, replace(SIGNAL, direction="SELL_FUT", target=980.0, stop=1010.0)
     assert levels_of(long) == Levels(1020.0, 990.0)
     assert levels_of(long, stop_pct=0.5, reward_risk=3.0) == Levels(1015.0, 995.0)
     assert levels_of(short, stop_pct=0.5, reward_risk=3.0) == Levels(985.0, 1005.0)
@@ -157,21 +157,24 @@ def test_levels_are_as_fired_or_a_fixed_share_of_the_entry_on_the_signals_side()
 
 
 def test_net_is_one_lot_after_the_cost_and_r_is_its_share_of_the_risk() -> None:
-    long = scored(_signal(), Outcome("target", 1020.0, T0, 1020.0, 1000.0), LONG, cost=100.0)
+    long = scored(SIGNAL, Outcome("target", 1020.0, T0, 1020.0, 1000.0), LONG, cost=100.0)
     assert (long.net, long.r) == (1900.0, 1.9)
     short = scored(
-        _signal(direction="SELL_FUT"), Outcome("stop", 1010.0, T0, 1000.0, 1010.0), SHORT, cost=0.0
+        replace(SIGNAL, direction="SELL_FUT"),
+        Outcome("stop", 1010.0, T0, 1000.0, 1010.0),
+        SHORT,
+        cost=0.0,
     )
     assert (short.net, short.r) == (-1000.0, -1.0)
     # a bought put gains as its own price rises, whichever way the index went
-    put = _signal(direction="BUY_PE", lot_size=75, entry=100.0)
+    put = replace(SIGNAL, direction="BUY_PE", lot_size=75, entry=100.0)
     row = scored(put, Outcome("target", 120.0, T0, 120.0, 100.0), Levels(120.0, 90.0), cost=60.0)
     assert row.net == 1440.0
     assert row.r == pytest.approx(1.92)
 
 
 def _row(net: float, day: date = DAY, result: str = "neither", **facts: float) -> Scored:
-    s = _signal(ts=ist_ms(day, 10, 0))
+    s = replace(SIGNAL, ts=ist_ms(day, 10, 0))
     return Scored(s, Outcome(result, 0.0, s.ts + M, 0.0, 0.0), LONG, net, net / 1000.0, facts)
 
 
@@ -216,7 +219,7 @@ def test_bands_name_their_edges() -> None:
 
 def test_one_at_a_time_skips_a_signal_fired_while_an_earlier_one_is_open() -> None:
     def at(minute: int, held: int) -> Scored:
-        s = _signal(id=f"s{minute}", ts=T0 + minute * M)
+        s = replace(SIGNAL, id=f"s{minute}", ts=T0 + minute * M)
         out = Outcome("neither", 0.0, T0 + (minute + held) * M, 0.0, 0.0)
         return Scored(s, out, LONG, 0.0, 0.0, {})
 
@@ -226,7 +229,7 @@ def test_one_at_a_time_skips_a_signal_fired_while_an_earlier_one_is_open() -> No
 
 def test_drift_is_the_move_in_the_signals_favour_by_a_time() -> None:
     bars = _bars((1001, 999, 1000), (1006, 1000, 1005), (1011, 1004, 1010))
-    long, short = _signal(), _signal(direction="SELL_FUT")
+    long, short = SIGNAL, replace(SIGNAL, direction="SELL_FUT")
     assert drift(bars, long, 3) == pytest.approx(0.5)  # the last close by three minutes on
     assert drift(bars, short, 4) == pytest.approx(-1.0)
     assert drift(bars, long, 30) is None  # the bars end long before then: a gap, or the close
@@ -235,12 +238,12 @@ def test_drift_is_the_move_in_the_signals_favour_by_a_time() -> None:
 def test_a_futures_signal_knows_how_busy_wide_and_late_its_market_was() -> None:
     before = [Bar(T0 - (31 - i) * M, 1002.0, 998.0, 990.0 + i / 3, 10) for i in range(30)]
     fired_in = Bar(T0 - M, 1003.0, 997.0, 1000.0, 40)
-    facts = future_facts(_signal(), [*before, fired_in])
+    facts = future_facts(SIGNAL, [*before, fired_in])
     assert facts["volume_ratio"] == pytest.approx(4.0)
     assert facts["range_pct"] == pytest.approx(0.6)  # 1003 to 997 over the half hour
     # the ten minutes before: from the close at 09:49 (996.67) to the close it fired on
     assert facts["pre_move_pct"] == pytest.approx(100 * (1000.0 - (990.0 + 20 / 3)) / 1000.0)
-    assert future_facts(_signal(), [fired_in]) == {}
+    assert future_facts(SIGNAL, [fired_in]) == {}
 
 
 # -- reading the record ---------------------------------------------------------------
@@ -260,7 +263,7 @@ def _breakdown() -> str:
     )
 
 
-def _add_signal(conn: object, sid: str, **cols: object) -> None:
+def _add_signal(conn: sqlite3.Connection, sid: str, **cols: object) -> None:
     row: dict[str, object] = {
         "id": sid,
         "idx": "NIFTY",
@@ -290,7 +293,7 @@ def _add_signal(conn: object, sid: str, **cols: object) -> None:
     }
     names = ", ".join(row)
     marks = ", ".join("?" for _ in row)
-    conn.execute(f"INSERT INTO signals ({names}) VALUES ({marks})", tuple(row.values()))  # type: ignore[attr-defined]
+    conn.execute(f"INSERT INTO signals ({names}) VALUES ({marks})", tuple(row.values()))
 
 
 def test_signals_are_read_with_their_groups_and_the_factors_that_read_ok(tmp_path: Path) -> None:
@@ -322,7 +325,7 @@ def test_signals_are_read_with_their_groups_and_the_factors_that_read_ok(tmp_pat
     assert (fut.id, fut.short, fut.side) == ("fut", True, -1)
 
 
-def _add_outcome(conn: object, sid: str, result: str, **cols: object) -> None:
+def _add_outcome(conn: sqlite3.Connection, sid: str, result: str, **cols: object) -> None:
     row: dict[str, object] = {
         "signal_id": sid,
         "end_ts": T0 + 30 * M,
@@ -341,11 +344,11 @@ def _add_outcome(conn: object, sid: str, result: str, **cols: object) -> None:
     }
     names = ", ".join(row)
     marks = ", ".join("?" for _ in row)
-    conn.execute(f"INSERT INTO signal_outcomes ({names}) VALUES ({marks})", tuple(row.values()))  # type: ignore[attr-defined]
+    conn.execute(f"INSERT INTO signal_outcomes ({names}) VALUES ({marks})", tuple(row.values()))
 
 
-def _add_chain(conn: object, minute: int, ce: float, pe: float) -> None:
-    conn.execute(  # type: ignore[attr-defined]
+def _add_chain(conn: sqlite3.Connection, minute: int, ce: float, pe: float) -> None:
+    conn.execute(
         "INSERT INTO chain_minutes (idx, minute_ts, strike, ce_ltp, pe_ltp, ce_iv, pe_iv, atm)"
         " VALUES ('NIFTY', ?, 25000, ?, ?, 0.12, 0.13, 25000)",
         (T0 + minute * M, ce, pe),
@@ -399,7 +402,8 @@ def test_bars_come_from_the_candles_and_an_options_from_the_chains_closes(
 
 
 def test_an_options_signal_is_sliced_by_what_decides_an_options_price() -> None:
-    s = _signal(
+    s = replace(
+        SIGNAL,
         index="NIFTY",
         direction="BUY_PE",
         ts=ist_ms(DAY, 11, 5),
@@ -428,16 +432,19 @@ def test_an_options_signal_is_sliced_by_what_decides_an_options_price() -> None:
         "groups": "mixed",
         "future's volume": None,  # not known of this one: left out of that table
     }
-    on_expiry = Scored(_signal(index="NIFTY", expiry=DAY.isoformat()), row.outcome, LONG, 0, 0, {})
+    on_expiry = Scored(
+        replace(SIGNAL, index="NIFTY", expiry=DAY.isoformat()), row.outcome, LONG, 0, 0, {}
+    )
     assert OPTION_SLICES["expiry day"](on_expiry) == "expiry day"
     assert OPTION_SLICES["move before"](on_expiry) is None  # not recorded: left out
     assert OPTION_SLICES["part of day"](on_expiry) == "09:15-11:00"
-    late = Scored(_signal(ts=ist_ms(DAY, 21, 5)), row.outcome, LONG, 0, 0, {})
+    late = Scored(replace(SIGNAL, ts=ist_ms(DAY, 21, 5)), row.outcome, LONG, 0, 0, {})
     assert FUTURE_SLICES["session"](late) == "20-24 US, late"
 
 
 def test_a_futures_signal_is_sliced_by_its_session_and_the_votes_on_its_side() -> None:
-    s = _signal(
+    s = replace(
+        SIGNAL,
         direction="SELL_FUT",
         ts=ist_ms(DAY, 19, 30),
         bias=-0.72,
@@ -468,9 +475,11 @@ def test_a_futures_signal_is_sliced_by_its_session_and_the_votes_on_its_side() -
 # -- a run ----------------------------------------------------------------------------
 
 
-def _candle(conn: object, key: str, minute: int, hlc: tuple[float, float, float]) -> None:
+def _candle(
+    conn: sqlite3.Connection, key: str, minute: int, hlc: tuple[float, float, float]
+) -> None:
     h, low, c = hlc
-    conn.execute(  # type: ignore[attr-defined]
+    conn.execute(
         "INSERT INTO candles_1m (key, minute_ts, o, h, l, c, v) VALUES (?, ?, ?, ?, ?, ?, 10)",
         (key, T0 + minute * M, c, h, low, c),
     )

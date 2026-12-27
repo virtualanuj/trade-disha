@@ -56,7 +56,7 @@ def parse_company_events(data: Any) -> list[CompanyEvent]:  # noqa: ANN401 -- th
 
 def _day(text: str | None) -> date | None:
     try:
-        return datetime.strptime(text or "", "%d %b %Y").date()
+        return datetime.strptime(text or "", "%d %b %Y").date()  # noqa: DTZ007 (a day, no time)
     except ValueError:
         return None
 

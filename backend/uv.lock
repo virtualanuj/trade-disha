@@ -931,7 +931,6 @@ version = "0.1.0"
 source = { editable = "packages/bullion" }
 dependencies = [
     { name = "fastapi" },
-    { name = "httpx" },
     { name = "pydantic" },
     { name = "tradedisha-core" },
     { name = "tradedisha-macro" },
@@ -940,7 +939,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-macro", editable = "packages/macro" },
@@ -974,6 +972,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
     { name = "segno" },
+    { name = "starlette" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -985,6 +984,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "segno", specifier = ">=1.6.6" },
+    { name = "starlette", specifier = ">=1.10.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 
@@ -993,6 +993,7 @@ name = "tradedisha-ctrader"
 version = "0.1.0"
 source = { editable = "packages/ctrader" }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
     { name = "tradedisha-core" },
@@ -1001,6 +1002,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "tradedisha-core", editable = "packages/core" },
@@ -1012,13 +1014,13 @@ name = "tradedisha-macro"
 version = "0.1.0"
 source = { editable = "packages/macro" }
 dependencies = [
-    { name = "httpx" },
+    { name = "pydantic" },
     { name = "tradedisha-core" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pydantic", specifier = ">=2.9" },
     { name = "tradedisha-core", editable = "packages/core" },
 ]
 
@@ -1028,7 +1030,6 @@ version = "0.1.0"
 source = { editable = "packages/nse" }
 dependencies = [
     { name = "fastapi" },
-    { name = "httpx" },
     { name = "pydantic" },
     { name = "tradedisha-core" },
     { name = "tradedisha-macro" },
@@ -1037,7 +1038,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-macro", editable = "packages/macro" },
@@ -1049,7 +1049,6 @@ version = "0.1.0"
 source = { editable = "packages/shares" }
 dependencies = [
     { name = "fastapi" },
-    { name = "httpx" },
     { name = "pydantic" },
     { name = "tradedisha-core" },
 ]
@@ -1057,7 +1056,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "tradedisha-core", editable = "packages/core" },
 ]
@@ -1067,18 +1065,24 @@ name = "tradedisha-testsupport"
 version = "0.1.0"
 source = { editable = "packages/testsupport" }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "packaging" },
+    { name = "pydantic" },
     { name = "pytest" },
+    { name = "starlette" },
     { name = "tradedisha-core" },
     { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "packaging", specifier = ">=26.3" },
+    { name = "pydantic", specifier = ">=2.9" },
     { name = "pytest", specifier = ">=8.3" },
+    { name = "starlette", specifier = ">=1.10.0" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "websockets", specifier = ">=17.4" },
 ]
@@ -1105,16 +1109,20 @@ name = "tradedisha-upstox"
 version = "0.1.0"
 source = { editable = "packages/upstox" }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "protobuf" },
+    { name = "pydantic" },
     { name = "tradedisha-core" },
     { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "protobuf", specifier = ">=7.36.2" },
+    { name = "pydantic", specifier = ">=2.9" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "websockets", specifier = ">=17.4" },
 ]

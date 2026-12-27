@@ -35,8 +35,8 @@ class Clock:
     def __call__(self) -> int:
         return self.ms
 
-    def at(self, *when: int) -> None:
-        self.ms = ist_to_ms(datetime(*when, tzinfo=IST))  # type: ignore[arg-type,misc]
+    def at(self, y: int, mo: int, d: int, h: int, mi: int, s: int = 0) -> None:
+        self.ms = ist_to_ms(datetime(y, mo, d, h, mi, s, tzinfo=IST))
 
 
 @pytest.fixture

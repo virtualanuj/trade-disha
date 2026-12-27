@@ -12,12 +12,13 @@ from urllib.parse import unquote
 import httpx
 import pytest
 
-from tradedisha.core.feed.provider import FeedHealth, SubscriptionChange
+from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.market.candles import CandleStore
 from tradedisha.core.market.session import Session
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.shares.market.part import ShareListError
 from tradedisha.shares.store.picks import Pick, PickStore
+from tradedisha.testsupport.app import connected
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.session import make_session, play_out
 from tradedisha.testsupport.share_market import (
@@ -147,7 +148,7 @@ async def test_an_outage_is_logged_and_the_open_share_is_repaired(tmp_path: Path
     session, driven, asked = live_session(tmp_path)
     part = shares_of(session)
     await part.load(DAY)
-    session.health = lambda: FeedHealth("connected", None, 0, 0, "upstox")  # type: ignore[method-assign]
+    connected(session)
     watch = part.watch(RELIANCE)
     publish_share(session, driven, RELIANCE, at(10, 1), 2_950.0)
     await part.fetch_minutes(RELIANCE)
@@ -176,7 +177,7 @@ async def test_a_silence_no_timer_pass_saw_is_logged_on_the_next_tick(tmp_path: 
     session, driven, _ = live_session(tmp_path)
     part = shares_of(session)
     await part.load(DAY)
-    session.health = lambda: FeedHealth("connected", None, 0, 0, "upstox")  # type: ignore[method-assign]
+    connected(session)
     watch = part.watch(RELIANCE)
     publish_share(session, driven, RELIANCE, at(10, 1), 2_950.0)
     await part.fetch_minutes(RELIANCE)

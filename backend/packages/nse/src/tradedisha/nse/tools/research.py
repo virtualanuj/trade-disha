@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from tradedisha.core.appsettings import load_settings
-from tradedisha.core.clock import ms_to_ist
+from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections.connector import ConnectorDeclaration, installed_connectors
 from tradedisha.core.connections.sources import InstrumentSource, LoginNeededError
@@ -142,7 +142,7 @@ def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
             days,
             instruments=instrument_files(settings),
             out_dir=out,
-            today=date.today(),
+            today=ms_to_ist(epoch_ms_now()).date(),
             kept=kept_files(settings),
         )
     except LoginNeededError as e:

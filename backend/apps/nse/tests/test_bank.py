@@ -11,7 +11,6 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at
-from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.paper_trade import PaperError
 
 NEXT_DAY = date(2026, 11, 13)  # after the harness's Thursday
@@ -140,15 +139,15 @@ def test_withdrawing_more_than_is_free_leaves_nothing_to_trade_with() -> None:
 
 
 def test_trades_from_before_the_bank_never_count() -> None:
-    h = IndexPaperHarness()  # no bank: a trade from before there was one
+    h = IndexPaperHarness(funded=False)  # a trade from before there was a bank
     old = h.open(fill=101.0)
     h.now = at(10, 5)
     h.tick(old.instrument_key, 120.0)
     h.paper.close_manual(old.id)
-    assert h.paper.store.get(old.id) is not None
-    assert not h.paper.store.get(old.id).banked  # type: ignore[union-attr]
-    bank = PaperBank(h.conn, lambda: h.trade.bank, h.clock.today)
-    s = bank.summary()
+    stored = h.paper.store.get(old.id)
+    assert stored is not None
+    assert not stored.banked
+    s = h.bank.summary()
     assert (s.realised, s.blocked, s.balance) == (0.0, 0.0, 2_500_000.0)
 
 
@@ -216,13 +215,12 @@ def test_the_opening_deposit_comes_first_whatever_the_clocks() -> None:
 
 
 def test_a_trade_the_bank_did_not_fund_is_not_on_the_statement() -> None:
-    h = IndexPaperHarness()
+    h = IndexPaperHarness(funded=False)
     old = h.open(fill=101.0)
     h.now = at(10, 5)
     h.tick(old.instrument_key, 120.0)
     h.paper.close_manual(old.id)
-    bank = PaperBank(h.conn, lambda: h.trade.bank, h.clock.today)
-    assert [r.kind for r in bank.statement()] == ["OPEN"]
+    assert [r.kind for r in h.bank.statement()] == ["OPEN"]
 
 
 def test_filters_keep_the_running_figures_of_the_whole_history() -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -22,6 +24,15 @@ from tradedisha.core.market.candles import MINUTE_MS
 P = Bullion()  # window 30 min, PCR ± 5 strikes, full: PCR 0.15, walls 2 strikes, skew 1.5 pts
 STEP = 1_000.0
 STRIKES = [float(s) for s in range(230_000, 251_000, 1_000)]
+
+
+class Readings(TypedDict, total=False):
+    """A minute's readings by strike, as `_minute` takes them; one left out has none."""
+
+    call_oi: dict[float, int]
+    put_oi: dict[float, int]
+    call_iv: dict[float, float]
+    put_iv: dict[float, float]
 
 
 def _minute(
@@ -56,9 +67,14 @@ def _even(oi: int) -> dict[float, int]:
     return dict.fromkeys(STRIKES, oi)
 
 
-def _span(first: dict[str, object], last: dict[str, object], **kw: object) -> list[ChainMinute]:
-    """31 minutes: `first` at minute 0, `last` from minute 1 to 30."""
-    return [_minute(0, **first, **kw)] + [_minute(i, **last, **kw) for i in range(1, 31)]  # type: ignore[arg-type]
+def _span(
+    first: Readings, last: Readings, call_oi: dict[float, int] | None = None
+) -> list[ChainMinute]:
+    """31 minutes: `first` at minute 0, `last` from minute 1 to 30; `call_oi` in all of them."""
+    same: Readings = {} if call_oi is None else {"call_oi": call_oi}
+    start: Readings = {**same, **first}
+    rest: Readings = {**same, **last}
+    return [_minute(0, **start)] + [_minute(i, **rest) for i in range(1, 31)]
 
 
 # -- PCR ------------------------------------------------------------------------------
@@ -101,7 +117,7 @@ def test_pcr_ignores_strikes_with_no_oi_and_is_none_without_call_oi() -> None:
 # -- the walls ---------------------------------------------------------------------------
 
 
-def _walls(put: float, call: float) -> dict[str, object]:
+def _walls(put: float, call: float) -> Readings:
     return {
         "put_oi": {**_even(100), put: 900},
         "call_oi": {**_even(100), call: 800},
@@ -109,7 +125,7 @@ def _walls(put: float, call: float) -> dict[str, object]:
 
 
 def test_walls_are_the_most_oi_below_and_above_the_price() -> None:
-    w = walls_at(_minute(0, **_walls(237_000.0, 243_000.0)))  # type: ignore[arg-type]
+    w = walls_at(_minute(0, **_walls(237_000.0, 243_000.0)))
     assert (w.put, w.put_oi, w.call, w.call_oi) == (237_000.0, 900, 243_000.0, 800)
 
 
@@ -126,16 +142,14 @@ def test_walls_moving_up_read_bullish() -> None:
 
 def test_a_close_beyond_the_call_wall_is_a_full_bullish_vote() -> None:
     walls = _walls(237_000.0, 243_000.0)
-    history = [_minute(0, **walls)] + [  # type: ignore[arg-type]
-        _minute(i, price=243_600.0, **_walls(240_000.0, 246_000.0))  # type: ignore[arg-type]
-        for i in range(1, 31)
+    history = [_minute(0, **walls)] + [
+        _minute(i, price=243_600.0, **_walls(240_000.0, 246_000.0)) for i in range(1, 31)
     ]
     r = option_walls(history, P)
     assert r.score == 1.0
     assert r.note.endswith("· broke above 243,000")
-    below = [_minute(0, **walls)] + [  # type: ignore[arg-type]
-        _minute(i, price=236_400.0, **_walls(232_000.0, 238_000.0))  # type: ignore[arg-type]
-        for i in range(1, 31)
+    below = [_minute(0, **walls)] + [
+        _minute(i, price=236_400.0, **_walls(232_000.0, 238_000.0)) for i in range(1, 31)
     ]
     assert option_walls(below, P).score == -1.0
 
@@ -148,7 +162,7 @@ def test_without_a_wall_either_side_the_vote_waits() -> None:
 # -- the skew ----------------------------------------------------------------------------
 
 
-def _ivs(call: float, put: float) -> dict[str, object]:
+def _ivs(call: float, put: float) -> Readings:
     return {"call_iv": dict.fromkeys(STRIKES, call), "put_iv": dict.fromkeys(STRIKES, put)}
 
 

@@ -3,9 +3,9 @@ a tunnel on the machine, under any name and port. Nothing in it is told which.""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,8 +38,10 @@ class Road:
     plain HTTP from this machine, with the browser's `Host`, address and scheme passed on."""
 
     def __init__(self, app: ASGIApp, way: Way) -> None:
-        # uvicorn puts this in front of the app when it serves it
-        self.app = ProxyHeadersMiddleware(app)  # type: ignore[arg-type]
+        # uvicorn puts this in front of the app when it serves it. It names ASGI's types its own
+        # way; to Starlette its middleware is one more app
+        behind_proxy = cast("Callable[[ASGIApp], ASGIApp]", ProxyHeadersMiddleware)
+        self.app = behind_proxy(app)
         self.way = way
         self.visitor = "203.0.113.7"
 
@@ -55,7 +57,7 @@ class Road:
                     (b"x-forwarded-for", self.visitor.encode()),
                     (b"x-forwarded-proto", b"https"),
                 ]
-        await self.app(scope, receive, send)  # type: ignore[arg-type]
+        await self.app(scope, receive, send)
 
 
 @contextmanager

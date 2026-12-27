@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 
 import pytest
@@ -150,13 +151,13 @@ class Desk:
         ]
 
 
-def _clock(source: object, holidays: frozenset[date] = frozenset()) -> MarketClock:
+def _clock(source: Callable[[], datetime], holidays: frozenset[date] = frozenset()) -> MarketClock:
     return MarketClock(
         market_open=time(9, 15),
         market_close=time(15, 30),
         pre_open_start=time(9, 0),
         calendar=MarketCalendar(holidays),
-        source=source,  # type: ignore[arg-type]
+        source=source,
     )
 
 

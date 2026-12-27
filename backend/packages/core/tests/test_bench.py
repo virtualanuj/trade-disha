@@ -3,6 +3,7 @@ its table and its pass rule. The runs themselves are `make bench`."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -18,19 +19,17 @@ from tradedisha.testsupport.bench_usage import parse_cgroup
 DAY = date(2026, 12, 18)
 
 
-def result(**over: object) -> Result:
-    base: dict[str, object] = {
-        "app": "nse",
-        "mode": "steady",
-        "keys": 60,
-        "seconds": 600.0,
-        "cpu_s": 30.0,
-        "memory": 120_000_000,
-        "memory_peak": 400_000_000,
-        "disk_written": 6_000_000,
-        "disk_written_total": 9_000_000,
-    }
-    return Result(**(base | over))  # type: ignore[arg-type]
+RESULT = Result(
+    app="nse",
+    mode="steady",
+    keys=60,
+    seconds=600.0,
+    cpu_s=30.0,
+    memory=120_000_000,
+    memory_peak=400_000_000,
+    disk_written=6_000_000,
+    disk_written_total=9_000_000,
+)
 
 
 def test_the_fixture_holds_the_span_and_the_parameters_and_no_credentials(tmp_path: Path) -> None:
@@ -88,7 +87,7 @@ def test_hops_take_the_middle_minute_and_the_worst_sample() -> None:
     ],
 )
 def test_a_step_passes_within_the_latency_budgets(hops: dict[str, float], ok: bool) -> None:
-    r = result(hops={k: Hop(p95=v, worst=v, n=1) for k, v in hops.items()})
+    r = replace(RESULT, hops={k: Hop(p95=v, worst=v, n=1) for k, v in hops.items()})
     assert bench.within_budget(r) is ok
 
 
@@ -105,8 +104,8 @@ def test_the_smallest_step_that_passes() -> None:
 
 
 def test_the_table_has_a_column_a_run_and_only_measured_rows() -> None:
-    flat = result(app="full", mode="flat", seconds=20.0, cpu_s=18.0, market_s=7200.0)
-    lines = bench.table([result(), flat]).splitlines()
+    flat = replace(RESULT, app="full", mode="flat", seconds=20.0, cpu_s=18.0, market_s=7200.0)
+    lines = bench.table([RESULT, flat]).splitlines()
     assert lines[0] == "| | nse steady | full flat |"
     rows = {c[1].strip(): [x.strip() for x in c[2:-1]] for c in (ln.split("|") for ln in lines)}
     assert rows["CPU, % of one core"] == ["5.0", "90.0"]

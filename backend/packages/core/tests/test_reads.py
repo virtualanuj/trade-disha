@@ -9,7 +9,8 @@ from pathlib import Path
 from tradedisha.testsupport.affected import READS
 
 REPO = Path(__file__).resolve().parents[4]
-READS_THE_REPO = re.compile(r"\bREPO_ROOT\b|__file__")
+# `PACKAGES` is testsupport's name for the packages' folder
+READS_THE_REPO = re.compile(r"\bREPO_ROOT\b|\bPACKAGES\b|__file__")
 # These read only files whose change runs every test: the config folder, migrations, the
 # packages' pyproject.toml and a legacy database's schema
 RUN_BY_ANY_SUCH_CHANGE = {

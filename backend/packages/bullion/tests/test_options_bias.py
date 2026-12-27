@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -23,12 +24,14 @@ def _bullish(_market: str, _minute_ts: int) -> list[IndicatorResult]:
     return [IndicatorResult(n, "options", 1.0, f"{n} bullish") for n in VOTES]
 
 
-def _engine(h: BiasHarness, options: object) -> BullionBiasEngine:
+def _engine(
+    h: BiasHarness, options: Callable[[str, int], list[IndicatorResult]]
+) -> BullionBiasEngine:
     return BullionBiasEngine(
         tracker=h.tracker,
         params=lambda: h.params,
         conn=h.conn,
-        options=options,  # type: ignore[arg-type]
+        options=options,
     )
 
 

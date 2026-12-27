@@ -921,13 +921,12 @@ class PaperTradeManager[P]:
     def _opened(self, trade: PaperTrade, stored: Callable[[], object] | None = None) -> None:
         """Store a new trade with its entry levels, then track it, hold its contract on the
         feed and publish it. The row comes first: a trade that cannot be written is not
-        open, and its signal stays to be taken (spec §8.1). `stored` runs once it is."""
+        open, and its signal stays to be taken (spec §8.1). `stored` runs last, once the
+        trade is watched: a trade that is written is open whatever fails after it."""
         t = trade
         self.store.with_levels(
             t, LevelChange(t.id, t.entry_ts, t.target_price, t.stop_price, t.entry_price, "entry")
         )
-        if stored:
-            stored()
         if self._hold and trade.instrument_key not in self.held_keys():
             self._hold(SubscriptionChange(trade.index, add=[trade.instrument_key], remove=[]))
         self._track(trade)
@@ -939,6 +938,8 @@ class PaperTradeManager[P]:
             trade.trading_symbol,
             trade.entry_price,
         )
+        if stored:
+            stored()
 
     def _track(self, trade: PaperTrade, mark: Mark | None = None) -> None:
         self.open_trades[trade.id] = trade

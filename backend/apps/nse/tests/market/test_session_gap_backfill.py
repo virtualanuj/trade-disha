@@ -7,18 +7,14 @@ import pytest
 
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import FeedHealth, Tick
+from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import CandleStore
 from tradedisha.core.market.session import Session
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
+from tradedisha.testsupport.app import connected
 from tradedisha.testsupport.gaps import DAY, at, session_with_minutes
 from tradedisha.testsupport.nse import nse_of
-
-
-class _Connected:
-    def health(self) -> FeedHealth:
-        return FeedHealth("connected", None, 0, 0, "upstox")
 
 
 async def test_an_nse_gap_is_repaired_stored_and_announced(tmp_path: Path) -> None:
@@ -26,7 +22,7 @@ async def test_an_nse_gap_is_repaired_stored_and_announced(tmp_path: Path) -> No
     master = build_synthetic_master(DAY)
     r = resolve_index(master, "NIFTY", DAY, 25_000.0, strike_window=2)
     nse_of(session).resolved = {"NIFTY": r}
-    session.health = _Connected().health  # type: ignore[method-assign]
+    connected(session)
     spot = r.spot.instrument_key
     announced: list[str] = []
     session.events.subscribe(CandlesRepaired, lambda e: announced.append(e.market))

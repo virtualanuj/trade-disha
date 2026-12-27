@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -22,10 +24,11 @@ def c(
     lo: float,
     cl: float,
     v: int = 0,
-    **kw: object,
+    *,
+    bv: int | None = None,
+    sv: int | None = None,
 ) -> Candle:
-    sides = {"buy_volume": kw.get("bv"), "sell_volume": kw.get("sv")}
-    return Candle("K", T0 + i * M, o, h, lo, cl, v, bool(kw.get("synthetic")), **sides)  # type: ignore[arg-type]
+    return Candle("K", T0 + i * M, o, h, lo, cl, v, buy_volume=bv, sell_volume=sv)
 
 
 # -- aggregate ----------------------------------------------------------------------------
@@ -62,7 +65,8 @@ def test_five_one_minute_candles_make_one_bar() -> None:
     [([True, True], True), ([True, False], False)],
 )
 def test_a_bar_is_synthetic_only_when_every_minute_was(flags: list[bool], synthetic: bool) -> None:
-    (bar,) = aggregate([c(i, 1, 1, 1, 1, synthetic=f) for i, f in enumerate(flags)], 5 * M)
+    minutes = [replace(c(i, 1, 1, 1, 1), synthetic=f) for i, f in enumerate(flags)]
+    (bar,) = aggregate(minutes, 5 * M)
     assert bar.synthetic is synthetic
 
 

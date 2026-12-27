@@ -79,8 +79,7 @@ def say(line: str) -> None:
 def window_ms(day: date, start: str, end: str) -> tuple[int, int]:
     """[start, end) of an IST day's `HH:MM:SS` times, epoch ms."""
     lo, hi = (
-        ist_to_ms(datetime.combine(day, datetime.strptime(t, "%H:%M:%S").time(), tzinfo=IST))
-        for t in (start, end)
+        ist_to_ms(datetime.fromisoformat(f"{day}T{t}").replace(tzinfo=IST)) for t in (start, end)
     )
     return lo, hi
 

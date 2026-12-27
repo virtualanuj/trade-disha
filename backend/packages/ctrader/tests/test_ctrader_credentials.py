@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable, Coroutine
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -33,8 +35,18 @@ class Clock:
         return self.now
 
 
+# What stands in for cTrader's server: plain, or one that waits before it answers
+Handler = (
+    Callable[[httpx.Request], httpx.Response]
+    | Callable[[httpx.Request], Coroutine[Any, Any, httpx.Response]]
+)
+
+
 def _creds(
-    *, client_id: str = "env-id", secret: str = "env-secret", handler: object = None
+    *,
+    client_id: str = "env-id",
+    secret: str = "env-secret",
+    handler: Handler | None = None,
 ) -> tuple[CtraderCredentials, Clock, list[str]]:
     settings = CtraderSettings(
         _env_file=None, ctrader_client_id=client_id, ctrader_client_secret=secret
@@ -43,7 +55,7 @@ def _creds(
     seen: list[str] = []
     events.subscribe(CtraderChanged, lambda e: seen.append(e.state))
     clock = Clock()
-    transport = httpx.MockTransport(handler) if handler is not None else None  # type: ignore[arg-type]
+    transport = httpx.MockTransport(handler) if handler is not None else None
     c = CtraderCredentials(settings, connect(":memory:"), events, now_ms=clock, transport=transport)
     return c, clock, seen
 

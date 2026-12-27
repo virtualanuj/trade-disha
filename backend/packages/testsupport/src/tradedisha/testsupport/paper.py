@@ -44,7 +44,9 @@ class IndexPaperHarness:
         enforce_hours: bool = True,
         day: date = TODAY,
         holidays: frozenset[date] = frozenset(),
+        funded: bool = True,
     ) -> None:
+        self.funded = funded  # False: a manager from before there was a bank
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
@@ -87,6 +89,9 @@ class IndexPaperHarness:
         self.pe = atm.pe.instrument_key
 
     def new_manager(self) -> PaperTradeManager[NseParams]:
+        """The manager as the app builds it: with the bank behind it, which pays for each trade
+        and is paid at its close."""
+        self.bank = PaperBank(self.conn, lambda: self.trade.bank, self.clock.today)
         return PaperTradeManager(
             clock=self.clock,
             params=lambda: self.params,
@@ -101,6 +106,7 @@ class IndexPaperHarness:
             on_trade=self.updates.append,
             hold=self.holds.append,
             carry=self.carry,
+            bank=self.bank if self.funded else None,
         )
 
     def restart(self) -> None:
@@ -146,7 +152,7 @@ def with_opening(p: TradeParams, amount: float) -> TradeParams:
 
 
 class BankHarness(IndexPaperHarness):
-    """The index harness with a bank behind its manager."""
+    """The index harness with a bank of a given size."""
 
     def __init__(
         self, opening: float = 100_000.0, *, holidays: frozenset[date] = frozenset()
@@ -156,10 +162,7 @@ class BankHarness(IndexPaperHarness):
 
     def new_manager(self) -> PaperTradeManager[NseParams]:
         self.trade = with_opening(self.trade, self.opening)
-        self.bank = PaperBank(self.conn, lambda: self.trade.bank, self.clock.today)
-        mgr = super().new_manager()
-        mgr.bank = self.bank
-        return mgr
+        return super().new_manager()
 
     def set_opening(self, amount: float) -> None:
         self.trade = with_opening(self.trade, amount)

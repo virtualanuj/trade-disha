@@ -22,9 +22,12 @@ def _harness(signal: dict[str, object], *, expiry: bool = False) -> IndexSignalH
     return h
 
 
-def _greeks(h: IndexSignalHarness, **over: float) -> None:
+def _greeks(
+    h: IndexSignalHarness, *, delta: float = 0.5, gamma: float = 0.004, theta: float = -96.0
+) -> None:
+    """The at-the-money call's greeks; by default ₹2 of decay in 30 minutes."""
     ce = h.chain.rows[h.chain.atm].ce
-    h.chain.apply(Tick(key=ce.key, ts=3, ltp=150.0, **{**GREEKS, **over}))  # type: ignore[arg-type]
+    h.chain.apply(Tick(key=ce.key, ts=3, ltp=150.0, delta=delta, gamma=gamma, theta=theta))
 
 
 def _fired(h: IndexSignalHarness, *, expiry: bool = False) -> Signal:

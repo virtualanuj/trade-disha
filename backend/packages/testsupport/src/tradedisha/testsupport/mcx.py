@@ -13,11 +13,11 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import DrivenClock
 from tradedisha.core.connections.sources import Quote
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import FeedHealth, Tick
+from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.months import resolve_commodity_months
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, connected
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.mcx_files import REAL_QUOTE, TODAY, mcx_master
 from tradedisha.testsupport.session import make_session
@@ -53,15 +53,6 @@ def with_bullion(client: TestClient) -> tuple[AppState, BullionTracker]:
     return td, tracker
 
 
-class _Connected:
-    """A provider stub: only `health()` matters to the liveness checks."""
-
-    name = "upstox"
-
-    def health(self) -> FeedHealth:
-        return FeedHealth("connected", None, 0, 0, self.name)
-
-
 def hours_session(tmp_path: Path, start_ms: int, app: str) -> tuple[Session, DrivenClock]:
     """`app`'s session with market hours in force (MCX opens at 17:00 on 25/12/2026), its feed
     connected and a gold and silver tracker wired, not started; and its clock."""
@@ -70,7 +61,7 @@ def hours_session(tmp_path: Path, start_ms: int, app: str) -> tuple[Session, Dri
     session, driven = make_session(
         tmp_path, start_ms, app=app, enforce_signal_hours=True, mcx_holidays_file=mcx_file
     )
-    session.health = _Connected().health  # type: ignore[method-assign]
+    connected(session)
     tracker = BullionTracker(
         {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
     )

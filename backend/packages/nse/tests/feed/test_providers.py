@@ -6,6 +6,7 @@ from tradedisha.core.clock import IST, DrivenClock
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.feed.replay import ReplayProvider
 from tradedisha.core.feed.synthetic import SyntheticProvider, SyntheticUniverse
+from tradedisha.core.instruments.models import ResolvedIndex
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
@@ -15,7 +16,7 @@ from tradedisha.testsupport.clock import ist_ms
 TODAY = date(2026, 11, 12)
 
 
-def _resolved() -> list:  # type: ignore[type-arg]
+def _resolved() -> list[ResolvedIndex]:
     master = build_synthetic_master(TODAY)
     return [
         resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=2),

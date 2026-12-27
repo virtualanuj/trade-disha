@@ -74,6 +74,7 @@ class GapWatch:
         self.since: int | None = None  # start of the outage in progress, if any
         self.last_gap: tuple[int, int] | None = None  # (start, end) of the last finished one
         self._was_live = False  # ticks have flowed in these hours: a silence is an outage
+        self._in_hours = False  # the latest tick came in the market's hours
 
     def fresh(self) -> bool:
         """The feed is delivering: connected, and a tick of this market arrived recently.
@@ -85,15 +86,19 @@ class GapWatch:
 
     def note_tick(self, ts: int) -> None:
         """A tick of this market, before anything else hears it. One that comes after a
-        silence the timer did not see is that outage, start and end."""
-        prev = self.last_tick_ts
+        silence the timer did not see is that outage, start and end. Both ends are in the
+        hours: the price a broker sends before the open, and then the day's first trade,
+        have no silence between them."""
+        prev, flowing = self.last_tick_ts, self._in_hours
+        self._in_hours = self._expecting()
         if prev is None or ts > prev:
             self.last_tick_ts = ts
         if (
             prev is not None
             and ts - prev > self._max_age_ms()
             and self.since is None
-            and self._expecting()
+            and flowing
+            and self._in_hours
         ):
             self.last_gap = (prev, ts)
             self._write(self._events.late, f"gap_ms={ts - prev}")

@@ -10,6 +10,13 @@ from tradedisha.testsupport.clock import M
 T0 = 1_700_000_000_000 // M * M  # aligned minute start
 
 
+def forming(b: CandleBuilder, key: str = "F") -> Candle:
+    """The bar in progress, which the test expects there to be."""
+    bar = b.current(key)
+    assert bar is not None
+    return bar
+
+
 def tick(ts: int, ltp: float, vol: int | None = None) -> Tick:
     return Tick(key="F", ts=ts, ltp=ltp, volume=vol)
 
@@ -24,8 +31,7 @@ def test_builds_ohlc_and_closes_on_next_minute() -> None:
     c = closed[0]
     assert (c.open, c.high, c.low, c.close, c.ticks) == (100.0, 103.0, 99.0, 99.0, 3)
     assert c.minute_ts == T0
-    assert b.current("F") is not None
-    assert b.current("F").open == 101.0  # type: ignore[union-attr]
+    assert forming(b).open == 101.0
 
 
 def test_gap_minutes_are_synthetic_carry_forward() -> None:
@@ -170,7 +176,7 @@ def test_seeded_candles_are_not_carried_forward() -> None:
     b.apply(tick(T0 + 30 * M, 101.0))
     assert seen == []
     assert b.apply(tick(T0 + 10, 99.0)) == []  # older than the seeded minute: dropped
-    assert b.current("F").minute_ts == T0 + 30 * M  # type: ignore[union-attr]
+    assert forming(b).minute_ts == T0 + 30 * M
 
 
 def test_no_carry_forward_overnight() -> None:
@@ -287,7 +293,7 @@ def test_ten_second_bars_close_on_their_own_boundary() -> None:
     b.apply(tick(T0 + 9_000, 102.0))
     closed = b.apply(tick(T0 + S10 + 100, 101.0))
     assert [(c.minute_ts, c.open, c.high, c.close) for c in closed] == [(T0, 100.0, 102.0, 102.0)]
-    assert b.current("F").minute_ts == T0 + S10  # type: ignore[union-attr]
+    assert forming(b).minute_ts == T0 + S10
 
 
 def test_ten_second_gaps_are_carried_forward_bar_by_bar() -> None:
@@ -444,7 +450,7 @@ def test_fill_replaces_the_carried_forward_minutes() -> None:
         (T0 + 2 * M, False, 104.0),
     ]
     assert seen == before  # no listener fires
-    assert b.current("F").minute_ts == T0 + 3 * M  # type: ignore[union-attr]
+    assert forming(b).minute_ts == T0 + 3 * M
 
 
 def test_fill_never_touches_the_minute_in_progress() -> None:

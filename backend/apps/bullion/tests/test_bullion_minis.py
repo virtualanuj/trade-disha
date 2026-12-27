@@ -9,7 +9,7 @@ from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, on_loop, publish
+from tradedisha.testsupport.app import app_state, on_loop, publish, stand_in
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     GOLDM_KEY,
@@ -128,7 +128,7 @@ def test_lots_outside_one_to_a_hundred_are_refused(tmp_path: Path, lots: int) ->
 
 def test_minis_through_the_api(client: TestClient) -> None:
     td = app_state(client)
-    bullion_of(td.session).live = lambda: True  # type: ignore[method-assign]
+    stand_in(bullion_of(td.session), "live", lambda: True)
     bullion_of(td.session).attach(_tracker())
     desk = bullion_of(td.session).desk
     assert desk is not None

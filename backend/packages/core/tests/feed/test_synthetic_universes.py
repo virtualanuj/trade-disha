@@ -3,6 +3,8 @@ first future, its other futures follow, and a universe can keep its market's hou
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from tradedisha.core.engine.share_sessions import Phase
@@ -13,7 +15,7 @@ NEAR, NEXT, MINI = "MCX_FO|GOLD FUT 05 FEB 27", "MCX_FO|GOLD FUT 05 APR 27", "MC
 CALL = "MCX_FO|GOLD 127000 CE 29 JAN 27"
 
 
-def gold(*, is_open: object = None, fut_oi: bool = True) -> SyntheticUniverse:
+def gold(*, is_open: Callable[[int], bool] | None = None, fut_oi: bool = True) -> SyntheticUniverse:
     return SyntheticUniverse(
         index="GOLD",
         spot_key=None,
@@ -23,7 +25,7 @@ def gold(*, is_open: object = None, fut_oi: bool = True) -> SyntheticUniverse:
         options=((CALL, 127_000.0, "CE"),),
         linked=((NEXT, 0.01), (MINI, 0.0)),
         fut_oi=fut_oi,
-        is_open=is_open,  # type: ignore[arg-type]
+        is_open=is_open,
     )
 
 

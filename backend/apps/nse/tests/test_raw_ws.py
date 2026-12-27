@@ -16,11 +16,17 @@ from tradedisha.core.api.raw import (
 )
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, next_frame, raw_ticks, wait_until
+from tradedisha.testsupport.app import (
+    app_state,
+    fastapi_app,
+    next_frame,
+    raw_ticks,
+    wait_until,
+)
 
 
 def _tap(client: TestClient) -> RawTap:
-    tap: RawTap = client.app.state.raw_tap  # type: ignore[attr-defined]
+    tap: RawTap = fastapi_app(client).state.raw_tap
     return tap
 
 

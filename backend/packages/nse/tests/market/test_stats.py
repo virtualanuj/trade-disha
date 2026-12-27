@@ -1,6 +1,7 @@
 """Index day statistics for the details view."""
 
 from datetime import date
+from typing import TypedDict, Unpack
 
 import httpx
 import pytest
@@ -33,8 +34,23 @@ def _c(minute: int, o: float, h: float, low: float, c: float) -> Candle:
 DAY = [_c(0, 25_000, 25_040, 24_980, 25_020), _c(1, 25_020, 25_100, 25_010, 25_090)]
 
 
-def _stats(**over: object) -> IndexStats:
-    args: dict[str, object] = {
+class Sources(TypedDict, total=False):
+    """What `compute_stats` is given, as a test changes it."""
+
+    spot: float | None
+    fut: FutDay
+    prev_close: float | None
+    candles: list[Candle]
+    range_52w: tuple[float, float] | None
+    vix: float | None
+    vix_prev_close: float | None
+    updated_ts: int | None
+    sectors: tuple[SectorQuote, ...]
+    spot_ago_5m: float | None
+
+
+def _stats(**over: Unpack[Sources]) -> IndexStats:
+    args: Sources = {
         "spot": 25_060.0,
         "fut": FutDay(ltp=25_095.5),
         "prev_close": 24_900.0,
@@ -45,7 +61,7 @@ def _stats(**over: object) -> IndexStats:
         "updated_ts": 123,
     }
     args.update(over)
-    return compute_stats("NIFTY", **args)  # type: ignore[arg-type]
+    return compute_stats("NIFTY", **args)
 
 
 def test_day_figures_change_premium_and_vix() -> None:

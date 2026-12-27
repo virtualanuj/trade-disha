@@ -343,7 +343,7 @@ outage ending), in three signal sums, and in copies of the same logic that had d
 4. *The page*: one rule for unrealised profit, R against the first stop, errors that say what the
    server said, edits not lost by a stray Escape, and fewer redraws a second.
 5. *Tests and tooling*: the trade lifecycle tested where it lives, the tests' `type: ignore`s removed,
-   a lint rule for the wall clock, and a build that never removes a bundle that is running.
+   a lint rule for the wall clock, and a build that fails without touching the bundle that is there.
 
 **The builder's calls:**
 - The refusal to start has a way round, said outright: `TRADEDISHA_OPEN_BIND=true`. The benchmark's
@@ -367,7 +367,8 @@ outage ending), in three signal sums, and in copies of the same logic that had d
   live feed after it was due (5 s for NIFTY, 15 s after the offset for the metals), or, for NIFTY, when
   the index did not tick in it. It fires nothing, ends no signal as reversed and sets no side up; its
   bias is still stored and a signal on offer still lapses. The card's reason is the one it has for a
-  silent feed. A metal's quiet minute is an ordinary one and is not counted as missed.
+  silent feed. A metal's quiet minute is not missed for being quiet: it is an ordinary one when the
+  contract's next tick, which closes it, comes within that age, and a missed one when it comes later.
 - The premium votes follow the strike at the money now back through the window; `iv_change` is left
   comparing each minute's own at-the-money IV. "A 10 % rise is a full vote" became the parameter
   `premium.confirmation_full_rise`.
@@ -387,7 +388,9 @@ outage ending), in three signal sums, and in copies of the same logic that had d
   the tick that ends it logs it whole, with the same repair and the same marked fills.
 - MCX and the shares gain what only NIFTY had: a silence no timer pass fell inside is logged
   when the next tick shows it (`bullion_gap`, `share_gap`), the open trades are marked first and
-  the minutes are put back.
+  the minutes are put back. Both ticks must be in the market's hours: MCX's price from before the
+  open and its first trade at 09:00 are no silence (the review of the whole change found one logged
+  every morning).
 - The three streams share the wait before a reconnect and the closing of the socket left. Each
   keeps its own longest wait (30 s for the exchange feed, 60 s for the spot and world prices):
   the plan said to make them one, and the exchange feed should not wait longer than it did.
@@ -413,6 +416,22 @@ outage ending), in three signal sums, and in copies of the same logic that had d
 - Chart bars are not sent, and their lines not worked out, while no page takes them: the
   score tool and the tests paid for them. Reading a chart's ticks "by key" was already how the
   database ran it (0.7 s for two keys of a 2.3 million row day); nothing changed there.
+
+- *Tests and tooling.* The book's life is tested in `trade` on signals made by hand; NIFTY's tests
+  keep the five cases that need its engine, chain or parameters. The other NIFTY tests that use
+  the paper harness (the bank, charges, levels, hints, lots, the day, carried trades) stay where
+  they are, now with a bank behind every trade (Deferred, below).
+- A test keeps the tests free of `type: ignore`, and another keeps each package's declared
+  libraries equal to what its code imports; neither was in the plan, and without them both would
+  drift back.
+- Where a test puts something in place of a method on an object made for that test, it goes
+  through one helper (`stand_in`), not `monkeypatch`: the helpers that build such sessions are
+  called from some 25 places that would each have needed the fixture. Nothing is put back, as
+  the object ends with the test.
+- `make dev`: Ctrl-C was found to stop the backend already. What did not was the frontend ending
+  by itself, and that is what was fixed.
+- One `noqa` was added: Upstox's company events give a day with no time, which the new rule
+  cannot tell from a time without its zone.
 
 **Where (part 1):** `trade:trades.py`, `trade:trade_store.py`, `trade:shares/book.py`,
 `trade:shares/events.py`, `trade:api/common.py`; `core:connections/hub.py`, `core:market/session.py`,
@@ -440,6 +459,14 @@ TradeLog and TradeTicket components; `core/api/client.ts` (`refusalOf`), `connec
 `PriceChart`, `BiasBar`; `modules/shares/components/ShareList`, `SharesLive`;
 `modules/bullion/banner.ts`; `core:market/chart_bars.py`, `core:market/session.py`; spec §8.3,
 §8.5, §11.2, §11.4, §13.3, §13.4, §27.1.
+
+**Where (part 5):** `testsupport:trade_book.py`, `testsupport:paper.py`, `testsupport:app.py`
+(`fastapi_app`, `stand_in`, `connected`), `testsupport:definitions.py`, `testsupport:affected.py`;
+`trade:tests/test_book.py`, `core:tests/test_own_site.py`, `core:tests/test_typed_tests.py`,
+`core:tests/test_boundaries.py`; `backend/pyproject.toml` and eight packages' `pyproject.toml`;
+`nse:tools/research.py`; `scripts/build.sh`, `Makefile`; spec §2.3, §28, §29.1, §29.2. From the
+review of the whole change: `trade:trades.py` (`_opened`), `core:market/gap_watch.py`; spec §4.2,
+§8.1, §26.
 
 ## Open
 
@@ -571,6 +598,16 @@ Recommended on 26/12/2026 and not built, each with what would justify it:
   of the offset sum.
 - **Focus in drawers and tickets**: moved in, kept in, and put back on closing.
 - **A narrow protocol for what `trade` is given**, so that "no network" is checked beyond its imports.
+- **The rest of NIFTY's paper-trade tests moved to `trade`**: the bank, charges, levels, hints, lots,
+  the day's end and carried trades are the book's own and need no market. `testsupport:trade_book.py`
+  would need quotes, holidays and a settlement price first. When those tests are next changed.
+- **A result in R that keeps its sign**: a small loss reads "0.0 R" in a trade's detail.
+- **Found by the review of the whole change, each small and none on the ordinary path**: a hint is
+  written before its trade, so while the trade's row cannot be written a hint row is added at every
+  pass; the future's candle "up to a minute" leaves out a bar still open from the minute before
+  (`core:market/candles.py`, `upto`); a signal is taken out of memory before its end is written
+  (both engines' `_end`), so a write that fails leaves the two apart until a restart; and, not
+  confirmed, cTrader credentials saved while a token refresh is on its way may be overwritten by it.
 - **Two suspicions not confirmed**: whether USD/INR still counts as fresh after 17:00, and whether one
   401 turns the Analytics Token off. Each needs its query or test first.
 - Smaller: the session times written into `nse:research/stats.py`; entry points read once; the latency

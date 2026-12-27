@@ -19,12 +19,11 @@ from tradedisha.core.tools.users import main
 from tradedisha.core.users import Users
 
 
-class Terminal(io.StringIO):
-    """A user at a terminal: each question gets the next answer. "code" is what the phone
-    shows, read from the key on the screen."""
+class Terminal:
+    """A user at a terminal, as the tool reads one (`isatty`, `readline`): each question gets the
+    next answer. "code" is what the phone shows, read from the key on the screen."""
 
     def __init__(self, capsys: pytest.CaptureFixture[str], *answers: str) -> None:
-        super().__init__()
         self._answers = list(answers)
         self._capsys = capsys
         self.seen = ""
@@ -32,7 +31,7 @@ class Terminal(io.StringIO):
     def isatty(self) -> bool:
         return True
 
-    def readline(self, *_: object) -> str:  # type: ignore[override]
+    def readline(self) -> str:
         self.seen += self._capsys.readouterr().out
         answer = self._answers.pop(0) if self._answers else ""
         if answer == "code":

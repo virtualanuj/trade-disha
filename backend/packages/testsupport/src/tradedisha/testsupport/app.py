@@ -16,6 +16,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
@@ -23,14 +24,36 @@ from tradedisha.core.api.ws import WsHub
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import Tick
+from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.market.session import Session
+
+
+def fastapi_app(client: TestClient) -> FastAPI:
+    """The app behind a test client, as the FastAPI app it is."""
+    app = client.app
+    assert isinstance(app, FastAPI)
+    return app
 
 
 def app_state(client: TestClient) -> AppState:
     """The app's long-lived state (`app.state.td`), typed."""
-    state: AppState = client.app.state.td  # type: ignore[attr-defined]
+    state: AppState = fastapi_app(client).state.td
     return state
+
+
+def stand_in(obj: object, name: str, value: object) -> None:
+    """Put `value` in place of `obj`'s `name` for as long as `obj` lives. For a session or a
+    part made for one test: nothing else reads it, so nothing is put back (a test that shares
+    the object uses `monkeypatch`)."""
+    assert hasattr(obj, name), f"{type(obj).__name__} has no {name}"
+    setattr(obj, name, value)
+
+
+def connected(session: Session) -> None:
+    """The session's feed reads as connected, which the liveness checks ask before they look
+    at the ticks; a test's session has no broker behind it."""
+    health = FeedHealth("connected", None, 0, 0, "upstox")
+    stand_in(session, "health", lambda: health)
 
 
 def feed_session(client: TestClient) -> Session:
@@ -47,7 +70,7 @@ def accept_disclaimer(client: TestClient) -> None:
 
 def ws_hub(client: TestClient) -> WsHub:
     """The hub behind `/ws`."""
-    hub: WsHub = client.app.state.ws_hub  # type: ignore[attr-defined]
+    hub: WsHub = fastapi_app(client).state.ws_hub
     return hub
 
 

@@ -1,5 +1,6 @@
 """Tick persistence and read-back."""
 
+import math
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
@@ -225,7 +226,8 @@ def test_a_failed_flush_stores_none_of_its_batch_and_the_next_one_works() -> Non
     store = TickStore(conn)
     t0 = ist_ms(date(2026, 11, 12), 10, 0)
     store.add(Tick(key="A", ts=t0, ltp=1.0))
-    store.add(Tick(key="A", ts=t0 + 1, ltp=None))  # type: ignore[arg-type]
+    # SQLite stores a NaN as NULL, which the price's column refuses
+    store.add(Tick(key="A", ts=t0 + 1, ltp=math.nan))
     with pytest.raises(sqlite3.IntegrityError):
         store.flush()
     assert store.count() == 0

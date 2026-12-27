@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def logging_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(research, "_set_up_log", lambda: None)
 
 
-def _signal(conn: object, sid: str, day: date, **cols: object) -> None:
+def _signal(conn: sqlite3.Connection, sid: str, day: date, **cols: object) -> None:
     fired = ist_ms(day, 10, 0)
     row: dict[str, object] = {
         "id": sid,
@@ -54,7 +55,7 @@ def _signal(conn: object, sid: str, day: date, **cols: object) -> None:
         **cols,
     }
     names, marks = ", ".join(row), ", ".join("?" for _ in row)
-    conn.execute(f"INSERT INTO signals ({names}) VALUES ({marks})", tuple(row.values()))  # type: ignore[attr-defined]
+    conn.execute(f"INSERT INTO signals ({names}) VALUES ({marks})", tuple(row.values()))
 
 
 def test_a_pruned_days_minutes_read_the_contract_its_signals_named(tmp_path: Path) -> None:

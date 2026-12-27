@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tradedisha.core.feed.provider import Level
-from tradedisha.trade.shares.fills import Fill, Taken, match, traded_through
+from tradedisha.trade.shares.fills import Fill, Side, Taken, match, traded_through
 
 BOOK: tuple[Level, ...] = (
     (99.9, 100, 100.0, 50),
@@ -32,9 +32,9 @@ BOOK: tuple[Level, ...] = (
     ],
 )
 def test_an_order_fills_against_the_five_levels(
-    side: str, qty: int, limit: float | None, want: list[tuple[float, int]]
+    side: Side, qty: int, limit: float | None, want: list[tuple[float, int]]
 ) -> None:
-    got = match(side, qty, limit, BOOK, Taken())  # type: ignore[arg-type]
+    got = match(side, qty, limit, BOOK, Taken())
     assert got == [Fill(p, q) for p, q in want]
 
 
@@ -83,9 +83,9 @@ def test_a_level_that_left_the_book_starts_afresh() -> None:
     ],
 )
 def test_a_trade_through_a_waiting_limit_fills_it(
-    side: str, limit: float, ltp: float, traded: int, want: list[tuple[float, int]]
+    side: Side, limit: float, ltp: float, traded: int, want: list[tuple[float, int]]
 ) -> None:
-    got = traded_through(side, 80, limit, ltp, traded)  # type: ignore[arg-type]
+    got = traded_through(side, 80, limit, ltp, traded)
     assert got == [Fill(p, q) for p, q in want]
 
 
@@ -100,15 +100,15 @@ levels = st.tuples(prices, st.integers(0, 500), prices, st.integers(0, 500))
     st.lists(st.lists(levels, max_size=5).map(tuple), max_size=6),
 )
 def test_a_fill_never_breaks_its_limit_its_size_or_the_book(
-    side: str, qty: int, limit: float | None, books: list[tuple[Level, ...]]
+    side: Side, qty: int, limit: float | None, books: list[tuple[Level, ...]]
 ) -> None:
     taken, left = Taken(), qty
     for book in books:
-        fills = match(side, left, limit, book, taken)  # type: ignore[arg-type]
+        fills = match(side, left, limit, book, taken)
         shown = sum(level[3 if side == "BUY" else 1] for level in book)
         assert sum(f.qty for f in fills) <= min(left, shown)
         for f in fills:
             assert f.qty > 0
             assert limit is None or (f.price <= limit if side == "BUY" else f.price >= limit)
         left -= sum(f.qty for f in fills)
-        assert match(side, left, limit, book, taken) == []  # type: ignore[arg-type]
+        assert match(side, left, limit, book, taken) == []

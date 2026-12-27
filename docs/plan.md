@@ -3634,10 +3634,84 @@ asked too before dropping it; a bad line in the releases file was on the GOLD ta
 file"; the shares list and the open share's book moved, and Data's stored figures read. Not run: the
 chart's Retry and the ticket's asking again, which need a call that fails.
 
-## Milestone E114.5 — Tests and tooling (planned, enhancement 114)
+## Milestone E114.5 — Tests and tooling (27/12/2026, enhancement 114)
 
-The trade lifecycle in its package, the tests' `type: ignore`s, the `DTZ` lint rule, a build that
-never removes a running bundle.
+**Goal:** the tests sit where the code they test is, are type-checked without exceptions, and
+the tools around them do not get in the way of an app that is running.
+
+- **The book's own life, tested in `trade`.** `testsupport:trade_book.py` has `HandSignals`, what
+  a book needs of a signal engine with no market behind it (a call or a put at one strike, the
+  target 30 % above the price and the stop 15 % below), and `BookHarness`, a manager built as
+  the app builds it, with its bank. 28 of NIFTY's 33 paper-trade tests moved to
+  `trade:tests/test_book.py` on it (entry, target, stop, the square-off, a feed that stops, a
+  restart, the five writes that fail), with three of the bank's: it pays at the open and is paid
+  the net at the close, and a write that fails moves no money. `apps/nse/tests/test_paper.py`
+  keeps the five that need NIFTY's engine, chain or parameters.
+- **The paper harness has a bank**, as the app always has (`testsupport:paper.py`): every trade
+  the NIFTY tests open is paid for and settled. The two tests of a trade from before the bank ask
+  for `funded=False`.
+- **Whose page a request came from** is a table in core before a stand-in app
+  (`core:tests/test_own_site.py`, 24 cases: a machine only it reaches, one that others reach, a
+  socket, a POST, the page's files); `apps/nse/tests/test_other_sites.py` keeps the app's own
+  routes, its three sockets and the rules for starting.
+- **No `type: ignore` in the tests** (68 to 0; `core:tests/test_typed_tests.py` keeps it so).
+  Sides, products, groups and qualities are annotated as the literals they are; helpers that took
+  `**kw: object` have real parameters, a `TypedDict`, or a whole object changed with
+  `dataclasses.replace`; `testsupport:app.py` gained `fastapi_app` (the app behind a test client),
+  `stand_in` (one thing put in place of another on an object made for the test) and `connected`
+  (a session whose feed reads as connected), which took the place of nine patched methods and
+  two copies of a stub.
+- **`DTZ`** is on: ten places made a date or a time without its zone. The one outside the tests
+  that mattered, `nse:tools/research.py`, took the machine's day for today; it takes India's. The
+  dead `per-file-ignores` line is gone.
+- **`make test` sees two more kinds of change:** how a registered function is called (its
+  arguments, its return type, `async` or not: `testsupport:definitions.py`), and a test that reads
+  the packages' folder through testsupport's `PACKAGES` (`apps/full/tests/test_api_threads.py`
+  is now in `READS`).
+- **Each package declares what it imports**, and nothing else
+  (`core:tests/test_boundaries.py::test_every_package_declares_what_it_imports_and_no_more`).
+  `httpx` left `nse`, `shares`, `bullion` and `macro`; `starlette` joined core and testsupport,
+  `fastapi` ctrader, upstox and testsupport, `pydantic` macro, upstox and testsupport.
+- **A build that fails leaves the bundle that is there** (`scripts/build.sh`): it builds in
+  `dist/.<app>.XXXXXX` and moves the result in at the end, the old one out of the way first and
+  back again if the new one never takes its place. A build that succeeds still replaces the
+  bundle, so it is not for an app that is running from it.
+- **`make dev` stops its backend when the frontend ends.** Ctrl-C already stopped both; Vite's
+  own `q`, or a frontend that failed to start, left the backend running. The backend's command
+  now takes its shell's place (`exec`), so the signal reaches it.
+
+**Checked:** each new test seen failing first where it guards something new (the four
+definitions cases, the reads scan, eight packages' declarations, a planted `type: ignore`); the
+moved tests against changed code (no bank: one fails; `OwnSite` letting every origin through: six
+fail). The build into a folder outside `dist/`: a good one, one whose page build fails and one
+whose last move fails (each time the first bundle is still there, nothing left beside it), a good
+one again. `make dev` from source on port 8001 with a temporary home, ended both ways.
+
+**Reviewed:** the whole of enhancement 114 was then read by a reviewer who had not built it. Two
+faults it found were fixed, each with a test seen failing first:
+
+- A trade whose signal could not be marked traded was stored and paid for but never watched: the
+  mark ran between the trade's write and its tracking. The trade is now tracked, held on the feed
+  and sent first, and the signal marked last (`trade:trades.py:_opened`, spec §8.1).
+- The watch for a silent feed took MCX's price from before the open and its first trade at 09:00
+  as an outage, every morning: a `bullion_gap` row, the open trades marked and a repair asked
+  for. Both ticks must now be in the market's hours (`core:market/gap_watch.py`, spec §4.2).
+
+The build script's wording and its last step were corrected (above), a metal's quiet minute is
+described as it behaves (spec §26), and four smaller findings are under "Deferred" in
+enhancements.md.
+
+**Run end to end** (27/12/2026, from source with temporary homes): on the synthetic feed a NIFTY
+signal was taken; the trade was stored open with its entry levels, the signal stored as traded and
+off offer, the bank counted it, and with its levels drawn in the ticks closed it at its target.
+A replay of 24/12/2026 in the bullion app on a copy of the recorded database logged no
+`bullion_gap` for the open, where the same replay with the watch's old rule logged one of
+884,146 ms (the price sent at 08:45:16, the first trade at 09:00:00); both logged the morning's
+two real silences (09:24:52 to 09:34:49, 09:34:54 to 09:42:39).
+
+**Demo:** `cd backend && uv run pytest packages/trade/tests/test_book.py
+packages/core/tests/test_own_site.py packages/core/tests/test_typed_tests.py`; `make dev`, then
+`q` and Enter in Vite: the backend's port is free.
 
 ## Milestone E86 — A cloud server (planned)
 

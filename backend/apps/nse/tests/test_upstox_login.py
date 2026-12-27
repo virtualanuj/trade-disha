@@ -13,6 +13,7 @@ import json
 from collections.abc import AsyncIterator, Iterator
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx
@@ -39,7 +40,7 @@ class HeldSocket:
     """A market-data socket that stays open, sending nothing, until it is closed."""
 
     def __init__(self) -> None:
-        self.sent: list[dict[str, object]] = []
+        self.sent: list[dict[str, Any]] = []  # each message as the JSON it was
         self.shut = asyncio.Event()
 
     async def send(self, message: bytes) -> None:
@@ -208,7 +209,7 @@ def test_a_login_starts_the_live_feed_and_sends_the_browser_home(
     assert (nifty["options_expiry"], nifty["future"]["instrument_key"]) == ("2026-11-17", FUTURE)
     assert upstox.tokens_seen == {"Bearer the-token"}
     (socket,) = upstox.sockets
-    subscribed = {k for m in socket.sent for k in m["data"]["instrumentKeys"]}  # type: ignore[index]
+    subscribed = {k for m in socket.sent for k in m["data"]["instrumentKeys"]}
     assert {SPOT, FUTURE} <= subscribed
 
 
@@ -342,7 +343,7 @@ def test_switching_while_live_reopens_the_socket_on_the_new_login(
     old, new = upstox.sockets
     assert old.shut.is_set()
     assert not new.shut.is_set()
-    keys = [{k for m in s.sent for k in m["data"]["instrumentKeys"]} for s in (old, new)]  # type: ignore[index]
+    keys = [{k for m in s.sent for k in m["data"]["instrumentKeys"]} for s in (old, new)]
     assert keys[0] == keys[1]
     assert app_state(live_client).session is session  # the day's candles and signals stay
 

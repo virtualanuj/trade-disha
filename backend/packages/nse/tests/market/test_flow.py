@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import TypedDict, Unpack
 
 import pytest
 
@@ -19,8 +20,20 @@ T0 = 1_794_500_000_000
 W = 15_000
 
 
-def tick(ts: int, ltp: float = 100.0, **kw: float | None) -> Tick:
-    return Tick(key="K", ts=ts, ltp=ltp, **kw)  # type: ignore[arg-type]
+class Book(TypedDict, total=False):
+    """What a tick may say beside its price."""
+
+    volume: int
+    bid: float
+    ask: float
+    bid_qty5: int
+    ask_qty5: int
+    tbq: int
+    tsq: int
+
+
+def tick(ts: int, ltp: float = 100.0, **book: Unpack[Book]) -> Tick:
+    return Tick(key="K", ts=ts, ltp=ltp, **book)
 
 
 # -- one instrument ------------------------------------------------------------
@@ -105,8 +118,12 @@ class Harness:
         row = self.chain.rows[self.chain.atm]
         self.ce, self.pe = row.ce.key, row.pe.key
 
-    def send(self, key: str, ts: int, **kw: float) -> None:
-        self.flow.on_tick(StampedTick(Tick(key=key, ts=ts, ltp=100.0, **kw), ts))  # type: ignore[arg-type]
+    def send(
+        self, key: str, ts: int, *, bid_qty5: int | None = None, ask_qty5: int | None = None
+    ) -> None:
+        """A tick with the quantity over the five levels on each side of its book."""
+        t = Tick(key=key, ts=ts, ltp=100.0, bid_qty5=bid_qty5, ask_qty5=ask_qty5)
+        self.flow.on_tick(StampedTick(t, ts))
 
 
 def test_score_mixes_the_parts_it_has_by_their_weights() -> None:

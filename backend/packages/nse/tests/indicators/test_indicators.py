@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 
 from tradedisha.core.engine.aggregator import Bias, aggregate
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.indicators import IndicatorResult
+from tradedisha.core.indicators import Group, IndicatorResult, Quality
 from tradedisha.core.indicators.series import bars_since_flip, ema, supertrend
 from tradedisha.core.indicators.trend import ema_cross, supertrend_vote, vwap_position
 from tradedisha.core.market.candles import Candle
@@ -339,8 +339,8 @@ def test_expiry_day_halves_oi_weight_and_redistributes() -> None:
 # -- macro group (spec §16.2) ----------------------------------------------------
 
 
-def _macro(score: float, name: str = "crude", quality: str = "ok") -> IndicatorResult:
-    return IndicatorResult(name, "macro", score, "", quality)  # type: ignore[arg-type]
+def _macro(score: float, name: str = "crude", quality: Quality = "ok") -> IndicatorResult:
+    return IndicatorResult(name, "macro", score, "", quality)
 
 
 def test_macro_takes_its_share_and_the_others_keep_their_proportions() -> None:
@@ -438,9 +438,15 @@ def test_unknown_names_in_off_are_ignored_and_by_default_every_factor_is_on() ->
 def test_with_any_factors_off_the_bias_stays_bounded_and_off_ones_weigh_nothing(
     scores: list[float], off: set[str], expiry: bool
 ) -> None:
-    names = [("t1", "trend"), ("t2", "trend"), ("o1", "oi"), ("p1", "premium"), ("p2", "premium")]
-    names.append(("m1", "macro"))
-    results = [IndicatorResult(n, g, s, "") for (n, g), s in zip(names, scores, strict=True)]  # type: ignore[arg-type]
+    names: list[tuple[str, Group]] = [
+        ("t1", "trend"),
+        ("t2", "trend"),
+        ("o1", "oi"),
+        ("p1", "premium"),
+        ("p2", "premium"),
+        ("m1", "macro"),
+    ]
+    results = [IndicatorResult(n, g, s, "") for (n, g), s in zip(names, scores, strict=True)]
     b = index_bias(results, P, is_expiry_day=expiry, off=frozenset(off))
     assert -1.0 <= b.bias <= 1.0
     assert all(c.weight == 0 for c in b.contributions if c.result.name in off)
@@ -456,8 +462,8 @@ def test_with_any_factors_off_the_bias_stays_bounded_and_off_ones_weigh_nothing(
 )
 def test_bias_with_macro_stays_bounded(scores: list[float], macro: float, expiry: bool) -> None:
     p = nse_params({"weights": {"macro": macro}})
-    groups = ("trend", "oi", "premium", "macro")
-    results = [IndicatorResult(g, g, s, "") for g, s in zip(groups, scores, strict=True)]  # type: ignore[arg-type]
+    groups: tuple[Group, ...] = ("trend", "oi", "premium", "macro")
+    results = [IndicatorResult(g, g, s, "") for g, s in zip(groups, scores, strict=True)]
     b = index_bias(results, p, is_expiry_day=expiry)
     assert -1.0 <= b.bias <= 1.0
     assert sum(b.group_weights.values()) == pytest.approx(1.0)

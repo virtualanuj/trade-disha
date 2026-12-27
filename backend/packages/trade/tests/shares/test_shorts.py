@@ -170,9 +170,9 @@ def test_who_cannot_be_sold_short(h: ShareHarness) -> None:
 
 
 def test_a_shorts_target_is_below_and_its_stop_above(h: ShareHarness) -> None:
-    for wrong in ({"target": 1010.0}, {"stop": 990.0}):
+    for target, stop in ((1010.0, None), (None, 990.0)):
         with pytest.raises(PaperError, match="must be"):
-            h.order("SELL", 100, None, "INTRADAY", **wrong)  # type: ignore[arg-type]
+            h.order("SELL", 100, None, "INTRADAY", target=target, stop=stop)
     h.order("SELL", 100, None, "INTRADAY", target=990.0, stop=1010.0)
     h.price(989.8, 990.1, ltp=989.9)
     assert h.book.store.closed_lots() == []  # nobody sells at 990 yet

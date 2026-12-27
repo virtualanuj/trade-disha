@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -92,6 +92,6 @@ def test_a_refresh_answers_with_the_chart_and_a_view_shows_the_same(
 
 def test_what_does_not_exist_is_a_404(client: TestClient, path: str) -> None:
     assert client.get("/api/option-chart/GOLD").status_code == 404
-    far = (date.today() + timedelta(days=900)).isoformat()
+    far = "2099-12-31"  # no contract ends then
     assert client.get(path, params={"expiry": far}).status_code == 404
     assert client.post(f"{path}/refresh", params={"expiry": far}).status_code == 404

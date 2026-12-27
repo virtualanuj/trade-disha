@@ -11,7 +11,7 @@ import pytest
 
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.market.candles import Candle, CandleStore
-from tradedisha.testsupport.app import app_state, on_loop
+from tradedisha.testsupport.app import app_state, on_loop, stand_in
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import hold_option_prices, nse_of
 from tradedisha.testsupport.paper import BankHarness, at
@@ -226,7 +226,7 @@ def test_missing_expiry_minutes_are_fetched(client: TestClient, recorded: str) -
             Candle(key, start + i * M, 1.0, 1.0, 1.0, 1.0, 0, synthetic=True) for i in range(1, 30)
         ]
     on_loop(client, CandleStore(td.conn).write_many, minutes)
-    td.session.rest = Rest  # type: ignore[assignment, method-assign]
+    stand_in(td.session, "rest", Rest)
     assert nse.expiry_price("NIFTY", THURSDAY) is None  # more may come
     assert client.portal is not None
     client.portal.call(nse.fetch_expiry, "NIFTY", THURSDAY)

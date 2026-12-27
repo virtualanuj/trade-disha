@@ -3,7 +3,6 @@ order, takes a failed start back, and an app is chosen only when its markets are
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -65,12 +64,14 @@ class Recorder(MarketPart):
 
 
 class FakeModule(AppModule):
-    def __init__(self, name: str, make: Callable[[], MarketPart]) -> None:
-        self.name = name
-        self._make = make
+    """A module whose market part was made beforehand."""
+
+    def __init__(self, part: Recorder) -> None:
+        self.name = part.name
+        self._part = part
 
     def market(self, session: Session) -> MarketPart | None:
-        return self._make()
+        return self._part
 
 
 def _session(tmp_path: Path, parts: list[Recorder]) -> Session:
@@ -86,7 +87,7 @@ def _session(tmp_path: Path, parts: list[Recorder]) -> Session:
         pre_open_start=time(9, 0),
         source=lambda: datetime(2026, 12, 17, 10, 0, tzinfo=IST),
     )
-    modules = [FakeModule(p.name, lambda p=p: p) for p in parts]  # type: ignore[misc]
+    modules = [FakeModule(p) for p in parts]
     return Session(
         settings,
         conn,

@@ -81,6 +81,11 @@ def test_testmon_sees_these_changes_so_the_definitions_stay_the_same(old: str, n
         ('@field_validator("size")', '@field_validator("size", mode="before")'),
         ("    @property", "    def __len__(self) -> int:\n        return 1\n\n    @property"),
         ("def total", '@router.get("/total")\ndef total'),
+        # what registers a function reads how it is called, which testmon does not follow
+        ("def _positive(cls, v: int) -> int", "def _positive(cls, v: float) -> int"),
+        ("def _positive(cls, v: int) -> int", "def _positive(cls, v: int = 1) -> int"),
+        ("def _positive(cls, v: int) -> int", "def _positive(cls, v: int) -> float"),
+        ("    def _positive(", "    async def _positive("),
         ("LIMIT = 5", "LIMIT = 5\n\n\n@runtime_checkable\nclass P(Protocol):\n    x: int\n"),
     ],
 )

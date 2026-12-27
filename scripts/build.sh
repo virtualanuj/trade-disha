@@ -37,8 +37,17 @@ if [[ ! "$file" =~ ^[a-z][a-z0-9_-]*$ ]]; then # it names the folder replaced be
     exit 1
 fi
 
-out="${TRADEDISHA_DIST:-$root/dist}/$file"
-rm -rf "$out"
+# Built beside where it goes and put there whole at the end, so a build that fails, or another
+# one of the same app, leaves the bundle that is there (an app may be running from it) as it is
+dest="${TRADEDISHA_DIST:-$root/dist}"
+bundle="$dest/$file"
+mkdir -p "$dest"
+out="$(mktemp -d "$dest/.$file.XXXXXX")"
+tidy() { # the bundle that was there goes back if the new one never took its place
+    if [[ -e "$out.old" && ! -e "$bundle" ]]; then mv "$out.old" "$bundle"; fi
+    rm -rf "$out"
+}
+trap tidy EXIT
 mkdir -p "$out/wheels" "$out/config"
 
 export_args=(--frozen --no-dev --no-hashes --no-header --no-annotate)
@@ -190,9 +199,13 @@ folder keeps the data, the settings and your config edits. `MANIFEST` says what 
 bundle holds and the commit it was built from.
 EOF
 
-echo "$out: $(du -sh "$out" | cut -f1) ($(ls "$out/wheels" | wc -l | tr -d ' ') wheels)"
+chmod 755 "$out" # mktemp makes it the owner's alone
+if [[ -e "$bundle" ]]; then mv "$bundle" "$out.old"; fi
+mv "$out" "$bundle"
+rm -rf "$out.old"
+echo "$bundle: $(du -sh "$bundle" | cut -f1) ($(ls "$bundle/wheels" | wc -l | tr -d ' ') wheels)"
 
 if $run; then
     export TRADEDISHA_HOME="${TRADEDISHA_HOME:-$root}"
-    exec "$out/run.sh"
+    exec "$bundle/run.sh"
 fi

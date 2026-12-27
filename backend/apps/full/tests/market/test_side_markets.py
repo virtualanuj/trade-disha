@@ -129,7 +129,9 @@ async def test_option_ticks_are_recorded_and_never_reach_the_index_pipeline(
     assert TickStore(s._conn).count() == 0
     assert nse_of(s).candles.closed(tick.key) == []
     assert tracker.ltp("GOLD") is None  # the futures' tracker ignores it
-    assert chains.for_market("GOLD").latest(tick.key) is not None  # type: ignore[union-attr]
+    gold_chain = chains.for_market("GOLD")
+    assert gold_chain is not None
+    assert gold_chain.latest(tick.key) is not None
 
 
 def test_spot_ticks_are_a_side_market_recorded_with_bullion(client: TestClient) -> None:

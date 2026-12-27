@@ -16,12 +16,12 @@ from tradedisha.core.config import CoreSettings
 @pytest.mark.parametrize(
     ("now", "open_markets"),
     [
-        (datetime(2026, 11, 17, 8, 30), []),
-        (datetime(2026, 11, 17, 9, 5), ["nse", "shares", "bullion"]),  # NSE's pre-open
-        (datetime(2026, 11, 17, 11, 0), ["nse", "shares", "bullion"]),
-        (datetime(2026, 11, 17, 18, 0), ["bullion"]),  # MCX trades on into the night
-        (datetime(2026, 11, 17, 23, 58), []),
-        (datetime(2026, 11, 21, 11, 0), []),  # a Saturday
+        (datetime(2026, 11, 17, 8, 30, tzinfo=IST), []),
+        (datetime(2026, 11, 17, 9, 5, tzinfo=IST), ["nse", "shares", "bullion"]),  # NSE's pre-open
+        (datetime(2026, 11, 17, 11, 0, tzinfo=IST), ["nse", "shares", "bullion"]),
+        (datetime(2026, 11, 17, 18, 0, tzinfo=IST), ["bullion"]),  # MCX trades on into the night
+        (datetime(2026, 11, 17, 23, 58, tzinfo=IST), []),
+        (datetime(2026, 11, 21, 11, 0, tzinfo=IST), []),  # a Saturday
     ],
 )
 def test_every_open_market_is_named(
@@ -30,7 +30,7 @@ def test_every_open_market_is_named(
     now: datetime,
     open_markets: list[str],
 ) -> None:
-    then = DrivenClock(now.replace(tzinfo=IST))
+    then = DrivenClock(now)
     clocks = main.market_clocks
     monkeypatch.setattr(
         main, "market_clocks", lambda cfg, mods, _, days: clocks(cfg, mods, then, days)

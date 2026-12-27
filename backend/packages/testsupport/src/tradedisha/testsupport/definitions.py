@@ -39,16 +39,25 @@ def _last_name(node: ast.expr) -> str:
     return node.attr if isinstance(node, ast.Attribute) else getattr(node, "id", "")
 
 
+def _function(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    registers = [d for d in node.decorator_list if _last_name(d) not in PLAIN]
+    if not registers:
+        # one called unnamed (`__len__`) is defined by being there; any other, testmon follows
+        return f"def {node.name}" if node.name.startswith("__") else ""
+    # what registers it reads how it is called (a route's arguments, `async` or not), and a
+    # test may look at what was registered without running it
+    returns = ast.dump(node.returns) if node.returns else ""
+    called = f"{type(node).__name__} {ast.dump(node.args)} {returns}"
+    return f"def {node.name} {[ast.dump(d) for d in registers]} {called}"
+
+
 def _defined(node: ast.stmt) -> str:
     """What one statement defines, as text; empty when testmon follows it or it defines nothing."""
     docstring = isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
     if docstring or isinstance(node, ast.Import | ast.ImportFrom) or is_type_checking(node):
         return ""
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        registers = [d for d in node.decorator_list if _last_name(d) not in PLAIN]
-        if not registers and not node.name.startswith("__"):
-            return ""
-        return f"def {node.name} {[ast.dump(d) for d in registers]}"
+        return _function(node)
     if isinstance(node, ast.ClassDef):
         decorators = [ast.dump(d) for d in node.decorator_list]
         protocol = any(_last_name(b) == "Protocol" for b in node.bases)

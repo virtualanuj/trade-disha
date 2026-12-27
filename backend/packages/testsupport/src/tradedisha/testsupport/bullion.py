@@ -30,7 +30,7 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.modules import seed_file
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import app_state, feed_session, on_loop, publish
+from tradedisha.testsupport.app import app_state, feed_session, on_loop, publish, stand_in
 from tradedisha.testsupport.bias import computed
 from tradedisha.testsupport.bullion_params import bullion_params
 from tradedisha.testsupport.clock import M, ist_ms
@@ -176,7 +176,7 @@ CPI = UsEvent(at(20, 0), "CPI")  # the window is 19:45 to 20:15 at the default 1
 def attach_desk(client: TestClient) -> tuple[AppState, BullionDesk]:
     td = app_state(client)
     b = bullion_of(td.session)
-    b.live = lambda: True  # type: ignore[method-assign]
+    stand_in(b, "live", lambda: True)
     b.attach(gold_silver_tracker())
     desk = b.desk
     assert desk is not None

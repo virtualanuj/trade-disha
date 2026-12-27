@@ -217,13 +217,12 @@ def test_the_next_chain_is_the_one_the_dropdown_names_on_a_later_day(
     later = _expiries(client)[0]  # the current expiry's day: the day after it, nothing changes
 
     def next_day() -> date:
-        real = s.clock.today
-        s.clock.today = lambda: later + timedelta(days=1)  # type: ignore[method-assign]
-        try:
-            return nse_of(s).watch_next_chain("NIFTY").expiry
-        finally:
-            s.clock.today = real  # type: ignore[method-assign]
-            nse_of(s).unwatch_next_chain("NIFTY")
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(s.clock, "today", lambda: later + timedelta(days=1))
+            try:
+                return nse_of(s).watch_next_chain("NIFTY").expiry
+            finally:
+                nse_of(s).unwatch_next_chain("NIFTY")
 
     assert client.portal.call(next_day) == named
 

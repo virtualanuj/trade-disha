@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from typing import TypedDict
 
 import pytest
 from hypothesis import given, settings
@@ -26,6 +27,7 @@ from tradedisha.testsupport.share_book import (
     ShareHarness,
 )
 from tradedisha.trade.paper_trade import PaperError
+from tradedisha.trade.shares.fills import Side
 from tradedisha.trade.shares.lots import Product
 
 
@@ -126,6 +128,18 @@ def test_at_the_upper_circuit_a_purchase_waits_for_a_seller(h: ShareHarness) -> 
     assert h.stored(o).average == 1099.5
 
 
+class OrderArgs(TypedDict, total=False):
+    """An order as `ShareHarness.order` takes it; what a case leaves out is the harness's own."""
+
+    side: Side
+    qty: int
+    limit: float | None
+    product: Product
+    symbol: str
+    target: float | None
+    stop: float | None
+
+
 @pytest.mark.parametrize(
     ("order", "why"),
     [
@@ -142,11 +156,12 @@ def test_at_the_upper_circuit_a_purchase_waits_for_a_seller(h: ShareHarness) -> 
         ({"symbol": "NOPE", "qty": 10}, "NOPE is not on the list of shares"),
     ],
 )
-def test_what_is_refused(h: ShareHarness, order: dict[str, object], why: str) -> None:
+def test_what_is_refused(h: ShareHarness, order: OrderArgs, why: str) -> None:
     h.price(99.0, 100.0, terms=SME)
     h.price(99.0, 100.0, terms=T2T)
+    args: OrderArgs = {"side": "BUY", **order}
     with pytest.raises(PaperError, match=why):
-        h.order(**{"side": "BUY", **order})  # type: ignore[arg-type]
+        h.order(**args)
     assert h.book.store.orders() == []
 
 
@@ -632,10 +647,13 @@ def test_a_replay_trades_intraday_alone_and_leaves_what_is_held(h: ShareHarness)
 
 # -- what must always hold ----------------------------------------------------------------
 
-Step = tuple[str, str, int, int | None, int]
+Step = tuple[str, Product, int, int | None, int]
+SIDES: dict[str, Side] = {"buy": "BUY", "sell": "SELL"}
 
 
-def steps(whats: list[str], products: list[str], least: int = 0) -> st.SearchStrategy[list[Step]]:
+def steps(
+    whats: list[str], products: list[Product], least: int = 0
+) -> st.SearchStrategy[list[Step]]:
     return st.lists(
         st.tuples(
             st.sampled_from(whats),
@@ -681,7 +699,7 @@ def _run(run: list[Step], balance: float = 1_000_000.0) -> None:
         limit = None if away is None else round(mid + away / 10, 1)
         try:
             if what in ("buy", "sell"):
-                h.order(what.upper(), qty, limit, product)  # type: ignore[arg-type]
+                h.order(SIDES[what], qty, limit, product)
             elif what == "withdraw" and h.book.orders:
                 h.book.withdraw(next(iter(h.book.orders)))
             elif what == "pay_off":
@@ -727,7 +745,7 @@ def test_orders_never_get_more_than_was_there_for_them(run: list[Step]) -> None:
         limit = None if away is None else round(mid + away / 10, 1)
         try:
             if what in ("buy", "sell"):
-                h.order(what.upper(), qty, limit, product)  # type: ignore[arg-type]
+                h.order(SIDES[what], qty, limit, product)
             elif what == "withdraw" and h.book.orders:
                 h.book.withdraw(next(iter(h.book.orders)))
         except PaperError:

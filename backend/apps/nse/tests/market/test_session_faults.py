@@ -8,6 +8,7 @@ import pytest
 
 from tradedisha.core.engine.aggregator import Bias
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.feed.replay import ReplayProvider
 from tradedisha.nse.engine import bias as bias_engine
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
@@ -40,8 +41,8 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
     try:
         await session.feed_ended.wait()  # set when the recording ends
         after = nse_of(session).resolved["NIFTY"]
-        assert session.provider is not None
-        subscribed = session.provider._subscribed  # type: ignore[attr-defined]
+        assert isinstance(session.provider, ReplayProvider)
+        subscribed = session.provider._subscribed
         # the queued re-subscribe is applied in a task of its own
         await eventually(lambda: set(after.option_keys) <= subscribed, what="the re-subscribe")
 

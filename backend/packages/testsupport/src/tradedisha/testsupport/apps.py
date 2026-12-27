@@ -22,7 +22,7 @@ from tradedisha.core.appsettings import settings_class
 from tradedisha.core.config import REPO_ROOT, CoreSettings
 from tradedisha.core.modules import app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
-from tradedisha.testsupport.app import next_frame, read_hello
+from tradedisha.testsupport.app import fastapi_app, next_frame, read_hello
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -124,13 +124,14 @@ def _endpoints(
         if isinstance(r, APIRoute | APIWebSocketRoute):
             yield prefix + r.path, r
         elif isinstance(inner := getattr(r, "original_router", None), APIRouter):
-            yield from _endpoints(inner.routes, prefix + r.include_context.prefix)  # type: ignore[attr-defined]
+            included = getattr(r, "include_context", None)  # FastAPI's own, of an included router
+            yield from _endpoints(inner.routes, prefix + (included.prefix if included else ""))
 
 
 def route_paths(client: TestClient) -> tuple[set[tuple[str, str]], set[str]]:
     """Each (method, path) the app answers, and each socket's path, its parameters as `1`."""
     calls, sockets = set(), set()
-    for path, r in _endpoints(client.app.routes):  # type: ignore[attr-defined]
+    for path, r in _endpoints(fastapi_app(client).routes):
         whole = re.sub(r"{[^}]+}", "1", path)
         if isinstance(r, APIRoute):
             calls |= {(method, whole) for method in r.methods or ()}
@@ -141,7 +142,8 @@ def route_paths(client: TestClient) -> tuple[set[tuple[str, str]], set[str]]:
 
 def route_packages(client: TestClient) -> set[str]:
     """The packages whose code serves the app's routes (`core`, `nse`, ...)."""
-    modules = [r.endpoint.__module__.split(".") for _, r in _endpoints(client.app.routes)]  # type: ignore[attr-defined]
+    routes = _endpoints(fastapi_app(client).routes)
+    modules = [r.endpoint.__module__.split(".") for _, r in routes]
     out = {parts[1] for parts in modules if parts[0] == "tradedisha"}
     assert "core" in out, "no routes found: does FastAPI list them another way now?"
     return out

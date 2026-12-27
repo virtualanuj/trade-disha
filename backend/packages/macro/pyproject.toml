@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "The macro market: currency futures, MCX crude and the metals' near futures, and their votes"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "pydantic>=2.9",
     "tradedisha-core",
-    "httpx>=0.28.1",
 ]
 
 [project.entry-points."tradedisha.modules"]

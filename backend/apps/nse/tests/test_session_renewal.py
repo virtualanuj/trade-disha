@@ -15,7 +15,7 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.feed.provider import MarketDataProvider
 from tradedisha.core.market.session import Session
 from tradedisha.nse.engine.bias import BiasEngine
-from tradedisha.testsupport.app import app_state, next_frame, read_hello, ws_hub
+from tradedisha.testsupport.app import app_state, next_frame, read_hello, stand_in, ws_hub
 from tradedisha.testsupport.nse import nse_frames, nse_of
 
 
@@ -171,10 +171,10 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
                 async def refuse(keys: list[str]) -> None:
                     raise RuntimeError("subscribe refused")
 
-                provider.subscribe = refuse  # type: ignore[method-assign]
+                stand_in(provider, "subscribe", refuse)
                 return provider
 
-            self._stand_in_stream = broken  # type: ignore[method-assign]
+            stand_in(self, "_stand_in_stream", broken)  # this start's session alone
         await real_start(self)
 
     monkeypatch.setattr(Session, "_start", fails_late)

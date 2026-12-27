@@ -16,6 +16,8 @@ The app does not know where it runs either (spec §2.4): its code names no cloud
 from __future__ import annotations
 
 import re
+import sys
+import tomllib
 from pathlib import Path
 
 from tradedisha.testsupport.imports import imported, module_name
@@ -43,6 +45,12 @@ DEPLOYMENT = re.compile(
     re.IGNORECASE,
 )
 
+# An import's name where the distribution that brings it is called something else
+DISTRIBUTION = {
+    "dotenv": "python-dotenv",
+    "pydantic_settings": "pydantic-settings",
+    "google": "protobuf",
+}
 # (importing module, imported package) -> what will remove the crossing. Empty: a new
 # crossing fails.
 KNOWN: dict[tuple[str, str], str] = {}
@@ -76,6 +84,33 @@ def _crossings() -> set[tuple[str, str]]:
 def test_every_package_is_checked() -> None:
     on_disk = {p.name for p in PACKAGES.iterdir() if (p / "src" / "tradedisha").is_dir()}
     assert on_disk == {*MAY_IMPORT, "testsupport"}  # testsupport is development only
+
+
+def _declared(pkg: str) -> set[str]:
+    """The distributions a package's pyproject.toml asks for, the suite's own left out."""
+    project = tomllib.loads((PACKAGES / pkg / "pyproject.toml").read_text(encoding="utf-8"))
+    names = {re.split(r"[\[<>=!~ ]", d, maxsplit=1)[0] for d in project["project"]["dependencies"]}
+    return {n for n in names if not n.startswith("tradedisha-")}
+
+
+def _used(pkg: str) -> set[str]:
+    """The distributions a package's code imports, its generated code too: not Python's own, not
+    the suite's."""
+    files = (PACKAGES / pkg / "src").rglob("*.py")
+    tops = {n.split(".")[0] for path in files for n in imported(path)}
+    outside = tops - sys.stdlib_module_names - {"tradedisha", "__future__"}
+    return {DISTRIBUTION.get(n, n) for n in outside}
+
+
+def test_every_package_declares_what_it_imports_and_no_more() -> None:
+    """A package installed alone (an app's bundle, an app gate) has what its code needs, and asks
+    for nothing its code does not use."""
+    wrong = {
+        pkg: (sorted(_used(pkg) - _declared(pkg)), sorted(_declared(pkg) - _used(pkg)))
+        for pkg in (*MAY_IMPORT, "testsupport")
+        if _used(pkg) != _declared(pkg)
+    }
+    assert wrong == {}  # package: (imported and not declared, declared and not imported)
 
 
 def test_no_crossing_outside_the_known_list() -> None:

@@ -263,7 +263,7 @@ bash; that is untested.
 ```bash
 make backend               # FastAPI on http://127.0.0.1:8000 (reload on change)
 make frontend              # Vite on http://localhost:5173 (proxies /api and /ws to the backend)
-make dev                   # both at once (backend in the background; Ctrl-C stops the frontend)
+make dev                   # both at once (the backend stops when the frontend does, or on Ctrl-C)
 ```
 
 For daily use, one command builds the app's bundle and runs it, serving everything from

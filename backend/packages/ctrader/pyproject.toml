@@ -8,6 +8,7 @@ dependencies = [
     "httpx>=0.28.1",
     "websockets>=17.4",
     "pydantic>=2.9",
+    "fastapi>=0.115",
 ]
 
 [project.entry-points."tradedisha.connectors"]

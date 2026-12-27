@@ -283,7 +283,9 @@ Core knows the markets only through this seam, `core:modules.py`.
   only: the app's wheels and those of the packages it depends on, its page (`dist/<app>/web/`), the
   default files it reads from `config/` (`core:tools/config_files.py`: its parameter
   sections' seeds and its settings' files), its `.env.example`, a `pyproject.toml` that
-  pins every library to the repository's `uv.lock`, `MANIFEST` and a README. Its `dist/<app>/run.sh`
+  pins every library to the repository's `uv.lock`, `MANIFEST` and a README. It is built beside its
+  place and put there whole at the end, so a build that fails, or a second one of the same app,
+  leaves the bundle that is there, which an app may be running from. Its `dist/<app>/run.sh`
   takes `TRADEDISHA_HOME`, else `~/tradedisha`, copies each default config file the home
   lacks (never one already there), installs with `uv sync`, and runs the app on its own
   page with `TRADEDISHA_APP` set to the bundle's. A list of apps (§2.2) is one bundle with all
@@ -685,7 +687,9 @@ when it ends. The watch names no market.
   finds it fresh ends it (`…_gap_end`, with its length).
 - **By the next tick.** A silence no timer pass fell inside (a fast replay, a loop that stalled) is
   seen when the tick that ends it arrives more than the age after the one before: start and end at
-  once, logged as one row (`feed_gap`, `bullion_gap`, `share_gap`).
+  once, logged as one row (`feed_gap`, `bullion_gap`, `share_gap`). Both ticks are in the market's
+  hours: the price a broker sends when a contract is subscribed, before the open, and the day's
+  first trade have no silence between them.
 - **At its start** the market marks its open trades, so each one's next fill is `after_gap`; on
   the tick path this is done before anything can fill on that tick. **At its end** the minutes
   between are put back (§5.3; the shares ask again for the open share's minutes).
@@ -1254,9 +1258,10 @@ fill quality. The Trade page shows a badge for anything other than `live`.
 **Stored, then in force.** Each change to a trade (its opening, a change of its levels or its
 product, a warning or a hint, its close) is written first, and only then becomes the trade the
 ticks are checked against and is sent to the page. An opening writes the trade and its first
-levels in one transaction, and the signal is marked traded after it. So a write that fails (a
-full disk) raises with nothing changed: the trade in memory, its hold on the feed's keys and the
-page are as the database has them.
+levels in one transaction, and the signal is marked traded last, once the trade is watched, held
+on the feed and sent: a trade that is written is open whatever fails after it. So a write that
+fails (a full disk) raises with nothing changed: the trade in memory, its hold on the feed's keys
+and the page are as the database has them.
 
 ### 8.2 P&L
 
@@ -4910,7 +4915,8 @@ and bullion liveness (§23.2).
   after is more than bullion's liveness age (`bullion_live_max_tick_age_ms`). These are the
   minutes MCX was silent through, which the first tick after closes together (§5.3). A
   carried-forward candle alone does not count here: a mini's quiet minute at night is an
-  ordinary one. Lapses and the release pause still run.
+  ordinary one when the contract's next tick, which closes it, comes within that age of when it
+  was due, and a missed one when it comes later. Lapses and the release pause still run.
 - **US data-release pause.** CPI, payrolls and similar releases move gold
   and silver sharply, so a 1-minute trend signal around one is mostly noise. The releases
   are hand-kept in `config/bullion/us-events.txt` (`YYYY-MM-DD HH:MM label`, IST, read at start;
@@ -5013,9 +5019,12 @@ and bullion liveness (§23.2).
 
 *Package:* every one.
 
-- **Python**: ruff (lint + format; rules `E F W I N UP B SIM PL RUF ANN ASYNC T20 PT`,
+- **Python**: ruff (lint + format; rules `E F W I N UP B SIM PL RUF ANN ASYNC T20 PT DTZ`,
   at most 8 arguments, line length 100), mypy `--strict` with the pydantic plugin over the
-  package and the tests, no `Any` in public signatures, pydantic models at the API and
+  package and the tests, no `Any` in public signatures. `DTZ` refuses a date or a time made
+  without its zone, so nothing reads the machine's own day for the market's. The tests are
+  checked as the code is: none holds a `type: ignore` (a test checks), and a helper that
+  would take anything is given real parameters. Pydantic models at the API and
   settings boundaries, pure functions for all trading maths, docstrings on public
   functions stating units and conventions (IST vs UTC, % vs fraction). Modules are aimed at
   ~300 lines; the largest are candidates to split: `trade:shares/book.py` (~1,500) and
@@ -5031,7 +5040,8 @@ and bullion liveness (§23.2).
   `indicators` imports nothing from `api`, `feed` or `store`. Kept by convention within a
   package; between packages the boundary test enforces it, and in the frontend the
   `boundaries/folders` ESLint rule between core, the modules, the connectors and the apps
-  (§11.4).
+  (§11.4). A package's `pyproject.toml` names the libraries its code imports and no other
+  (the same test checks), so a package installed without the rest has what it needs.
 - **Tests**: see §29. Trading logic is written test-first, with table-driven lifecycle
   tests and property tests for score bounds. Coverage is not measured.
 - **Automation**: pre-commit runs ruff (with `--fix`), ruff format, mypy, ESLint, Prettier
@@ -5115,7 +5125,9 @@ The backend's are chosen by `testsupport:affected.py`, in one parallel run (the 
   tests of those that changed. A test that failed runs again until it passes.
 - **By what a file defines** (`testsupport:definitions.py`). testmon does not see a constant, a
   model's field or default, or a route's path that a test uses without running code of that
-  file. A changed one adds every test that imports its file, directly or through other modules
+  file; nor how a function that something registers is called (a route's arguments, whether it
+  is `async`), which a test may look at without running it. A changed one adds every test that
+  imports its file, directly or through other modules
   (`testsupport:imports.py`). A test that starts an app, by its fixture or by core's loader, counts
   as importing every package of that app, which are loaded by name; a tool that loads whatever is
   installed imports them all.
@@ -5147,6 +5159,13 @@ A test lives in the lowest place that can run it, as that decides how many chang
   folder the test is in; a test outside `apps/` that asks for one fails. `mcx_client` has MCX
   prices; in the others the MCX markets are empty and a test attaches its own.
 - A session without an app around it names its app (`testsupport:session.py:make_session`).
+- A book of paper trades is tested in `trade`, from the entry to every way out and a write that
+  fails, on signals made by hand (`testsupport:trade_book.py`), with the bank behind it as in the
+  app. A market's tests keep what the trade takes from that market: its signal engine, its chain
+  and its parameters.
+- What a middleware lets through is tested in core before a stand-in app (whose page a request
+  came from, `core:tests/test_own_site.py`); an app's tests check only that it is in front of
+  the app's routes and sockets.
 - What stays in the full app: one market's ticks never reaching another's
   (`backend/apps/full/tests/market/test_side_markets.py`), one bank and one database for every app, the order of the modules, and what every package
   declares: settings, parameter sections, schemas, event kinds, routes and the app lists.

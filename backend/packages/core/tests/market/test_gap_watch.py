@@ -142,6 +142,28 @@ def test_ticks_far_apart_out_of_hours_are_no_outage(m: Market) -> None:
     assert (m.events(), m.started, m.ended) == ([], 0, [])
 
 
+def test_the_first_tick_of_the_hours_after_one_from_before_them_is_no_outage(m: Market) -> None:
+    """A broker sends each contract's last price when it is subscribed, before the market
+    opens; the first trade comes minutes later, and nothing was missed between them."""
+    m.open = False
+    m.tick(T)  # the price as it stood, before the hours
+    m.wait(T + 600_000)
+    m.open = True
+    m.tick(T + 900_000)  # the day's first trade
+    assert (m.events(), m.started, m.ended, m.watch.last_gap) == ([], 0, [], None)
+    assert m.watch.fresh()
+
+
+def test_the_first_tick_of_the_hours_after_yesterdays_last_is_no_outage(m: Market) -> None:
+    """With no timer pass between: a replay that runs flat out from one day into the next."""
+    m.watch.note_tick(T)  # the last of yesterday's hours
+    m.open = False
+    m.watch.note_tick(T + 60_000)  # after the close
+    m.open = True
+    m.watch.note_tick(T + 900_000)
+    assert (m.events(), m.started, m.ended) == ([], 0, [])
+
+
 @pytest.mark.parametrize("apart", [1, AGE])
 def test_ticks_no_further_apart_than_the_age_are_no_outage(m: Market, apart: int) -> None:
     m.watch.note_tick(T)

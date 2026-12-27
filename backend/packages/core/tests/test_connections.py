@@ -13,6 +13,7 @@ from tradedisha.core.connections.connector import (
     SPOT_METALS,
     AuthState,
     LoginKind,
+    Role,
     bindings,
 )
 from tradedisha.core.connections.hub import ConnectionHub
@@ -88,11 +89,11 @@ class FakeConnection:
         return None
 
 
-def _hub(*conns: FakeConnection, roles: dict[str, str]) -> tuple[ConnectionHub, list[str]]:
+def _hub(*conns: FakeConnection, roles: dict[Role, str]) -> tuple[ConnectionHub, list[str]]:
     bus = TickBus()
     seen: list[str] = []
     bus.subscribe(lambda st: seen.append(st.tick.key))
-    hub = ConnectionHub({c.name: c for c in conns}, roles, bus)  # type: ignore[arg-type]
+    hub = ConnectionHub({c.name: c for c in conns}, roles, bus)
     return hub, seen
 
 

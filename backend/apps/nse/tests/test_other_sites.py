@@ -29,27 +29,12 @@ def test_another_site_changes_nothing(client: TestClient) -> None:
     assert (r.status_code, r.json()["detail"]) == (403, OTHER_SITE)
 
 
-@pytest.mark.parametrize(
-    ("origin", "status"),
-    [
-        (None, 200),  # a script, or the broker's way back from its login
-        ("http://127.0.0.1:8000", 200),  # the app's own page
-        ("http://[::1]:8000", 200),
-        ("http://localhost:5174", 200),  # Vite, where 5173 was taken
-        ("null", 403),
-        ("http://localhost.evil.example", 403),
-        ("http://[broken", 403),
-    ],
-)
-def test_whose_page_is_answered(client: TestClient, origin: str | None, status: int) -> None:
-    r = client.get("/api/health", headers={"origin": origin} if origin else {})
-    assert r.status_code == status
-
-
-def test_a_name_pointed_at_this_machine_is_another_site(client: TestClient) -> None:
-    """Its `Host` is the site's own name, so the two agreeing proves nothing here."""
-    headers = {"origin": "http://evil.example:8000", "host": "evil.example:8000"}
-    assert client.get("/api/health", headers=headers).status_code == 403
+def test_the_apps_own_page_is_answered(client: TestClient) -> None:
+    """The cases are core's (`core:tests/test_own_site.py`); here, that the app has the check in
+    front of its routes and knows only this machine reaches it."""
+    assert client.get("/api/health", headers={"origin": "http://127.0.0.1:8000"}).status_code == 200
+    pointed_here = {"origin": "http://evil.example:8000", "host": "evil.example:8000"}
+    assert client.get("/api/health", headers=pointed_here).status_code == 403
 
 
 def test_an_app_on_the_network_with_no_sign_in_does_not_start(settings: CoreSettings) -> None:

@@ -21,13 +21,13 @@ gate:           ## one app's gate in its own environment (APP=nse, shares, bulli
 	./scripts/app-gate.sh '$(or $(APP),$(error APP=nse, APP=shares, APP=bullion or APP=nse,shares))'
 
 backend:        ## run the API on http://127.0.0.1:8000 with reload
-	cd backend && $(APP_ENV)uv run tradedisha
+	cd backend && $(APP_ENV)exec uv run tradedisha
 
 frontend:       ## run the Vite dev server on http://localhost:5173 (APP=… builds that app's page)
 	cd frontend && $(APP_ENV)npm run dev
 
-dev:            ## run both (backend in background; Ctrl-C stops the frontend)
-	$(MAKE) backend & $(MAKE) frontend
+dev:            ## run both (backend in background; it stops when the frontend does, or on Ctrl-C)
+	@$(MAKE) backend & pid=$$!; trap 'kill $$pid 2>/dev/null' EXIT; $(MAKE) frontend
 
 build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, run.sh)
 	./scripts/build.sh '$(APP)'
