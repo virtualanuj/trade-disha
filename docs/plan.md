@@ -172,7 +172,7 @@ In the order they were built; the sections below follow the same order.
 | E112 | An analysis of signal accuracy, and the report that reruns it | 26/12/2026 | built; its recommendations are the owner's to decide |
 | E113 | A range for the entry bias | 26/12/2026 | built; off (the ceiling is 1.0) until the owner sets one |
 | E114 | A review of the code's quality, in five parts | 27/12/2026 | built; the larger restructuring is deferred |
-| E115 | The books in a file of their own, backed up daily | 27/12/2026 | built; the live database is still to be divided (`make split`) |
+| E115 | The books in a file of their own, backed up daily | 27/12/2026 | built; the live database divided on 27/12/2026 |
 | E116 | The option chain reads its parameters | 27/12/2026 | built |
 | E117 | The trade window as at a broker | 27/12/2026 | built; Upstox's times are to be checked against its own notice |
 | — | Docs compaction | 27/12/2026 | done |
@@ -4110,6 +4110,15 @@ wrote the day's file beside the running app.
 - `spec.md` (§1), `developer.md` and `CLAUDE.md` said "one SQLite file": now one database in two
   files. The rest of them, the dictionary, the signal and deployment documents and README.md were
   brought up to date with each milestone and needed no change.
+
+**The live database divided (27/12/2026).** With the app stopped: a copy kept in
+`data/before-split/`, the split rehearsed on a second copy and the app started on that pair (a
+replay; signals and trades read from the books, the chain from the recorded file, a backup made
+at the start), then `make split` on `data/live.sqlite`. It took about a second: the books are 23
+tables and 11 MB, `live.recorded.sqlite` 16 tables and 2.9 GB. All 39 tables have the rows they
+had (17,255,177), each in one file, and both files pass SQLite's integrity check. `make backup`
+made the first backup, `data/backups/live-2026-12-27.sqlite`. The live app has not run on the
+pair yet, and the copy in `data/before-split/` is the owner's to delete.
 
 ## Milestone E116 — The option chain reads its parameters (27/12/2026, enhancement 116)
 

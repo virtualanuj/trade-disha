@@ -176,11 +176,11 @@ Item 114 changed three signal sums on 27/12/2026 (minutes caught up after an out
 votes' strike, the future's minute), so days recorded from then do not compare exactly with the
 earlier ones: signal_accuracy.md's log says where the series breaks.
 
-### 115.1. The live database, still one file
+### 115.1. Two files that must stay together
 
-From item 115 (27/12/2026). The owner's live database is from before the books and the recorded data
-were two files: it runs as it was and takes no backup until the owner stops the app and runs
-`make split`. Nothing checks that two files belong together, so a copy must take both.
+From item 115 (27/12/2026). The owner's live database was divided with `make split` on 27/12/2026
+(plan.md, Milestone E115), and its books are backed up from then on. Nothing checks that two files
+belong together, so a copy must take both.
 
 ### Still to be seen live
 
