@@ -195,7 +195,7 @@ class MarketPart:
         """The shares' orders and holdings (spec §8.12), once loaded; None: not this market's."""
         return None
 
-    # -- the Data drawer --------------------------------------------------------
+    # -- the Live Feeds drawer --------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         """Trading symbol per instrument key."""
@@ -223,7 +223,7 @@ class AppModule:
     params: ParamSection | None = None
     # the kinds of feed event the market writes (`core:store/feed_events.py`, spec §13)
     event_kinds: tuple[EventKind, ...] = ()
-    # the market's shares of the tick tables, listed and pruned in the Data drawer
+    # the market's shares of the tick tables, listed and pruned in the Storage pane
     # (`core:store/owners.py`, spec §9.2)
     tick_stores: tuple[TickStoreKind, ...] = ()
 

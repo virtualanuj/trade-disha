@@ -256,3 +256,21 @@ def test_the_tests_database_has_no_day_files(settings: CoreSettings, tmp_path: P
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/health").status_code == 200
     assert not (tmp_path / "test.days").exists()
+
+
+def test_what_is_on_disk_adds_up(settings: CoreSettings, tmp_path: Path) -> None:
+    yesterdays_ticks(settings)
+    data = tmp_path / "data"  # the tests' own setting is the repository's folder
+    data.mkdir()
+    kept = {"data_dir": data, "backup_dir": data / "backups", "log_dir": data / "logs"}
+    (data / "stray.bin").write_bytes(b"x" * 1234)
+    with TestClient(create_app(settings.model_copy(update=kept))) as client:
+        disk = client.get("/api/data/disk").json()
+
+    app = {a["id"]: a["bytes"] for a in disk["app"]}
+    assert app["books"] > 0
+    assert app["recorded"] > 0
+    assert disk["other"] == [{"name": "stray.bin", "bytes": 1234, "items": 1}]
+    assert disk["app_bytes"] == sum(app.values())
+    assert disk["other_bytes"] == sum(o["bytes"] for o in disk["other"])
+    assert disk["total_bytes"] == disk["app_bytes"] + disk["other_bytes"]

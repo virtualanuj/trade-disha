@@ -1,25 +1,19 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { socketFactory } from '../../test/socket'
-import { DataDrawer } from './DataDrawer'
+import { LiveFeedsDrawer } from './LiveFeedsDrawer'
 
-const storage = { usage: () => new Promise<never>(() => undefined), prune: vi.fn() }
-
-describe('DataDrawer', () => {
+describe('LiveFeedsDrawer', () => {
   it('takes nearly the whole window, for the ticks’ many columns', () => {
-    render(
-      <DataDrawer onClose={vi.fn()} storage={storage} socketFactory={socketFactory().factory} />,
-    )
-    expect(screen.getByTestId('data-panel').className).toContain('96vw')
+    render(<LiveFeedsDrawer onClose={vi.fn()} socketFactory={socketFactory().factory} />)
+    expect(screen.getByTestId('live-feeds-panel').className).toContain('96vw')
   })
 
   it('opens itself in a new tab from its header, and stays open here', () => {
     const onClose = vi.fn()
-    render(
-      <DataDrawer onClose={onClose} storage={storage} socketFactory={socketFactory().factory} />,
-    )
+    render(<LiveFeedsDrawer onClose={onClose} socketFactory={socketFactory().factory} />)
     const link = screen.getByRole('link', { name: /Open in a new tab/ })
-    expect(link).toHaveAttribute('href', '#data')
+    expect(link).toHaveAttribute('href', '#feeds')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener')
     link.addEventListener('click', (e) => {

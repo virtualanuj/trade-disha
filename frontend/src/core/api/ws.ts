@@ -13,7 +13,7 @@ export const PING_MS = 5_000
 /** how long a ping may go unanswered before the socket is taken for dead */
 export const SILENT_MS = 15_000
 
-/** a module's frame type: who reads it, and its line for the Data drawer */
+/** a module's frame type: who reads it, and its line for the Live Feeds drawer */
 interface Route {
   owner: string
   handle: FrameHandler
@@ -105,7 +105,7 @@ export class MarketSocket {
     clientLatency.stop()
   }
 
-  /** a new socket; each message is logged for the Data drawer, then applied */
+  /** a new socket; each message is logged for the Live Feeds drawer, then applied */
   private connect() {
     const store = useMarketStore.getState()
     store.setWs('connecting')
@@ -121,7 +121,7 @@ export class MarketSocket {
       this.lastRecv = Date.now()
       const frame = JSON.parse(ev.data) as WireFrame
       const route = this.routes.get(frame.type)
-      // the Data drawer's log, each frame with its owner
+      // the Live Feeds drawer's log, each frame with its owner
       frameLog.record(frame, utf8Bytes(ev.data), this.lastRecv, route?.owner, route?.line)
       this.handle(frame)
     }

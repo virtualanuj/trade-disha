@@ -50,7 +50,7 @@ export function on(fn: (frame: never, recvAt: number) => void): FrameHandler {
   return fn as FrameHandler
 }
 
-/** one line on what a frame of the type carries, for the Data drawer's Sent to browser tab */
+/** one line on what a frame of the type carries, for the Live Feeds drawer's Sent to browser tab */
 export type FrameLine = (frame: WireFrame) => string
 
 /** a line for frames of one type, typed as the module declares them, as `on` is */
@@ -258,7 +258,7 @@ export interface FrontendModule {
   hello: (p: HelloPayload) => void
   /** its frames, by type */
   frames: Readonly<Record<string, FrameHandler>>
-  /** a line per frame type, for the Data drawer; a type without one is described by keys */
+  /** a line per frame type, for the Live Feeds drawer; a type without one is described by keys */
   lines?: Readonly<Record<string, FrameLine>>
   /** a market with tabs; absent for one that only feeds others (macro) */
   market?: MarketContribution

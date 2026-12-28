@@ -257,6 +257,25 @@ should do, such as making space when the disk is full.
 (`reason_of`), `core:ops_alerts.py`, `/health`'s `alerts`; `OpsDrawer`, `AdminMenu`; spec §9.4,
 §11.2; plan.md, Milestone E119.
 
+### 120. A Storage pane, and Data renamed Live Feeds (28/12/2026)
+
+**Asked:** the Data pane's figures left out much of what is on disk: its "Database" was the recorded
+file alone, with no total. Show the data the app uses, and the other items in the data folder
+separately as information, so that they add up to the total.
+
+**Decided (by the owner):**
+- All of what is stored is a pane of its own, **Storage**, not a strip in the Data pane.
+- What is left of the Data pane, the prices as they arrive, is named **Live Feeds**.
+
+**The builder's calls:**
+- Sizes and tick counts are two reads: the sizes come at once, the count takes seconds.
+- Other files are listed by name, the largest ten, and cannot be deleted from the page.
+- Another database in the folder is among the other files: the app that runs does not use it.
+- The page's address is `#feeds`; `#data` still opens it.
+
+**Built:** `core:store/disk_use.py`, `GET /data/disk`, `ConnectorDeclaration.data_files`;
+`StorageDrawer`, `LiveFeeds` (was `DataDrawer`); spec §9.5, §11.2; plan.md, Milestone E120.
+
 ## Open
 
 ### 98.1. Which world price the metals' view reads

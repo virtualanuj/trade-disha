@@ -177,7 +177,7 @@ TradeDisha/
 │       │   └── components/      # one folder per shared component: TopBar, IndexTabs,
 │       │                        # BiasMeter, PriceChart, SignalCard, EvidenceTable,
 │       │                        # SignalHistory, AdminMenu, Drawer, ConfigDrawer,
-│       │                        # DataDrawer, OpsDrawer, StatusBanner, PanelFrame, SidePanel,
+│       │                        # LiveFeeds, StorageDrawer, OpsDrawer, StatusBanner, PanelFrame, SidePanel,
 │       │                        # RightColumn, Headlines, Divider, DebugOverlay,
 │       │                        # FactorSwitch, ConfigVersionChip, Facts, RatesStrip,
 │       │                        # HoverCard, Live, …
@@ -274,7 +274,7 @@ Core knows the markets only through this seam, `core:modules.py`.
 - A market reaches another only through macro: `MacroMarket.of(session)` gives the macro
   view both biases vote on. nse, shares and bullion never import each other
   (`core:tests/test_boundaries.py`).
-- Paper trades, the trade path (§8), the Data drawer's names and groups (§10.3) and the
+- Paper trades, the trade path (§8), the Live Feeds drawer's names and groups (§10.3) and the
   health response ask each part for its own: the part that owns a trade's index places it,
   says which tick table its chart reads and names its underlying.
 
@@ -2056,7 +2056,7 @@ table is in; only a PRAGMA that is a file's own does (`schema_of`: the free page
 back are the recorded file's). A shipped migration creates its tables in the books, and each
 recorded one is moved to the recorded file, with its indexes, while it is empty. No transaction
 writes to both files: each commits alone, so one that did could be half kept after a crash. A
-reader's own connection (`read_only`: the Data drawer's count, the tools) attaches the recorded
+reader's own connection (`read_only`: the Storage pane's count, the tools) attaches the recorded
 file read-only where there is one. Whatever makes a database afresh, or lists a folder of them,
 goes by `database_files` and `is_books`.
 
@@ -2134,7 +2134,7 @@ Indexes on `(key, ts)` for ticks and candles, `(idx, minute_ts)` for chain and b
 The database grows by hundreds of megabytes a trading day, almost all of it ticks; the README
 gives each app's measured figure (§13.6). Each finished day's ticks and bias minutes are moved
 out of it into day files a tenth of the size (§9.4). Nothing is pruned automatically; the
-trader prunes ticks up to a chosen date from the Data drawer (§9.2). The database uses
+trader prunes ticks up to a chosen date from the Storage pane (§9.2). The database uses
 `auto_vacuum = INCREMENTAL` so pruned space is reclaimable without a full rewrite; it is set
 before `journal_mode = WAL`, since a file takes it only before its header is first written.
 
@@ -2168,9 +2168,9 @@ never wait for the count) and answers with each of the app's stores: rows, days,
 newest day, and, for the stores chosen (all by default), the rows and days a prune up to
 and including `until_date` would delete and the rows it would keep and for whom ("12,340
 rows kept: still needed by macro"). The top-level figures are the app's stores together, a
-row two stores share counted once; the byte estimate is the file's size times the share of
-all tick rows that would go, the day files' size counted with the file's (`day_files_bytes`
-is theirs alone). `POST /data/prune-ticks {until_date, stores}` prunes the named
+row two stores share counted once; the byte estimate is the recorded tables' size times the share of
+all tick rows that would go, the day files' size counted with it (`day_files_bytes` is theirs
+alone); what is on disk is another route's (§9.5). `POST /data/prune-ticks {until_date, stores}` prunes the named
 stores (all of the app's when none are named; a store the app does not load is refused
 with 422): it flushes the buffered ticks, deletes day by day in time order through the
 `ts` index (a day whose keys all go whole; otherwise only its going keys, a cursor passing
@@ -2252,7 +2252,7 @@ day is: a reader of one day from the day's file when there is one, else from SQL
 of a span from each day's own place, joined; `last_tick_before` from SQLite, then from the
 moved days, the latest first, until one has the instrument; the recorded days and the count
 from both. Their callers (a trade's chart, a replay, the score and research tools, the
-benchmark's fixture, the Data drawer) do not know. A column added to the table after a file
+benchmark's fixture, the Storage pane) do not know. A column added to the table after a file
 was written is empty in that file's rows, as it is in SQLite's rows of that time. DuckDB reads
 on one thread within `day_files_memory_mb` (256), spilling a larger sort to the temporary
 folder. A bias minute of a moved day that is written again (a replay of that day stores its
@@ -2339,6 +2339,24 @@ rewrites every file below its table's version before it copies; and a reader tha
 file of another version refuses it, so old values are never read as current. SQL run on the
 database by hand is outside all three: it must be run on the day files too.
 
+### 9.5 What is on disk
+
+`core:store/disk_use.py`, `GET /data/disk`, for the Storage pane (§11.2). It answers with the data
+folder's total, the app's data and the other files, which add up to it, and the disk's free space.
+Every file is counted in exactly one line, at its own size, so the lines add up as well:
+
+| Line | Files |
+|---|---|
+| `books`, `recorded` | the database's two files, each with its WAL files; one line, `database`, while it is not divided (§9.1) |
+| `day_files` | the database's day files (§9.4) |
+| `backups`, `logs` | `backup_dir` and `log_dir` |
+| `broker_files` | the files each connector downloads into the data folder, by the name patterns it declares (`ConnectorDeclaration.data_files`) |
+| other files | anything else directly in the data folder, a folder whole, by name: another database, a copy kept by hand, research. The largest ten are named and the rest are one line |
+
+A backup or log folder set outside the data folder counts with the files directly in it. A link is
+not followed, and a file that goes during the look is left out. It only looks at the files, in a
+worker thread, so it answers at once where `/data/usage` counts for seconds.
+
 ---
 
 ## 10. API and WebSocket
@@ -2410,7 +2428,8 @@ bullion its snapshot (§27.1); an app serves only its own packages' routes.
 | GET | `/parameters/versions/{n}` | one version with its stored values; 404 if there is none |
 | POST | `/parameters/versions/{n}/revert` | `{tag?, shared?}`: saves version n's values for the app's markets (and the shared sections with `shared`) as a new version; 422 if n is unknown or nothing would change |
 | PUT | `/parameters/factors/{scope}/{name}` | `{enabled}`: flips one factor switch as its own version (§7.2); 422 for an unknown scope or factor; no new version when already so |
-| GET | `/data/usage?until_date=&stores=` | DB size, the app's tick rows/days together and per store, and what pruning the chosen stores (all by default) up to `until_date` would delete and keep, and for whom (§9.2) |
+| GET | `/data/usage?until_date=&stores=` | the recorded tables' and the day files' size, the app's tick rows/days together and per store, and what pruning the chosen stores (all by default) up to `until_date` would delete and keep, and for whom (§9.2) |
+| GET | `/data/disk` | what is on disk: the total, the app's data by its parts, the other files in the data folder by name, and the disk's free space (§9.5) |
 | POST | `/data/prune-ticks` | body `{until_date, stores}` → deletes the chosen stores' ticks up to and including that date, a row another market still needs kept; returns the stores, rows removed, bytes freed and the instrument files removed |
 | GET | `/logs?level=&q=&pkg=&all_apps=&limit=` | this app's log's newest entries (§13.1), or every app's merged by time with `all_apps`, at `level` and up (default `WARNING`), of package `pkg` if given, containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); each with its `app` and `pkg`; `path` (this app's current file) and `more` (older entries also match). The files are read in a worker thread |
 | GET | `/logs/feed-events?problems=&all_apps=&limit=` | `feed_events` for the Logs drawer, newest first, each with its `label`, `source` and `app`: a gap's start and end as one `gap` row (market, `from_ms`, `duration_ms`, `ended`, `asleep`); this app's own (its packages' rows, and core's it wrote or from before the split), every app's with `all_apps`; with `problems` (the default) gaps and logouts only |
@@ -2489,7 +2508,7 @@ candles and interval charts reload with the real minutes.
 
 ### 10.3 Raw feed (`/ws/raw`)
 
-The Data drawer's Broker ticks (§11.2) on a socket of its own, so its load can neither
+The Live Feeds drawer's Broker ticks (§11.2) on a socket of its own, so its load can neither
 slow nor drop the frames of `/ws` (which drops a page 64 frames behind), and the hub
 stays as it is. Display only: nothing is stored and nothing reaches the engines.
 
@@ -3241,7 +3260,7 @@ NIFTY tab                           Headlines minimised
   With no ticks recorded it says so in place of the canvas; a failed load says why, with Try
   again.
 - **Admin menu** (`AdminMenu`, in the TopBar): a plain "Admin" button; its menu holds
-  **Config**, **Data**, **Logs**, **Ops**, **Upstox** and **cTrader**, each opening a drawer (the
+  **Config**, **Live Feeds**, **Storage**, **Logs**, **Ops**, **Upstox** and **cTrader**, each opening a drawer (the
   last two their connectors'), and **Latency**,
   which turns the latency overlay (§13) on or off and is ticked while it is on. It opens
   over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
@@ -3250,7 +3269,7 @@ NIFTY tab                           Headlines minimised
   information is not counted.
 - **Drawers** (`Drawer`): a drawer opens **on the right** over a dimmed backdrop, about two
   thirds of the window wide (66vw, at least 600px, at most the page); the trade chart's is
-  wider, about three quarters (76vw, `width="wide"`), and Data's nearly all of it (96vw,
+  wider, about three quarters (76vw, `width="wide"`), and Live Feeds' nearly all of it (96vw,
   `width="full"`), for its many columns. Drawer and backdrop
   cover only the main area (rendered into `<main>`, `DRAWER_HOST`): the top bar, the rates
   strip and any status banner stay in view and usable while it is open. It closes from the
@@ -3260,17 +3279,16 @@ NIFTY tab                           Headlines minimised
   asks first, whichever way it is closed: "Close and lose 2 changed values?", with **Keep
   editing** (Escape) and **Close and lose them**. Config's editor stays as it is while its
   Factors or Versions tab shows, so a look there loses nothing either.
-- **Data drawer** (`DataDrawer`): what is stored, and the data as it streams (`DataView`).
-  **Open in a new tab ↗** in its header opens the same view over the whole main area in a browser
-  tab of its own, at `#data` (`DataPage`), and leaves the drawer as it is. The page is core's own,
-  so every app has it; the top bar has no button for it. It is the app like any other tab, with the
-  sign-in and the day's disclaimer, and a socket of its own: its Sent to browser lists what that
-  tab was sent.
-  - Across the top, the stored figures: DB size, raw ticks, tick days held, oldest/newest
-    tick date, read from `/data/usage` as the drawer opens and again on ↻ (no timer:
-    counting ticks is not cheap). A read that fails says so beside them: dashes alone would
-    read as an empty database. **Delete old ticks…** lists the app's tick stores
-    (§9.2), each with its rows, days and oldest–newest day and a tick box (all ticked),
+- **Storage drawer** (`StorageDrawer`): what is on disk, in three parts, read as it opens, on ↻ in its
+  header and after a delete (no timer: counting ticks is not cheap). A part that cannot be read says
+  so and leaves the others: dashes alone would read as an empty disk.
+  - **On disk** (`DiskUse`, from `/data/disk`, §9.5): the total = the app's data + the other files,
+    a bar of the two shares and the disk's free space; then the app's data by its parts, and the other
+    files by name, for information (nothing here deletes them), each table with its sum.
+  - **Recorded ticks** (`StoredTicks`, from `/data/usage`): for each of the app's stores (§9.2) and
+    together, the ticks, days, and oldest and newest day; "Counting…" until they are in.
+  - **Delete old ticks** (`DeleteTicks`): **Delete old ticks…** lists the app's tick stores, each with
+    its rows, days and oldest–newest day and a tick box (all ticked),
     and opens a date picker for "delete ticks up to and including"; a preview line ("N
     days, M rows, ~X MB") from `/data/usage` for the ticked stores, with a line for each
     store's rows another market still needs ("MCX bullion ticks: 12,340 rows kept: still
@@ -3278,6 +3296,13 @@ NIFTY tab                           Headlines minimised
     stores are in (they take seconds); a confirm step that requires typing the date;
     progress and result,
     naming the instrument files removed. Derived data is stated as unaffected.
+- **Live Feeds drawer** (`LiveFeedsDrawer`): the data as it streams (`LiveFeedsView`).
+  **Open in a new tab ↗** in its header opens the same view over the whole main area in a browser
+  tab of its own, at `#feeds` (`LiveFeedsPage`; `#data`, its older name, opens it too), and leaves the
+  drawer as it is. The page is core's own,
+  so every app has it; the top bar has no button for it. It is the app like any other tab, with the
+  sign-in and the day's disclaimer, and a socket of its own: its Sent to browser lists what that
+  tab was sent.
   - **Broker ticks**: every tick as its provider decoded it, from `/ws/raw` (§10.3), which
     is open only while this tab shows. Newest first, at most 1,000 rows. Columns: arrived
     (`t_in`) and exchange time to the millisecond, the lag between them (hidden in a
@@ -3372,7 +3397,7 @@ NIFTY tab                           Headlines minimised
 - **Dates**: every date shown is DD/MM/YYYY, produced by one `fmtDate` helper in
   `core/lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the Trade
   page's dates, option and futures expiry on the tiles, signal card and chain
-  header, the replay day in the top bar, and the Data drawer (oldest/newest day, preview,
+  header, the replay day in the top bar, and the Storage pane (oldest/newest day, preview,
   result). Dates stay ISO on the wire, in the config file and in file names. Native date
   pickers follow the browser's locale and are not overridden *(my call)*; the Data
   drawer's typed confirmation asks for, and accepts, the date as it is displayed.
@@ -4255,7 +4280,7 @@ each leg's at the minute's close. `signal_outcomes` has the IV and greeks of the
 as it fired (§21.3). The signals read delta, and gamma and theta where §21.5 is switched on. They
 are shown on NIFTY's option chain (its **OI / Greeks** switch, `tradedisha.chainView` in
 the browser: the greeks take the place of OI, ΔOI, IV and chg %), theta with delta on the
-signal card, and all five in the Data drawer. Gold's and silver's are not on their panel, as
+signal card, and all five in the Live Feeds drawer. Gold's and silver's are not on their panel, as
 their signals trade futures.
 
 ### 19.3 Index day statistics
@@ -5411,8 +5436,8 @@ A test lives in the lowest place that can run it, as that decides how many chang
 | Item | Checked by | Fallback | Status |
 |---|---|---|---|
 | Indicator constants (k, bands) | the scorecard over recorded days | tune on recorded days | open: tuned with `nse:tools/score.py` as days accumulate |
-| Growth of the `ticks` table with the eight order-flow columns | the Data drawer over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data drawer |
-| How often a share ticks on the live feed, so how fast `share_ticks` grows (§32.4) | the Data drawer after a live day | prune older days; record fewer levels or fewer shares | open: estimated from NIFTY's rate |
+| Growth of the `ticks` table with the eight order-flow columns | the Storage pane over live days | record them only for the futures and the strikes near ATM | watch: prune from the Storage pane |
+| How often a share ticks on the live feed, so how fast `share_ticks` grows (§32.4) | the Storage pane after a live day | prune older days; record fewer levels or fewer shares | open: estimated from NIFTY's rate |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§21.3, §21.4) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
 | A trading day on the Analytics Token and its 08:45 start (§14.4), the hourly refresh of the holiday lists (§4.1), and Refresh on the expiry week's chart (§18.4) | the running app on a live market | the daily login; the hand-kept holiday files; the stored bars | open: built and tested, not yet watched live |
 | A start with Upstox, cTrader and Coinbase together (§6.1), and the morning's fetch of the FII and DII figures (§19.6) | the running app on a live market | the connections that open; the days already stored | open: built and tested, not yet watched live |

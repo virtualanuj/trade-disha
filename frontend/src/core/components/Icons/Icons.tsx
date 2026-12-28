@@ -31,8 +31,17 @@ export function InfoIcon() {
   )
 }
 
-/** the Admin menu's Data drawer: a database */
-export function DataIcon() {
+/** the Admin menu's Live Feeds drawer: a pulse */
+export function LiveFeedsIcon() {
+  return (
+    <Svg>
+      <path d="M1.5 8.5h3l2-5.5 3 10 2-4.5h3" />
+    </Svg>
+  )
+}
+
+/** the Admin menu's Storage drawer: a database */
+export function StorageIcon() {
   return (
     <Svg>
       <ellipse cx="8" cy="3.5" rx="5" ry="2" />

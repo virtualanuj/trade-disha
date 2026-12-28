@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import type { StoreUsageOut, UsageOut } from '../../api/types'
-import { Storage, type StorageApi } from './Storage'
+import type { DiskOut, StoreUsageOut, UsageOut } from '../../api/types'
+import { StorageDrawer, type StorageApi } from './StorageDrawer'
 
 function store(id: string, label: string, over: Partial<StoreUsageOut> = {}): StoreUsageOut {
   return {
@@ -18,6 +18,27 @@ function store(id: string, label: string, over: Partial<StoreUsageOut> = {}): St
     kept: [],
     ...over,
   }
+}
+
+const MB = 1_048_576
+const onDisk: DiskOut = {
+  folder: '/home/data',
+  total_bytes: 4000 * MB,
+  app_bytes: 330 * MB,
+  other_bytes: 3670 * MB,
+  free_bytes: 900 * MB,
+  app: [
+    { id: 'books', bytes: 11 * MB },
+    { id: 'recorded', bytes: 51 * MB },
+    { id: 'day_files', bytes: 224 * MB },
+    { id: 'backups', bytes: 22 * MB },
+    { id: 'broker_files', bytes: 20 * MB },
+    { id: 'logs', bytes: 2 * MB },
+  ],
+  other: [
+    { name: 'before-split', bytes: 3000 * MB, items: 1 },
+    { name: null, bytes: 670 * MB, items: 3 },
+  ],
 }
 
 const held: UsageOut = {
@@ -49,6 +70,7 @@ const preview: UsageOut = {
 
 function api(over: Partial<StorageApi> = {}): StorageApi {
   return {
+    disk: vi.fn().mockResolvedValue(onDisk),
     usage: vi.fn((until?: string) => Promise.resolve(until ? preview : held)),
     prune: vi.fn().mockResolvedValue({
       until_date: '2026-11-12',
@@ -61,41 +83,82 @@ function api(over: Partial<StorageApi> = {}): StorageApi {
   }
 }
 
-describe('Storage', () => {
-  it('shows what is held, and reads it again on ↻', async () => {
+describe('StorageDrawer', () => {
+  it('shows the app’s data and the other files, which add up to what is on disk', async () => {
+    render(<StorageDrawer onClose={vi.fn()} api={api()} />)
+    const disk = screen.getByTestId('disk')
+    const app = within(await within(disk).findByRole('table', { name: 'App data' }))
+    expect(disk).toHaveTextContent('Total3.91 GB=App data330 MB+Other files3.58 GB')
+    expect(disk).toHaveTextContent('Disk free 900 MB')
+    expect(disk).toHaveTextContent('/home/data')
+    expect(app.getByText('Earlier days').closest('tr')).toHaveTextContent('224 MB')
+    expect(app.getByText('Total').closest('tr')).toHaveTextContent('330 MB')
+    const other = within(within(disk).getByRole('table', { name: /Other files/ }))
+    expect(other.getByText('before-split')).toBeInTheDocument()
+    expect(other.getByText('3 smaller items')).toBeInTheDocument()
+    expect(other.getByText('Total').closest('tr')).toHaveTextContent('3.58 GB')
+  })
+
+  it('shows the ticks of each store and together, and reads everything again on ↻', async () => {
     const a = api()
-    render(<Storage api={a} />)
-    const strip = screen.getByTestId('storage')
-    expect(await screen.findByText('150 MB')).toBeInTheDocument()
-    expect(screen.getByText('20 MB')).toBeInTheDocument() // the earlier days' day files
-    expect(strip).toHaveTextContent('Raw ticks 21,00,000')
-    expect(strip).toHaveTextContent('Oldest 11/11/2026')
-    expect(strip).toHaveTextContent('Newest 13/11/2026')
+    render(<StorageDrawer onClose={vi.fn()} api={a} />)
+    const ticks = screen.getByTestId('stored-ticks')
+    expect(ticks).toHaveTextContent('Counting…')
+    const all = await within(ticks).findByText('All together')
+    expect(ticks).not.toHaveTextContent('Counting…')
+    expect(all.closest('tr')).toHaveTextContent('21,00,000311/11/202613/11/2026')
+    expect(within(ticks).getByText('MCX bullion ticks').closest('tr')).toHaveTextContent(
+      '10,50,000',
+    )
     expect(screen.queryByTestId('prune-form')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Refresh the stored figures' }))
     await vi.waitFor(() => {
       expect(a.usage).toHaveBeenCalledTimes(2)
+      expect(a.disk).toHaveBeenCalledTimes(2)
     })
   })
 
-  it('says so when the figures cannot be read, and reads them again on ↻', async () => {
+  it('says which part could not be read, keeps the other, and reads it again on ↻', async () => {
     const usage = vi
       .fn()
       .mockRejectedValueOnce(new Error('/api/data/usage 500'))
       .mockResolvedValue(held)
-    render(<Storage api={api({ usage })} />)
+    render(<StorageDrawer onClose={vi.fn()} api={api({ usage })} />)
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not read what is stored: /api/data/usage 500',
+      'Could not read the ticks: /api/data/usage 500',
     )
+    expect(await screen.findByText('before-split')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Refresh the stored figures' }))
-    expect(await screen.findByText('150 MB')).toBeInTheDocument()
+    expect(await screen.findByText('All together')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says so when the disk cannot be read', async () => {
+    const disk = vi.fn().mockRejectedValue(new Error('/api/data/disk 500'))
+    render(<StorageDrawer onClose={vi.fn()} api={api({ disk })} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not read the disk: /api/data/disk 500',
+    )
+    expect(await screen.findByText('All together')).toBeInTheDocument()
+  })
+
+  it('says so when what would be deleted cannot be counted', async () => {
+    const usage = vi.fn((until?: string) =>
+      until ? Promise.reject(new Error('/api/data/usage 500')) : Promise.resolve(held),
+    )
+    render(<StorageDrawer onClose={vi.fn()} api={api({ usage })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete old ticks…' }))
+    fireEvent.change(screen.getByLabelText('Up to and including'), {
+      target: { value: '2026-11-12' },
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('what would be deleted')
+    expect(screen.queryByRole('button', { name: 'Delete ticks' })).not.toBeInTheDocument()
   })
 
   it('previews, requires the date to be typed, then deletes', async () => {
     const a = api()
-    render(<Storage api={a} />)
-    await screen.findByText('150 MB')
+    render(<StorageDrawer onClose={vi.fn()} api={a} />)
+    await screen.findByText('All together')
     fireEvent.click(screen.getByRole('button', { name: 'Delete old ticks…' }))
 
     fireEvent.change(screen.getByLabelText('Up to and including'), {
@@ -117,6 +180,7 @@ describe('Storage', () => {
     const done = await screen.findByRole('status')
     expect(done).toHaveTextContent('Deleted 14,00,000 ticks up to 12/11/2026')
     expect(done).toHaveTextContent('Instrument files removed: mcx-instruments-2026-11-11.json.gz')
+    expect(a.disk).toHaveBeenCalledTimes(2) // the sizes are read again
   })
 
   it('says it is counting until the figures for the chosen date are in', async () => {
@@ -130,8 +194,8 @@ describe('Storage', () => {
           : Promise.resolve(held),
       ),
     })
-    render(<Storage api={a} />)
-    await screen.findByText('150 MB')
+    render(<StorageDrawer onClose={vi.fn()} api={a} />)
+    await screen.findByText('All together')
     fireEvent.click(screen.getByRole('button', { name: 'Delete old ticks…' }))
     fireEvent.change(screen.getByLabelText('Up to and including'), {
       target: { value: '2026-11-12' },
@@ -153,7 +217,7 @@ describe('Storage', () => {
           }),
       ),
     })
-    render(<Storage api={a} />)
+    render(<StorageDrawer onClose={vi.fn()} api={a} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete old ticks…' }))
     fireEvent.change(screen.getByLabelText('Up to and including'), {
       target: { value: '2026-11-12' },
@@ -165,8 +229,8 @@ describe('Storage', () => {
 
   it('lists the stores with tick boxes and says what another market still needs', async () => {
     const a = api()
-    render(<Storage api={a} />)
-    await screen.findByText('150 MB')
+    render(<StorageDrawer onClose={vi.fn()} api={a} />)
+    await screen.findByText('All together')
     fireEvent.click(screen.getByRole('button', { name: 'Delete old ticks…' }))
     const stores = screen.getByTestId('stores')
     expect(stores).toHaveTextContent('MCX bullion ticks10,50,000 · 3 days · 11/11/2026–13/11/2026')
@@ -189,8 +253,8 @@ describe('Storage', () => {
   })
 
   it('deletes nothing with every store unticked', async () => {
-    render(<Storage api={api()} />)
-    await screen.findByText('150 MB')
+    render(<StorageDrawer onClose={vi.fn()} api={api()} />)
+    await screen.findByText('All together')
     fireEvent.click(screen.getByRole('button', { name: 'Delete old ticks…' }))
     for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
     fireEvent.change(screen.getByLabelText('Up to and including'), {
@@ -203,7 +267,9 @@ describe('Storage', () => {
   })
 
   it('offers nothing to delete when no ticks fall in range', async () => {
-    render(<Storage api={api({ usage: vi.fn().mockResolvedValue(held) })} />)
+    render(
+      <StorageDrawer onClose={vi.fn()} api={api({ usage: vi.fn().mockResolvedValue(held) })} />,
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Delete old ticks…' }))
     fireEvent.change(screen.getByLabelText('Up to and including'), {
       target: { value: '2026-11-01' },

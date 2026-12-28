@@ -862,7 +862,7 @@ class NseMarket(MarketPart):
             day.append(forming)
         return day
 
-    # -- the Data drawer --------------------------------------------------------------
+    # -- the Live Feeds drawer --------------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         names = {i.instrument_key: i.trading_symbol for i in self.master}

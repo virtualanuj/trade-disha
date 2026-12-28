@@ -194,7 +194,7 @@ ConnectionHub (core:connections/hub.py): one pump per MarketDataProvider stream
        -> MacroTracker (macro:market/tracker.py; currency futures, MCX crude, gold, silver)
        -> WorldTracker (bullion:market/world.py; spot XAUUSD, XAGUSD from
           the spot_metals connection, ctrader:feed/stream.py, own socket)
-       -> RawTap (core:api/raw.py; the Data drawer's /ws/raw: every tick, display only)
+       -> RawTap (core:api/raw.py; the Live Feeds drawer's /ws/raw: every tick, display only)
        -> ChartBars (core:market/chart_bars.py; the chart's 10 s / 30 s / 5 m bars and the bars
           still open, display only; never the bias)
        -> ShareTracker (shares:market/tracker.py; every share on the list, own CandleBuilder)
@@ -511,12 +511,15 @@ Things that are easy to get wrong, by package.
   switch for every app's log and events. Check the log file first when asked about
   errors; its first line at each start (`starting app=...`) says what ran. Secrets are
   masked (`hide_in_log`): a connector hands over each credential it reads.
-- The Data drawer (Admin → Data) shows raw broker ticks from a socket of its own,
+- The Live Feeds drawer (Admin → Live Feeds) shows raw broker ticks from a socket of its own,
   `/ws/raw` (`core:api/raw.py`, `core/api/rawFeed.ts`), open only while its tab shows, so its load
   never touches `/ws`. `MarketSocket` records each frame in `core/lib/frameLog.ts` (outside the
-  store) for the drawer's Sent to browser tab. The drawer and the page `#data` (core's own,
-  `core/components/DataDrawer/dataEntry.ts`; opened in a new tab from the drawer) both show
-  `DataView`.
+  store) for the drawer's Sent to browser tab. The drawer and the page `#feeds` (core's own,
+  `core/components/LiveFeeds/liveFeedsEntry.ts`, which `#data` opens too; opened in a new tab from the drawer) both show
+  `LiveFeedsView`. What is stored, and deleting old ticks, is the Storage drawer (Admin → Storage,
+  `core/components/StorageDrawer/`): sizes from `/data/disk` (`core:store/disk_use.py`: each file in
+  one line, so the lines add up to the total; a connector names the files it downloads in
+  `ConnectorDeclaration.data_files`), tick counts from `/data/usage`.
 - Read a store slice that changes with the frames (prices, chains, bullion, flow, stats,
   the live signal or trades) in the component that shows it (`core/components/Live/Live.tsx`,
   `modules/trade/components/TradeLive/TradeLive.tsx`),
@@ -551,7 +554,7 @@ Things that are easy to get wrong, by package.
   headlines and latency only.
 - Routing is the URL hash (`core/lib/view.ts`): `#trades` is the Trade page, `#analytics`
   its analytics, `#shares` its shares, `#bank` the same page on its bank statement
-  (`PageEntry.also`, `useHash`), `#data` the Data view, in every app, with no button in the
+  (`PageEntry.also`, `useHash`), `#feeds` the live feeds, in every app, with no button in the
   top bar. Browser preferences
   (panel sizes, minimised panels, details open) go through `core/lib/usePref.ts` to
   `localStorage`.

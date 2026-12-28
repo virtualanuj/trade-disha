@@ -57,7 +57,15 @@ describe('the bullion app’s page', () => {
 
   it('offers Upstox and cTrader in Admin', () => {
     render(<App app={APP} />)
-    expect(adminEntries()).toEqual(['Config', 'Data', 'Logs', 'Ops', 'Upstox', 'cTrader'])
+    expect(adminEntries()).toEqual([
+      'Config',
+      'Live Feeds',
+      'Storage',
+      'Logs',
+      'Ops',
+      'Upstox',
+      'cTrader',
+    ])
   })
 
   it('filters the Logs drawer by its own packages', async () => {

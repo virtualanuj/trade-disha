@@ -29,6 +29,12 @@ CONNECTOR = ConnectorDeclaration(
     history=_history,
     instruments=UpstoxInstruments,
     settings_model=UpstoxSettings,
+    data_files=(
+        "instruments-*.json.gz",
+        "mcx-instruments-*.json.gz",
+        "intraday-margins-*.json.gz",
+        "funded-margins-*.json.gz",
+    ),
     # the session drops the socket after a logout until the next login
     event_kinds=(
         EventKind("logout", "Logged out", problem=True),

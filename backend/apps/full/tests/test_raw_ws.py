@@ -1,4 +1,4 @@
-"""The Data drawer's raw feed: every tick, all fields, on `/ws/raw`."""
+"""The Live Feeds drawer's raw feed: every tick, all fields, on `/ws/raw`."""
 
 import json
 

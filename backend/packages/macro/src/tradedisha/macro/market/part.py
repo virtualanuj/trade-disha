@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-GROUP_MACRO = "Macro"  # the Data drawer's group
+GROUP_MACRO = "Macro"  # the Live Feeds drawer's group
 
 
 def mcx_clock(settings: MacroSettings, clock: MarketClock, days: MarketDays) -> MarketClock:
@@ -213,7 +213,7 @@ class MacroMarket(MarketPart):
             day = clock.trading_day_before(day)
         return rate, clock.session_bounds(day)[1]
 
-    # -- the Data drawer --------------------------------------------------------------
+    # -- the Live Feeds drawer --------------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         if self.tracker is None:

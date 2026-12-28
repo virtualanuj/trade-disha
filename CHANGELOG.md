@@ -17,8 +17,14 @@ No release places a real order: there is no order code in TradeDisha.
   Ops what happened, what to do (make space on a full disk, for one) and when it is tried again. Ops also says when a move went well and what it
   moved.
 
+- Admin → Storage, a pane for everything on disk: the app's data by its parts and the other files in
+  the data folder, adding up to the total, the disk's free space, the ticks recorded, and deleting
+  old ticks. The Data pane showed the recorded file and the earlier days alone.
+
 ### Changed
 
+- Admin → Data is Admin → Live Feeds, with the live prices alone; its own tab is `#feeds` (`#data`
+  still opens it).
 - A move that fails is tried again every 30 minutes until it succeeds, not the next day.
 - The app looks for the day's move every 5 minutes instead of every 20 seconds, so it starts up to 5
   minutes after its time, or after the app's start.

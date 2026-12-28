@@ -1,5 +1,5 @@
-"""The Data panel: what each of the app's tick stores holds, and deleting raw ticks up to a
-chosen date, store by store, with the last-owner rule (spec §9.2)."""
+"""The Storage pane: what is on disk, what each of the app's tick stores holds,
+and deleting raw ticks up to a chosen date, store by store, with the last-owner rule (spec §9.2)."""
 
 from __future__ import annotations
 
@@ -13,10 +13,12 @@ from pydantic import BaseModel
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.connections.connector import installed_connectors
 from tradedisha.core.connections.sources import Segment
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.day_files import folder_bytes
 from tradedisha.core.store.db import read_only
+from tradedisha.core.store.disk_use import AppLine, disk_use
 from tradedisha.core.store.owners import (
     PrunePlan,
     StorePlan,
@@ -61,7 +63,7 @@ class StoreUsageOut(BaseModel):
 
 class UsageOut(BaseModel):
     """The app's stores together (a row two stores share counted once) and each store;
-    `db_bytes` is the whole database file, which every table shares."""
+    `db_bytes` is what the recorded tables take in SQLite. What is on disk is `/data/disk`."""
 
     db_bytes: int
     day_files_bytes: int  # the earlier days' ticks, moved out of the database (spec §9.4)
@@ -73,6 +75,35 @@ class UsageOut(BaseModel):
     prune_days: int
     prune_bytes_estimate: int
     stores: list[StoreUsageOut]
+
+
+class AppDiskOut(BaseModel):
+    """One kind of the app's data (`core:store/disk_use.py:AppLine`)."""
+
+    id: AppLine
+    bytes: int
+
+
+class OtherDiskOut(BaseModel):
+    """A file or folder of the data folder that is not the app's; no name: the smallest
+    ones together, `items` of them."""
+
+    name: str | None
+    bytes: int
+    items: int
+
+
+class DiskOut(BaseModel):
+    """What is on disk (spec §9.5): `app_bytes` and `other_bytes` are `total_bytes`, and
+    each is its lines' sum. `free_bytes` is the disk's."""
+
+    folder: str
+    total_bytes: int
+    app_bytes: int
+    other_bytes: int
+    free_bytes: int | None
+    app: list[AppDiskOut]
+    other: list[OtherDiskOut]
 
 
 class PruneRequest(BaseModel):
@@ -150,6 +181,30 @@ def _store_out(k: TickStoreKind, s: StorePlan, used: int, total: int) -> StoreUs
         prune_days=s.prune_days,
         prune_bytes_estimate=_share(used, s.prune_rows, total),
         kept=[KeptOut(market=m, rows=n) for m, n in sorted(s.kept.items())],
+    )
+
+
+@router.get("/data/disk", response_model=DiskOut)
+async def disk(state: State) -> DiskOut:
+    """The size of everything the app keeps, and of what else is in its data folder. Apart
+    from `/data/usage`, which counts ticks for seconds: this only looks at the files."""
+    cfg = state.settings
+    found = await asyncio.to_thread(
+        disk_use,
+        cfg.data_dir,
+        db_path=cfg.db_path,
+        backup_dir=cfg.backup_dir,
+        log_dir=cfg.log_dir,
+        broker_files=[p for c in installed_connectors().values() for p in c.data_files],
+    )
+    return DiskOut(
+        folder=found.folder,
+        total_bytes=found.total_bytes,
+        app_bytes=found.app_bytes,
+        other_bytes=found.other_bytes,
+        free_bytes=found.free_bytes,
+        app=[AppDiskOut(id=a.id, bytes=a.bytes) for a in found.app],
+        other=[OtherDiskOut(name=o.name, bytes=o.bytes, items=o.items) for o in found.other],
     )
 
 

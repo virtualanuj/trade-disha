@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { MarketSocket } from './api/ws'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
 import { Closed, Disclaimer } from './components/Disclaimer/Disclaimer'
-import { DATA_PAGE } from './components/DataDrawer/dataEntry'
+import { LIVE_FEEDS_PAGE } from './components/LiveFeeds/liveFeedsEntry'
 import { Divider } from './components/Divider/Divider'
 import { DRAWER_HOST } from './components/Drawer/Drawer'
 import { Footer } from './components/Footer/Footer'
@@ -151,8 +151,8 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   /** the trades' module, in an app that has one */
   const trading = tradingOf(modules)
   const pages = trading?.pages ?? NO_PAGES
-  /** and core's own, which the top bar has no button for: the Data drawer links to it */
-  const allPages = useMemo(() => [...pages, DATA_PAGE], [pages])
+  /** and core's own, which the top bar has no button for: the Live Feeds drawer links to it */
+  const allPages = useMemo(() => [...pages, LIVE_FEEDS_PAGE], [pages])
   const [view, showView] = useView(allPages)
   const page = allPages.find((p) => p.id === view)
   const hash = useHash()

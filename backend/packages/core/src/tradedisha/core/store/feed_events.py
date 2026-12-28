@@ -38,7 +38,7 @@ class FeedEventRow:
 
 
 # The session's own: started, stopped, a gap's minutes put back, re-centred strikes (the
-# market that asked writes it as the source), the Data drawer's prunes, and the move of
+# market that asked writes it as the source), the Storage pane's prunes, and the move of
 # earlier days to day files (spec §9.4).
 CORE_EVENT_KINDS: tuple[EventKind, ...] = (
     EventKind("session_start", "Feed started"),

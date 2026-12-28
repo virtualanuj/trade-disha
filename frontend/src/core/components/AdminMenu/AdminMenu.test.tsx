@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { CtraderState, OpsAlertOut, ParametersOut } from '../../api/types'
 import { APP } from '../../../apps/full'
@@ -11,6 +11,15 @@ vi.mock('../../api/client', async (importOriginal) => {
   return {
     ...real,
     fetchParameterSchema: vi.fn().mockResolvedValue([]),
+    fetchDisk: vi.fn().mockResolvedValue({
+      folder: '/home/data',
+      total_bytes: 1_048_576,
+      app_bytes: 1_048_576,
+      other_bytes: 0,
+      free_bytes: null,
+      app: [{ id: 'books', bytes: 1_048_576 }],
+      other: [],
+    }),
     fetchUsage: vi.fn().mockResolvedValue({
       db_bytes: 1_048_576,
       day_files_bytes: 0,
@@ -94,7 +103,7 @@ describe('AdminMenu', () => {
     return screen.getByRole('button', { name: 'Admin' })
   }
 
-  it('is a plain Admin button whose menu holds Config, Data, Logs, Ops, Upstox, cTrader and Latency', () => {
+  it('is a plain Admin button whose menu holds Config, Live Feeds, Storage, Logs, Ops, Upstox, cTrader and Latency', () => {
     const button = setup()
     expect(button).toHaveTextContent(/^Admin$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -103,7 +112,8 @@ describe('AdminMenu', () => {
     const items = screen.getAllByRole('menuitem')
     expect(items.map((i) => i.textContent)).toEqual([
       'Config',
-      'Data',
+      'Live Feeds',
+      'Storage',
       'Logs',
       'Ops',
       'Upstox',
@@ -138,11 +148,10 @@ describe('AdminMenu', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('opens the Data drawer with the stored figures and both feeds', async () => {
+  it('opens the Live Feeds drawer with both feeds', async () => {
     fireEvent.click(setup())
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Data' }))
-    const drawer = await screen.findByRole('dialog', { name: 'Data' })
-    expect(await screen.findByText('1.0 MB')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Live Feeds' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Live Feeds' })
     expect(screen.getByRole('tab', { name: 'Broker ticks' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -153,6 +162,14 @@ describe('AdminMenu', () => {
     expect(screen.queryByTestId('broker-ticks')).not.toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opens the Storage drawer with what is on disk', async () => {
+    fireEvent.click(setup())
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Storage' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Storage' })
+    await within(drawer).findByText('Trades and settings')
+    expect(within(drawer).getByTestId('disk')).toHaveTextContent('Total1.0 MB')
   })
 
   it('opens the Logs drawer on the app log', async () => {
@@ -211,7 +228,7 @@ describe('AdminMenu', () => {
     expect(screen.queryByRole('button', { name: /^cTrader/ })).not.toBeInTheDocument()
   })
 
-  it('reaches Data from the menu while Config is open, and swaps the drawers', async () => {
+  it('reaches Live Feeds from the menu while Config is open, and swaps the drawers', async () => {
     const button = setup()
     fireEvent.click(button)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Config' }))
@@ -226,8 +243,8 @@ describe('AdminMenu', () => {
     const menu = screen.getByRole('menu')
     // drawn over the drawer (z-40) and its backdrop (z-30) that it hangs over
     expect(menu.className).toContain('z-50')
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Data' }))
-    expect(await screen.findByRole('dialog', { name: 'Data' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Live Feeds' }))
+    expect(await screen.findByRole('dialog', { name: 'Live Feeds' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Config' })).not.toBeInTheDocument()
   })
 

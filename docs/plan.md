@@ -4231,6 +4231,23 @@ to do about it without opening the log.
 **Demo:** with the disk full the Admin button shows 1 and Ops says to free space; with space made,
 the next try moves the day and the number goes.
 
+## Milestone E120 — A Storage pane, and Data renamed Live Feeds (28/12/2026, enhancement 120)
+
+**Goal:** the page shows everything the app keeps on disk, and what else is in its folder, adding up
+to one total.
+
+- **Sizes** (`core:store/disk_use.py`, `GET /data/disk`): the data folder walked once, each file in one
+  line; the backup and log folders when they are outside it. Connectors declare the files they
+  download (`ConnectorDeclaration.data_files`).
+- **Page:** `StorageDrawer` (`DiskUse`, `StoredTicks`, `DeleteTicks`, on one `useLoad`), the delete form
+  moved from the Data drawer with its rules; `DataDrawer` is `LiveFeeds`, its page `#feeds`.
+- **Tests:** every kind of file in its line and the sums equal to the folder's bytes; folders outside;
+  links; many items; the declared names against those downloaded; each part's own failure.
+- **On the live data folder:** 4,426,029,937 bytes, the same as `find` and `stat` give.
+
+**Demo:** Admin → Storage shows the total, the app's data and the other files, and the ticks when they
+are counted; Admin → Live Feeds streams as before.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

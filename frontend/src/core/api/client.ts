@@ -6,6 +6,7 @@ import type {
   ConfigVersionDetail,
   ConfigVersionOut,
   DisclaimerOut,
+  DiskOut,
   FeedEventOut,
   LogLevel,
   LogsOut,
@@ -175,6 +176,11 @@ export function fetchChart(
 ): Promise<ChartOut> {
   const q = `?interval=${encodeURIComponent(interval)}`
   return getJson<ChartOut>(`/api/chart/${encodeURIComponent(name)}${q}`, signal)
+}
+
+/** the size of the app's data, and of what else is in its folder */
+export function fetchDisk(signal?: AbortSignal): Promise<DiskOut> {
+  return getJson<DiskOut>('/api/data/disk', signal)
 }
 
 /** each of the app's tick stores, and with `untilDate` (ISO) what pruning the chosen

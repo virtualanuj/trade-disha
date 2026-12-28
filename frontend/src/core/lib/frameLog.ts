@@ -19,7 +19,7 @@ export function utf8Bytes(text: string): number {
   return n
 }
 
-/** How many of the main socket's frames are kept for the Data drawer. */
+/** How many of the main socket's frames are kept for the Live Feeds drawer. */
 export const FRAME_LOG_MAX = 500
 
 export interface LoggedFrame {
@@ -38,7 +38,7 @@ export interface LoggedFrame {
 }
 
 /**
- * The newest frames the page's main socket received, for the Data drawer's Sent to browser
+ * The newest frames the page's main socket received, for the Live Feeds drawer's Sent to browser
  * tab. Kept outside the store so recording one re-renders nothing; the tab subscribes.
  */
 export class FrameLog {

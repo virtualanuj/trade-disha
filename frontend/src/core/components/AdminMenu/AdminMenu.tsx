@@ -4,17 +4,27 @@ import type { HealthResponse, OpsAlertOut, ParametersOut } from '../../api/types
 import type { ToolEntry } from '../../lib/modules'
 import { toolClass } from '../../lib/toolbar'
 import { ConfigDrawer } from '../ConfigDrawer/ConfigDrawer'
-import { DataDrawer } from '../DataDrawer/DataDrawer'
-import { AdminIcon, ConfigIcon, DataIcon, LatencyIcon, LogsIcon, OpsIcon } from '../Icons/Icons'
+import {
+  AdminIcon,
+  ConfigIcon,
+  LatencyIcon,
+  LiveFeedsIcon,
+  LogsIcon,
+  OpsIcon,
+  StorageIcon,
+} from '../Icons/Icons'
+import { LiveFeedsDrawer } from '../LiveFeeds/LiveFeedsDrawer'
 import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
 import { OpsDrawer } from '../OpsDrawer/OpsDrawer'
+import { StorageDrawer } from '../StorageDrawer/StorageDrawer'
 
 /** core's drawers, or a connector's entry by its id */
 type Open = string | null
 
 const CORE_NAMES: Readonly<Record<string, string>> = {
   config: 'Config',
-  data: 'Data',
+  feeds: 'Live Feeds',
+  storage: 'Storage',
   logs: 'Logs',
   ops: 'Ops',
 }
@@ -44,7 +54,7 @@ const ITEM =
   'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-fg hover:bg-bg-row disabled:opacity-50 disabled:hover:bg-transparent'
 
 /**
- * The top bar's Admin menu: Config, Data, Logs, Ops and the connectors' entries (Upstox,
+ * The top bar's Admin menu: Config, Live Feeds, Storage, Logs, Ops and the connectors' entries (Upstox,
  * cTrader), each a right-hand drawer, and Latency, which turns the latency overlay on or off (ticked
  * while it is on). A plain button, with the number of Ops alerts while there are any; the version in force and when a save applies are in the
  * Config drawer.
@@ -121,7 +131,7 @@ export function AdminMenu(props: Props) {
       </button>
       {menu ? (
         // above an open drawer and its backdrop (z-30, z-40), which it hangs over: with
-        // Config open, Data must still be in reach
+        // Config open, Logs must still be in reach
         <div
           role="menu"
           aria-label="Admin"
@@ -144,11 +154,22 @@ export function AdminMenu(props: Props) {
             role="menuitem"
             className={ITEM}
             onClick={() => {
-              choose('data')
+              choose('feeds')
             }}
           >
-            <DataIcon />
-            Data
+            <LiveFeedsIcon />
+            Live Feeds
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={ITEM}
+            onClick={() => {
+              choose('storage')
+            }}
+          >
+            <StorageIcon />
+            Storage
           </button>
           <button
             type="button"
@@ -215,7 +236,8 @@ export function AdminMenu(props: Props) {
           onClose={close}
         />
       ) : null}
-      {open === 'data' ? <DataDrawer onClose={close} /> : null}
+      {open === 'feeds' ? <LiveFeedsDrawer onClose={close} /> : null}
+      {open === 'storage' ? <StorageDrawer onClose={close} /> : null}
       {open === 'logs' ? <LogsDrawer onClose={close} {...(packages ? { packages } : {})} /> : null}
       {open === 'ops' ? (
         <OpsDrawer alerts={alerts} done={health?.move_done ?? null} onClose={close} />

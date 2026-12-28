@@ -99,6 +99,8 @@ class ConnectorDeclaration:
     latency_hops: tuple[str, ...] = ()
     # the kinds of feed event it writes (`core:store/feed_events.py`, spec §13)
     event_kinds: tuple[EventKind, ...] = ()
+    # names (patterns) of the files it downloads into the data folder, for Admin -> Storage
+    data_files: tuple[str, ...] = ()
     # Offline sources for the command-line tools (research): built from the settings and
     # the database, with no app running.
     history: Callable[[Path, float], HistorySource] | None = None

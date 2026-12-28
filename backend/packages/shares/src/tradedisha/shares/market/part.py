@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 SharesState = Literal["live", "stale", "closed", "holiday"]
-GROUP_SHARES = "Shares"  # the Data drawer's group
+GROUP_SHARES = "Shares"  # the Live Feeds drawer's group
 OWNER = "shares"  # the hub's name for the list's keys
 LATENCY = "shares"  # the market the shares' ticks are timed under
 QUOTE_EVERY_S = 60.0  # an F&O stock's circuit limits can move during the day
@@ -731,7 +731,7 @@ class SharesMarket(MarketPart):
             }
         }
 
-    # -- the Data drawer --------------------------------------------------------------
+    # -- the Live Feeds drawer --------------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         return {k: i.trading_symbol for k in self.keys if (i := self.share(k)) is not None}

@@ -269,7 +269,7 @@ class NewsOut(BaseModel):
 
 
 class RawTickOut(BaseModel):
-    """One tick as its provider decoded it, for the Data drawer's Broker ticks tab (`/ws/raw`).
+    """One tick as its provider decoded it, for Live Feeds' Broker ticks tab (`/ws/raw`).
 
     Every field of `feed.provider.Tick` (`None`: the feed did not send it), the backend's
     receive time, the connection it came on, and the instrument's name and group as the drawer

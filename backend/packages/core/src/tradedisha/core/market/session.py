@@ -871,7 +871,7 @@ class Session:
         p = self.primary()
         return p is not None and p.live()
 
-    # -- the Data drawer ----------------------------------------------------------
+    # -- the Live Feeds drawer ----------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         """Trading symbol per instrument key, from every contract the markets know."""

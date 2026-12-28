@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 export const DRAWER_HOST = 'drawer-host'
 
 interface Props {
-  /** its name: the dialog's label, and in the test ids (`config-panel`, `data-backdrop`) */
+  /** its name: the dialog's label, and in the test ids (`config-panel`, `live-feeds-backdrop`) */
   name: string
   /** beside the name in the header */
   subtitle?: ReactNode
@@ -41,7 +41,7 @@ const WIDTH = {
 } as const
 
 /**
- * A right-hand drawer over the main area (Config, Data): a backdrop, a header whose name
+ * A right-hand drawer over the main area (Config, Storage): a backdrop, a header whose name
  * and close button both close it, and Escape, unless a tooltip or menu is open (Escape
  * closes that first) or a box with text in it has the focus (Escape leaves the box, and the
  * next one closes). With `unsaved` work, each of those asks before it closes.
@@ -49,6 +49,7 @@ const WIDTH = {
 export function Drawer(props: Props) {
   const { name, subtitle, actions, onClose, children, width = 'default', unsaved } = props
   const id = name.toLowerCase()
+  const slug = id.replaceAll(' ', '-')
   const [asked, setAsked] = useState(false)
   /** the question shows: asked, and there is still something to lose */
   const asking = asked && unsaved !== undefined
@@ -81,14 +82,14 @@ export function Drawer(props: Props) {
       <div
         className="absolute inset-0 z-30 bg-black/30"
         aria-hidden="true"
-        data-testid={`${id}-backdrop`}
+        data-testid={`${slug}-backdrop`}
         onClick={close}
       />
       <aside
         role="dialog"
         aria-label={name}
         className={`absolute inset-y-0 right-0 z-40 flex ${WIDTH[width]} flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl`}
-        data-testid={`${id}-panel`}
+        data-testid={`${slug}-panel`}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-4 py-3">
           <button
@@ -117,7 +118,7 @@ export function Drawer(props: Props) {
           <div
             role="alert"
             className="flex shrink-0 flex-wrap items-center gap-2 border-b border-warn/40 bg-warn/10 px-4 py-2 text-xs"
-            data-testid={`${id}-unsaved`}
+            data-testid={`${slug}-unsaved`}
           >
             <span className="mr-auto text-fg">Close and lose {unsaved}?</span>
             <button

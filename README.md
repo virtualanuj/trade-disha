@@ -22,7 +22,7 @@ It comes as four apps from one code base, each with its own page ("The apps" bel
 - **bullion**: GOLD, GOLDM, SILVER and SILVERM alone, with the world's spot prices from
   cTrader and futures from Coinbase; no NSE tab.
 
-Paper trading, the bank, Config, Data and Logs are in all of them, each showing its own
+Paper trading, the bank, Config, Live Feeds, Storage and Logs are in all of them, each showing its own
 markets; the macro data (USD/INR, crude, gold and silver) runs in each but shares, for the votes
 that read it. What follows is the full app.
 
@@ -107,7 +107,7 @@ that read it. What follows is the full app.
   and light themes; DD/MM/YYYY dates.
   - The top bar has the market and feed status, the open tab's prices (marked at the day's
     high or low and on a fast 5-minute move), Dashboard and Trade, the Admin menu (Config,
-    Data, Logs, Ops, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
+    Live Feeds, Storage, Logs, Ops, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
     rates runs under it, and a banner says why the screen isn't live.
   - The option chain shows the current or the next expiry, with open interest or the greeks.
     Its chart button draws the ten middle strikes over the expiry week, or one day of it,
@@ -130,11 +130,13 @@ that read it. What follows is the full app.
   scanning a QR code.
 - **Backups:** the books (trades, the bank, signals, parameters, users) are kept in a small file
   of their own, apart from the recorded ticks, and backed up every hour to a file a day.
-- **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
-  (each app only its own markets'; a tick two markets share goes when the last lets go) and
-  gives the space back to the disk. It also streams the raw data: every broker tick with
-  the connection it came on, and every frame the page was sent; in a browser tab of its own for more
-  room.
+- **Storage:** Admin → Storage shows everything on disk: the app's data by its parts (trades and
+  settings, recorded data, earlier days, backups, instrument files, logs) and the other files in the
+  data folder, adding up to the total, with the disk's free space. It counts the ticks recorded,
+  deletes old ones store by store (each app only its own markets'; a tick two markets share goes when
+  the last lets go) and gives the space back to the disk.
+- **Live feeds:** Admin → Live Feeds streams the raw data: every broker tick with the connection it
+  came on, and every frame the page was sent; in a browser tab of its own for more room.
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating, one file per app;
   `TRADEDISHA_LOG_LEVELS` turns one package up, e.g. `{"upstox":"DEBUG"}`) as well as the
   terminal. Admin → Logs shows its warnings and errors with their tracebacks, searchable and
@@ -420,7 +422,7 @@ copy of a database is its two files and that folder.
 A database made before the two files runs as it is, without backups, until `make split`
 divides it: that takes seconds, since the ticks are not rewritten.
 
-Deleting old ticks (Admin → Data) gives the space back to the disk. A database file whose
+Deleting old ticks (Admin → Storage) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:
 
 ```bash

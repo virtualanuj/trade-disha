@@ -641,8 +641,36 @@ export interface StoreUsageOut {
   kept: KeptOut[]
 }
 
+/** one kind of the app's data on disk (`core:store/disk_use.py`) */
+export interface AppDiskOut {
+  /** `database`: `books` and `recorded` in one file, not divided yet */
+  id: 'database' | 'books' | 'recorded' | 'day_files' | 'backups' | 'broker_files' | 'logs'
+  bytes: number
+}
+
+/** a file or folder in the data folder that is not the app's */
+export interface OtherDiskOut {
+  /** null: the smallest ones together, `items` of them */
+  name: string | null
+  bytes: number
+  items: number
+}
+
+/** what is on disk: the app's data and the other files add up to the total */
+export interface DiskOut {
+  folder: string
+  total_bytes: number
+  app_bytes: number
+  other_bytes: number
+  /** on the folder's disk */
+  free_bytes: number | null
+  app: AppDiskOut[]
+  /** the largest first */
+  other: OtherDiskOut[]
+}
+
 export interface UsageOut {
-  /** the whole database file, which every table shares */
+  /** what the recorded tables take in the database */
   db_bytes: number
   /** the earlier days' ticks and bias minutes, moved out of it into day files */
   day_files_bytes: number
@@ -752,7 +780,7 @@ export interface NewsFrame extends FrameBase {
 }
 
 /**
- * One broker tick as its provider decoded it, for the Data drawer's Broker
+ * One broker tick as its provider decoded it, for the Live Feeds drawer's Broker
  * ticks tab. Mirrors `api/schemas.py:RawTickOut`; a null means the feed did not send it.
  */
 export interface RawTickOut {
@@ -804,7 +832,7 @@ export interface RawTicksPayload {
   ticks: RawTickOut[]
 }
 
-/** The frames of `/ws/raw`, the Data drawer's own socket (spec §10.3). */
+/** The frames of `/ws/raw`, the Live Feeds drawer's own socket (spec §10.3). */
 export type RawFrame =
   | {
       type: 'raw_hello'

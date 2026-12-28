@@ -19,7 +19,7 @@ export function fmtIstTime(ms: number): string {
   return istClock.format(new Date(ms))
 }
 
-/** HH:MM:SS.mmm IST, for the Data drawer's feeds, where ticks share a second. */
+/** HH:MM:SS.mmm IST, for the Live Feeds drawer's feeds, where ticks share a second. */
 export function fmtIstMillis(ms: number): string {
   return `${fmtIstTime(ms)}.${String(((ms % 1000) + 1000) % 1000).padStart(3, '0')}`
 }
@@ -141,10 +141,12 @@ export function isoDay(ms: number): string {
   return fmtDate(ms).split('/').reverse().join('-')
 }
 
-/** Bytes as MB or GB, for storage figures. */
+/** Bytes as MB or GB, for storage figures; less than 0.1 MB as KB or B, never "0.0 MB". */
 export function fmtBytes(v: number | null | undefined): string {
   if (v == null) return '—'
+  if (v < 1024) return `${v.toFixed(0)} B`
   const mb = v / 1_048_576
+  if (mb < 0.1) return `${(v / 1024).toFixed(0)} KB`
   if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`
   return `${mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)} MB`
 }

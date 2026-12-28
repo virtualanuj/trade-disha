@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { biasHoverText, fmtMoney, fmtSigned, isoDay } from './format'
+import { biasHoverText, fmtBytes, fmtMoney, fmtSigned, isoDay } from './format'
 
 describe('fmtSigned: a signed figure, with the minus sign the money figures use', () => {
   it.each([
@@ -48,5 +48,19 @@ describe('isoDay: the IST day, as the API takes it', () => {
     ['2026-12-22T18:30:00Z', '2026-12-23'],
   ])('%s is %s', (at, day) => {
     expect(isoDay(Date.parse(at))).toBe(day)
+  })
+})
+
+describe('fmtBytes: a size on disk', () => {
+  it.each([
+    [0, '0 B'],
+    [900, '900 B'],
+    [1606, '2 KB'],
+    [393_392, '0.4 MB'],
+    [31_457_280, '30 MB'],
+    [4_426_029_937, '4.12 GB'],
+    [null, '—'],
+  ])('%s is %s', (v, want) => {
+    expect(fmtBytes(v)).toBe(want)
   })
 })

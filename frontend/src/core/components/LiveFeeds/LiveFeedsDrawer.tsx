@@ -1,23 +1,23 @@
 import { hashFor } from '../../lib/view'
 import { Drawer } from '../Drawer/Drawer'
-import { DATA_PAGE } from './dataEntry'
-import { DataView, type DataViewProps } from './DataView'
+import { LIVE_FEEDS_PAGE } from './liveFeedsEntry'
+import { LiveFeedsView, type LiveFeedsViewProps } from './LiveFeedsView'
 
-interface Props extends DataViewProps {
+interface Props extends LiveFeedsViewProps {
   onClose: () => void
 }
 
-/** The Data view in a drawer nearly as wide as the window, with a link to it in a browser
+/** The live feeds in a drawer nearly as wide as the window, with a link to it in a browser
  * tab of its own; the drawer stays open here. */
-export function DataDrawer({ onClose, ...view }: Props) {
+export function LiveFeedsDrawer({ onClose, ...view }: Props) {
   return (
     <Drawer
-      name="Data"
-      subtitle="what is stored, and the feeds as they arrive"
+      name="Live Feeds"
+      subtitle="every price as it arrives, and what this page is sent"
       width="full"
       actions={
         <a
-          href={`#${hashFor(DATA_PAGE.id)}`}
+          href={`#${hashFor(LIVE_FEEDS_PAGE.id)}`}
           target="_blank"
           rel="noopener"
           className="shrink-0 rounded border border-border px-2.5 py-1 text-xs text-fg-muted hover:border-accent hover:text-accent"
@@ -27,7 +27,7 @@ export function DataDrawer({ onClose, ...view }: Props) {
       }
       onClose={onClose}
     >
-      <DataView {...view} />
+      <LiveFeedsView {...view} />
     </Drawer>
   )
 }

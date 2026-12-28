@@ -476,7 +476,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
             log.info("%s", startup_summary(state))
         hub = WsHub(state)
         app.state.ws_hub = hub
-        tap = RawTap(state)  # the Data drawer's broker ticks
+        tap = RawTap(state)  # the Live Feeds drawer's broker ticks
         app.state.raw_tap = tap
         lag_task = asyncio.create_task(sample_loop_lag(state.latency), name="loop-lag")
         await state.refresh_market_days()  # first: the start settles trades by the calendar

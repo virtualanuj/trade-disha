@@ -48,7 +48,7 @@ describe('the trade module’s part of the socket', () => {
     expect(held().shareBook).toBeNull()
   })
 
-  it('has a line for its trades in the Data drawer', () => {
+  it('has a line for its trades in the Live Feeds drawer', () => {
     expect(TRADE.lines?.paper_trade?.(frame('paper_trade', { trades: [trade] }))).toBe('1 trades')
     const book = makeBook({ holdings: [makePosition()] })
     expect(TRADE.lines?.share_book?.(frame('share_book', book))).toBe('1 held, 0 orders today')

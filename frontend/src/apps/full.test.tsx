@@ -221,26 +221,28 @@ describe('App', () => {
     go('')
   })
 
-  it('shows Data on a page of its own at #data, with no button for it in the top bar', () => {
-    stubFetch(NEVER)
-    vi.stubGlobal('WebSocket', FakeSocket)
-    location.hash = 'data'
-    try {
-      render(<App app={APP} />)
-      const page = within(screen.getByTestId('data-page'))
-      expect(page.getByTestId('storage')).toBeInTheDocument()
-      expect(page.getByTestId('broker-ticks')).toBeInTheDocument()
-      expect(screen.queryByTestId('panel-signal')).not.toBeInTheDocument()
-      expect(document.title).toBe('TradeDisha · Data')
-      const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
-      expect(pages.queryByRole('button', { name: 'Data' })).toBeNull()
-      fireEvent.click(pages.getByRole('button', { name: /Dashboard/ }))
-      expect(location.hash).toBe('')
-    } finally {
-      location.hash = ''
-      vi.unstubAllGlobals()
-    }
-  })
+  it.each(['feeds', 'data'])(
+    'shows Live Feeds on a page of its own at #%s, with no button',
+    (at) => {
+      stubFetch(NEVER)
+      vi.stubGlobal('WebSocket', FakeSocket)
+      location.hash = at
+      try {
+        render(<App app={APP} />)
+        const page = within(screen.getByTestId('live-feeds-page'))
+        expect(page.getByTestId('broker-ticks')).toBeInTheDocument()
+        expect(screen.queryByTestId('panel-signal')).not.toBeInTheDocument()
+        expect(document.title).toBe('TradeDisha · Live Feeds')
+        const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
+        expect(pages.queryByRole('button', { name: 'Live Feeds' })).toBeNull()
+        fireEvent.click(pages.getByRole('button', { name: /Dashboard/ }))
+        expect(location.hash).toBe('')
+      } finally {
+        location.hash = ''
+        vi.unstubAllGlobals()
+      }
+    },
+  )
 
   it('keeps the bank inside Trade: one button, and #bank opens its statement', async () => {
     stubFetch(NEVER)

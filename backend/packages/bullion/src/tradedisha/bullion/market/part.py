@@ -69,7 +69,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 BullionState = Literal["live", "stale", "closed", "holiday"]
-GROUP_MCX = "MCX"  # the Data drawer's group
+GROUP_MCX = "MCX"  # the Live Feeds drawer's group
 FUTURES_RETRY_S = 60.0  # between two askings for the world futures' contracts
 _pause = asyncio.sleep
 
@@ -765,7 +765,7 @@ class BullionMarket(MarketPart):
             "bullion_ticks", (symbol.upper(), spot_key(symbol.upper()), "bullion_ticks")
         )
 
-    # -- the Data drawer --------------------------------------------------------------
+    # -- the Live Feeds drawer --------------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         insts: list[Instrument] = []

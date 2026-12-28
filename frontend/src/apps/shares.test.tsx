@@ -163,7 +163,7 @@ describe('the shares app’s page', () => {
 
   it('offers Upstox in Admin, and no cTrader', () => {
     render(<App app={APP} />)
-    expect(adminEntries()).toEqual(['Config', 'Data', 'Logs', 'Ops', 'Upstox'])
+    expect(adminEntries()).toEqual(['Config', 'Live Feeds', 'Storage', 'Logs', 'Ops', 'Upstox'])
   })
 
   it('filters the Logs drawer by its own packages', async () => {

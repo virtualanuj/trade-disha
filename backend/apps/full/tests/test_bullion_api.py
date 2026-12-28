@@ -84,4 +84,4 @@ def test_bullion_ticks_and_candles_are_recorded_apart_from_nse(client: TestClien
     assert [c.close for c in stored] == [135_000.0]
 
     before = client.get("/api/data/usage").json()["tick_rows"]
-    assert before >= 2  # the Data panel counts bullion ticks too
+    assert before >= 2  # the Storage pane counts bullion ticks too
