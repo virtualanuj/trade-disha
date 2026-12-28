@@ -73,6 +73,7 @@ describe('the NSE app’s page', () => {
       'Live Feeds',
       'Storage',
       'Logs',
+      'Latency',
       'Ops',
       'App',
       'Upstox',

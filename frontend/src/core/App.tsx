@@ -49,16 +49,8 @@ import { DASHBOARD, hashFor, useHash, viewFromHash, type View } from './lib/view
 import { useMarketStore } from './state/store'
 import { useTheme } from './theme/useTheme'
 
-/** the latency overlay: on when the URL has `?debug`, toggled from the Admin menu; not kept */
-function useDebugFlag(): [boolean, () => void] {
-  const [debug, setDebug] = useState(() => new URLSearchParams(location.search).has('debug'))
-  return [
-    debug,
-    () => {
-      setDebug((d) => !d)
-    },
-  ]
-}
+/** the latency overlay in a corner of the page: on when the URL has `?debug`; not kept */
+const debugFlag = (): boolean => new URLSearchParams(location.search).has('debug')
 
 const LAYOUT_KEY = 'tradedisha.layout'
 const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
@@ -141,7 +133,7 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   const [chartInterval, setChartInterval] = usePref(CHART_INTERVAL_KEY, asInterval)
   /** the bias bar along the top of the price chart */
   const [showBias, setShowBias] = usePref(CHART_BIAS_KEY, asShowBias)
-  const [debug, toggleDebug] = useDebugFlag()
+  const [debug] = useState(debugFlag)
 
   const ws = useMarketStore((s) => s.ws)
   const health = useMarketStore((s) => s.health)
@@ -384,8 +376,6 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
                 parameters={parameters}
                 effectiveFrom={parametersEffectiveFrom}
                 onSaved={applyParameters}
-                latency={debug}
-                onToggleLatency={toggleDebug}
                 tools={tools}
                 health={health}
                 packages={packages}

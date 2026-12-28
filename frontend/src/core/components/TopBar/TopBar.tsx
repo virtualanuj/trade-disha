@@ -18,7 +18,7 @@ interface Props {
   status: ReactNode
   theme: Theme
   onToggleTheme: () => void
-  /** the Admin menu: Config, Data and Latency */
+  /** the Admin menu: Config, Live Feeds, Storage and the other panes */
   adminMenu?: ReactNode
   /** which page is showing; with `onView`, draws the Dashboard button and one per page */
   view?: View

@@ -87,19 +87,12 @@ describe('AdminMenu', () => {
     vi.unstubAllGlobals()
   })
 
-  function setup(
-    parameters: ParametersOut | null = params,
-    latency = false,
-    onToggleLatency = vi.fn(),
-    ctrader: CtraderState = 'valid',
-  ) {
+  function setup(parameters: ParametersOut | null = params, ctrader: CtraderState = 'valid') {
     render(
       <AdminMenu
         parameters={parameters}
         effectiveFrom={null}
         onSaved={vi.fn()}
-        latency={latency}
-        onToggleLatency={onToggleLatency}
         tools={APP.connectors.flatMap((c) => c.tools)}
         health={makeHealth({ ctrader })}
       />,
@@ -107,7 +100,7 @@ describe('AdminMenu', () => {
     return screen.getByRole('button', { name: 'Admin' })
   }
 
-  it('is a plain Admin button whose menu holds Config, Live Feeds, Storage, Logs, Ops, App, Upstox, cTrader and Latency', () => {
+  it('is a plain Admin button whose menu holds Config, Live Feeds, Storage, Logs, Latency, Ops, App, Upstox and cTrader', () => {
     const button = setup()
     expect(button).toHaveTextContent(/^Admin$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -119,27 +112,20 @@ describe('AdminMenu', () => {
       'Live Feeds',
       'Storage',
       'Logs',
+      'Latency',
       'Ops',
       'App',
       'Upstox',
       'cTrader',
     ])
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Latency' })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    )
+    expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument()
   })
 
-  it('turns the latency overlay on or off from the menu, ticked while on', () => {
-    const toggle = vi.fn()
-    fireEvent.click(setup(params, true, toggle))
-    const item = screen.getByRole('menuitemcheckbox', { name: /Latency/ })
-    expect(item).toHaveAttribute('aria-checked', 'true')
-    expect(item).toHaveTextContent('✓')
-    fireEvent.click(item)
-    expect(toggle).toHaveBeenCalledTimes(1)
+  it('opens the Latency pane, and the menu closes', async () => {
+    fireEvent.click(setup())
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Latency' }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // an overlay, not a drawer
+    expect(await screen.findByRole('dialog', { name: 'Latency' })).toBeInTheDocument()
   })
 
   it('opens the Config drawer, and the menu closes', async () => {
@@ -193,8 +179,6 @@ describe('AdminMenu', () => {
         parameters={params}
         effectiveFrom={null}
         onSaved={vi.fn()}
-        latency={false}
-        onToggleLatency={vi.fn()}
         health={makeHealth({ alerts })}
       />
     )
@@ -220,8 +204,6 @@ describe('AdminMenu', () => {
         parameters={params}
         effectiveFrom={null}
         onSaved={vi.fn()}
-        latency={false}
-        onToggleLatency={vi.fn()}
         health={makeHealth({ update })}
       />
     )
@@ -246,14 +228,14 @@ describe('AdminMenu', () => {
   })
 
   it('shows a cTrader chip only while the token is missing or expired, and it opens the drawer', async () => {
-    setup(params, false, vi.fn(), 'expired')
+    setup(params, 'expired')
     const chip = screen.getByRole('button', { name: 'cTrader expired' })
     fireEvent.click(chip)
     expect(await screen.findByRole('dialog', { name: 'cTrader' })).toBeInTheDocument()
   })
 
   it.each<CtraderState>(['valid', 'not_configured'])('shows no chip when cTrader is %s', (st) => {
-    setup(params, false, vi.fn(), st)
+    setup(params, st)
     expect(screen.queryByRole('button', { name: /^cTrader/ })).not.toBeInTheDocument()
   })
 

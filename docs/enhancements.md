@@ -25,7 +25,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the three "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **124**.
+plan.md or a commit) still names one request. The next is **125**.
 
 ## Requests
 
@@ -360,6 +360,25 @@ is available; a click on Upgrade brings the app to the latest version.
 settings, `update` in `/health`; the page's `AppDrawer` and the Admin menu's mark;
 `deploy/mac/updates.py`, `updates.plist.template`, `live.sh` (`tick`, the lock, the clone); spec
 §2.6; deploy.md, Part 5; plan.md, Milestone E123.
+
+### 124. Latency as a pane of the Admin menu (28/12/2026)
+
+**Asked:** improve the latency display and make it a regular pane, like the other panes of the
+Admin menu.
+
+**The builder's calls:**
+- Admin → Latency opens a drawer; the entry is no longer a switch. It sits with core's panes,
+  after Logs.
+- What the pane adds to the old table: per market, the three budgeted hops added up against the
+  250 ms total, with how it stands; a bar for each hop's p95 against its budget; the worst sample;
+  the last 15 minutes beside the last minute (`/metrics` already had both); plain names for the
+  hops; this browser's newest frame as a table of its own; why a read failed.
+- The small overlay stays for watching the figures while the page is used, with `?debug=1` in the
+  address alone.
+- Nothing changes in what is measured or stored.
+
+**Built:** the page's `LatencyDrawer` and `core/lib/latencyHops.ts`; the Admin menu; spec §11.2
+and §13.5; plan.md, Milestone E124.
 
 ## Open
 

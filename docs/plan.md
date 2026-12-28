@@ -4318,6 +4318,22 @@ how the day opened, and are plain again at 09:45.
 
 **Demo:** Admin → App; push a commit, wait for the mark, press Upgrade.
 
+## Milestone E124 — Latency as a pane of the Admin menu (28/12/2026, enhancement 124)
+
+**Goal:** the latency figures read at a glance, in a pane like the Admin menu's others.
+
+- **The pane** (`LatencyDrawer`, spec §11.2): a card per market with the budgeted hops added up
+  against 250 ms; each market's hops with samples, p50, p95, p99, the worst and a bar against the
+  budget; the app's event-loop lag; this browser's newest frame; the last minute or the last 15.
+- **Shared with the overlay:** the hops, budgets and sums are pure functions in
+  `core/lib/latencyHops.ts`, and both read `/metrics` through one hook.
+- **The menu:** Latency is an entry that opens the pane, after Logs; the overlay is on with
+  `?debug=1` alone.
+- **Tests:** the sums and the marks; the pane's parts, the period switch, the reads every 2 s and
+  a failed read; the menu.
+
+**Demo:** Admin → Latency; switch to the last 15 minutes.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

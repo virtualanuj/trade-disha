@@ -108,7 +108,7 @@ that read it. What follows is the full app.
   and light themes; DD/MM/YYYY dates.
   - The top bar has the market and feed status, the open tab's prices (marked at the day's
     high or low and on a fast 5-minute move), Dashboard and Trade, the Admin menu (Config,
-    Live Feeds, Storage, Logs, Ops, App, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
+    Live Feeds, Storage, Logs, Latency, Ops, App, Upstox, cTrader) and, on the daily login, Login or Logout. A strip of
     rates runs under it, and a banner says why the screen isn't live.
   - The option chain shows the current or the next expiry, with open interest or the greeks.
     Its chart button draws the ten middle strikes over the expiry week, or one day of it,
@@ -141,6 +141,10 @@ that read it. What follows is the full app.
   button is marked when GitHub has commits the app lacks, and the pane upgrades to them or rolls
   back to the release before on a click, asking first while a market is open. The app keeps running
   on what it had when an update does not build or start.
+- **Latency:** Admin → Latency shows how long a price takes from the app taking its tick in to
+  the page painting it, per market: the three budgeted hops added up against 250 ms, then each hop
+  with its samples, p50, p95, p99 and worst, and a bar against its budget, over the last minute or
+  the last 15.
 - **Live feeds:** Admin → Live Feeds streams the raw data: every broker tick with the connection it
   came on, and every frame the page was sent; in a browser tab of its own for more room.
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating, one file per app;
@@ -451,8 +455,8 @@ incremental vacuum is off (an older one) needs this once, with the app stopped:
 make compact               # the database in .env; needs free disk about the size of the data kept
 ```
 
-In development, open http://localhost:5173. Add `?debug=1` (or choose **Admin → Latency**) for the
-per-hop latency overlay.
+In development, open http://localhost:5173. **Admin → Latency** has the latency of each hop
+against its budget; `?debug=1` in the address keeps the last minute's table in a corner of the page.
 
 ### Feed modes
 

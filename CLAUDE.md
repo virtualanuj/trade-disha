@@ -566,7 +566,8 @@ Things that are easy to get wrong, by package.
   `modules/bullion` and `modules/trade` are a hand-written mirror of `core:api/schemas.py` and
   the WS frames, split by the module that reads them. Change both sides together.
 - Every frame carries `t_src`, `t_in`, `t_out`; `core/lib/latency.ts` adds receive and paint
-  times and posts a per-minute summary. `?debug=1` shows the overlay. Budget: ingest to
+  times and posts a per-minute summary. Admin → Latency is the pane (`LatencyDrawer`; the sums in
+  `core/lib/latencyHops.ts`), `?debug=1` the small overlay. Budget: ingest to
   painted under 250 ms p95.
 - Time on the page: anything compared with market timestamps (signal expiry, trade entry,
   ticks, minutes) uses `useMarketNow` (`core/lib/marketClock.ts`, re-based on each frame's

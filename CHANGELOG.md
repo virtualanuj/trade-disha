@@ -13,6 +13,10 @@ No release places a real order: there is no order code in TradeDisha.
 
 ### Added
 
+- Admin → Latency is a pane like the others: per market, the three budgeted hops added up against
+  250 ms with how it stands, then each hop with a bar against its budget, over the last minute or
+  the last 15. The small overlay stays, with `?debug=1` in the address.
+
 - A failed move of earlier days raises an alert: a number on the Admin button, and in the new Admin →
   Ops what happened, what to do (make space on a full disk, for one) and when it is tried again. Ops also says when a move went well and what it
   moved.

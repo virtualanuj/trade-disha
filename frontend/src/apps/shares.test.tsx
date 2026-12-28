@@ -168,6 +168,7 @@ describe('the shares app’s page', () => {
       'Live Feeds',
       'Storage',
       'Logs',
+      'Latency',
       'Ops',
       'App',
       'Upstox',

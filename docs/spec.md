@@ -177,7 +177,7 @@ TradeDisha/
 │       │   └── components/      # one folder per shared component: TopBar, IndexTabs,
 │       │                        # BiasMeter, PriceChart, SignalCard, EvidenceTable,
 │       │                        # SignalHistory, AdminMenu, Drawer, ConfigDrawer,
-│       │                        # LiveFeeds, StorageDrawer, OpsDrawer, AppDrawer, StatusBanner, PanelFrame, SidePanel,
+│       │                        # LiveFeeds, StorageDrawer, OpsDrawer, AppDrawer, LatencyDrawer, StatusBanner, PanelFrame, SidePanel,
 │       │                        # RightColumn, Headlines, Divider, DebugOverlay,
 │       │                        # FactorSwitch, ConfigVersionChip, Facts, RatesStrip,
 │       │                        # HoverCard, Live, …
@@ -2839,7 +2839,7 @@ NIFTY tab                           Headlines minimised
   pages as tabs, Dashboard · Trade (`#trades`; the `trade` module's page, §11.4, which holds
   the bank too) with icons, the open-trade count on Trade and, on Dashboard, an amber count
   of the panels minimised, naming them on hover; then the tools (Admin, a menu holding
-  Config, Data, Logs, Upstox, cTrader and Latency, with a chip beside it while cTrader's
+  Config, Live Feeds, Storage, Logs, Latency, Ops, App, Upstox and cTrader, with a chip beside it while cTrader's
   token, or the Analytics Token when it is the login chosen, is missing or expired; theme)
   and Login or a green Logout last (neither on the Analytics Token, §14.4). There is no Restore
   panels or Headlines button: each panel expands from its own frame, or the chain and
@@ -3326,9 +3326,8 @@ NIFTY tab                           Headlines minimised
   With no ticks recorded it says so in place of the canvas; a failed load says why, with Try
   again.
 - **Admin menu** (`AdminMenu`, in the TopBar): a plain "Admin" button; its menu holds
-  **Config**, **Live Feeds**, **Storage**, **Logs**, **Ops**, **App**, **Upstox** and **cTrader**, each opening a drawer (the
-  last two their connectors'), and **Latency**,
-  which turns the latency overlay (§13) on or off and is ticked while it is on. It opens
+  **Config**, **Live Feeds**, **Storage**, **Logs**, **Latency**, **Ops**, **App**, **Upstox** and
+  **cTrader**, each opening a drawer (the last two their connectors'). It opens
   over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
   click outside it or Escape (which then leaves the drawer open). Config waits for the
   parameters. While there are Ops alerts their number is on the button and on **Ops**;
@@ -3429,6 +3428,20 @@ NIFTY tab                           Headlines minimised
     there is no way back once the database has changed.
   - **Changelog**: the Unreleased section, open, and the last release's.
   With nothing telling of updates the pane has the first part and one line.
+- **Latency drawer** (`LatencyDrawer`, §13.5): read from `/metrics` as it opens and every 2 s
+  while open, over the last minute or the last 15 (a switch in its header). Its parts:
+  - **Tick in to painted**: one card per market the app loads, with the p95 of the three
+    budgeted hops added up (the app, the network, the browser), a bar against the 250 ms total
+    (§13.2) and how it stands: "Within budget", "Over budget" (the sum past the total, or a hop
+    past its own) or "No samples". A hop without samples is left out of the sum and named.
+  - **One part per market**: its hops in the order a price travels, each with its samples, p50,
+    p95, p99, the worst, its budget and the p95 as a bar against it, red past the budget. The
+    source's hop (Upstox's, cTrader's for spot) has no budget and says so; MCX's has the bullion
+    evaluation lag after its four. No samples reads as dashes.
+  - **The app**: the event-loop lag, which every market shares.
+  - **This browser, now**: its newest frame's network and paint time per market; the figures
+    above are the app's, from every open page.
+  A read that fails says why and keeps the figures it had.
 - **Ops drawer** (`OpsDrawer`): what needs the admin's attention, from the health frame's `alerts`,
   so it follows them while it is open. One block for each: what happened, what to do, the days
   and tables not moved with the error of each, when it failed and when it is tried again (§9.4).
@@ -3685,8 +3698,8 @@ bias, signals or paper trades, and nothing about it is stored.
 | Minute close detected → bias + signal computed | 30 ms | not measured |
 | Minute close detected → signal painted | **< 100 ms** | not measured |
 
-The measured hops are sampled continuously (Measurement, below); the overlay marks a p95
-over its budget.
+The measured hops are sampled continuously (Measurement, below); Admin → Latency and the
+overlay mark a p95 over its budget, and the pane adds the three hops up against the total.
 
 The clock starts at **arrival at the app** (`t_in`), not at the exchange timestamp
 (the owner's decision): the broker→app hop is reported as its own row in the overlay and
@@ -3763,8 +3776,9 @@ See §11.3 Performance. Additionally:
   received since the last paint, and none is queued while the tab is hidden: a hidden tab
   paints nothing, so callbacks queued there would pile up and then report minutes of
   "paint" time.
-- `/api/metrics` and the dev overlay (toggle with `?debug=1` or Admin → Latency) show
-  per-hop p50/p95/p99.
+- `/api/metrics`, Admin → Latency (the pane, §11.2) and the overlay show per-hop p50/p95/p99.
+  The overlay is the last minute's table in a corner of the page, for watching while the page
+  is used: on with `?debug=1` in the address.
 - **Per market.** The four price hops (`src_to_in`, `in_to_out`, `out_to_recv`,
   `recv_to_paint`) are kept for each market's tickers under the same budget:
   - NSE: unsuffixed, measured on `tick` frames.
@@ -3780,7 +3794,8 @@ See §11.3 Performance. Additionally:
   four and `bullion_eval_lag`, shares the shares' four, cTrader the spot four; `loop_lag` is
   core's. The tracker keeps only the app's, in that order, and drops a sample of another (the
   browser posts every market's lists), so `/api/metrics` and `latency_samples` hold the loaded
-  markets alone and the overlay shows a section only for a market whose hops `/metrics` lists.
+  markets alone, and the pane and the overlay show a part only for a market whose hops
+  `/metrics` lists.
 
   The source hop means different things. For NSE, the shares and MCX it starts at Upstox's send
   stamp, so it covers the network and decode. For spot it starts at cTrader's spot-event
@@ -3788,7 +3803,7 @@ See §11.3 Performance. Additionally:
   inputs, not tickers, and are not measured. `loop_lag` is shared.
 - `bullion_eval_lag` is the time from an MCX minute close to its bullion evaluation
   (§26). That is the configured offset plus any delay. It is in `/api/metrics`,
-  `latency_samples` and the full overlay, with no budget.
+  `latency_samples`, the pane and the overlay, with no budget.
 - Per-minute summaries are stored in `latency_samples` so a slow afternoon can be
   diagnosed afterwards.
 
