@@ -83,13 +83,23 @@ stop() {
         kill "$pid" 2>/dev/null || true
     fi
     rm -f "$home/live.pid"
-    for _ in $(seq 30); do up >/dev/null || return 0; sleep 1; done
+    # gone means the service too: launchd keeps it a moment after the port closes, and a start
+    # in that moment would take it for running and start nothing
+    for _ in $(seq 30); do
+        up >/dev/null || service || return 0
+        sleep 1
+    done
     die "the app on port $port did not stop"
 }
 start() {
     [[ -L "$home/current" ]] || die "no release yet: live.sh release"
     if [[ -f "$plist" ]]; then
-        service || launchctl bootstrap "gui/$UID" "$plist"
+        service && return 0
+        for _ in $(seq 10); do # launchd may refuse a service it has only just let go of
+            launchctl bootstrap "gui/$UID" "$plist" 2>/dev/null && return 0
+            sleep 1
+        done
+        launchctl bootstrap "gui/$UID" "$plist" || die "launchd did not take the service"
     else
         # nothing of this script's left open in it, or a pipe this runs in would never end
         TRADEDISHA_HOME="$home" nohup "$home/current/run.sh" \
@@ -218,6 +228,7 @@ WRAP
 
 release() { # a commit the clone has, as a new release of an app, and switch to it
     local commit="$1" app="$2" id file
+    may_restart # asked before the minutes of building, not after
     id="$(date +%Y%m%d-%H%M%S)-$(git -C "$home/build" rev-parse --short "$commit")"
     build "$commit" "$id" "$app"
     app="$(canonical "$app")"
@@ -226,7 +237,7 @@ release() { # a commit the clone has, as a new release of an app, and switch to 
     (cd "$home/releases/$id/$file" && unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT && uv sync --quiet)
     echo "commit: $(git -C "$home/build" rev-parse "$commit")" >"$home/releases/$id/RELEASE"
     cp -R "$home/build/deploy/mac" "$home/releases/$id/deploy"
-    switch "releases/$id/$file"
+    YES=1 switch "releases/$id/$file"
     wrapper
     prune
 }
