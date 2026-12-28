@@ -25,10 +25,17 @@ The frontend uses npm in `frontend/`.
 
 ```bash
 make setup      # uv sync, npm install, install the pre-commit hook
-make backend    # API on http://127.0.0.1:8000, reload on change
+make backend    # API with reload, on the repo .env's TRADEDISHA_BIND_PORT (8001 here: the live app has 8000)
 make frontend   # Vite on http://localhost:5173, proxies /api and /ws to the backend
 make dev        # both at once (the backend stops when the frontend does, or on Ctrl-C)
-make start      # build the app's bundle (dist/<app>/) and run it on :8000, the repo as home
+make try        # see a change in the browser: the app from source in a throwaway home, the page
+                # on :5174, nothing built. DAY=2026-12-24 replays that day, cloned from the live
+                # home (read only); APP=, SPEED=. Ctrl-C removes the home
+                # (uncommitted code runs with try, dev and start; only a release needs a commit)
+make release    # put HEAD on the owner's live app (COMMIT=, APP= to change the app): built from the
+                # commit in a worktree, backed up, switched, restarted; rollback, releases,
+                # live-app APP=, live-status, live-logs, live-stop, live-start (deploy.md, Part 5)
+make start      # build the working folder's bundle (dist/<app>/) and run it on the .env's port, the repo as home
 make start APP=nse      # the NSE-only app; APP=shares, APP=bullion the other lean ones (also on
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
 make start APP=nse,shares   # apps in a list run as one (spec §2.2); full is never in a list
@@ -117,6 +124,13 @@ with `testsupport:settings.py:FullSettings`, and a package's own tests its own m
 
 Live recordings are kept in a separate file (`TRADEDISHA_DB_PATH=data/live.sqlite`)
 because synthetic and live data use the same instrument keys. `data/` is gitignored.
+
+**The owner's live app is not in the repository** (deploy.md, Part 5): its home is
+`~/apps/tradedisha` (`.env` with the credentials, `config/`, `data/live.sqlite` and its day files,
+logs in `data/logs/`, its releases and the link to the one that runs). The repository's `.env` is a development one. Read the
+live home, never write to it: a tool that needs the recordings takes
+`--db ~/apps/tradedisha/data/live.sqlite`, and only `make release` and its companions change what
+runs. A restart while a market is open is the owner's decision.
 
 ## Backend architecture (`backend/packages/`)
 
@@ -603,10 +617,9 @@ Things that are easy to get wrong, by package.
 - **Finishing a piece of work (the owner's rule):**
   1. Once the implementation is done and `make check` is green, stop and ask the owner
      whether to run an end-to-end test of it in the running app. Do not skip the
-     question, even if a test copy was already checked. Run it from source (`uv run tradedisha`) on
-     another port with a temporary `TRADEDISHA_HOME`, never with `make start` or `make build`: they
-     replace `dist/<app>/`, which a live app may be running from. For a built page, point
-     `TRADEDISHA_FRONTEND_DIST` at a build outside `dist/`.
+     question, even if a test copy was already checked. Run it with `make try` (from source, a
+     throwaway home, the page on :5174), never against the live home.
+  1a. A commit reaches the live app only by `make release`, and only when the owner asks for it.
   2. **Never commit without the owner's explicit confirmation**, even when a plan
      includes a commit step and even for small doc changes such as this file. Show what
      would be committed and wait for a yes.

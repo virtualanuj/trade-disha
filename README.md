@@ -263,7 +263,7 @@ bash; that is untested.
 ## Run
 
 ```bash
-make backend               # FastAPI on http://127.0.0.1:8000 (reload on change)
+make backend               # FastAPI on http://127.0.0.1:8000, or the .env's TRADEDISHA_BIND_PORT (reload on change)
 make frontend              # Vite on http://localhost:5173 (proxies /api and /ws to the backend)
 make dev                   # both at once (the backend stops when the frontend does, or on Ctrl-C)
 ```
@@ -273,6 +273,19 @@ the backend:
 
 ```bash
 make start                 # then open http://127.0.0.1:8000
+```
+
+To keep a live app apart from the folder you develop in, give it a home of its own and release
+commits to it ([docs/deploy.md](docs/deploy.md), Part 5):
+
+Development then takes a port of its own (`TRADEDISHA_BIND_PORT=8001` in the repository's `.env`),
+and code not yet committed runs with `make try`, `make dev` or `make start`; only a release needs a
+commit.
+
+```bash
+make release               # the last commit onto the live app; it restarts in seconds
+make rollback              # back to the release before
+make try DAY=2026-12-24    # a change from source on a recorded day, with nothing built
 ```
 
 The day's disclaimer can also be accepted without the page, by a script or when the page will not
@@ -379,7 +392,7 @@ Things to know:
 - **The port and the Upstox login.** Every app listens on 8000 unless
   `TRADEDISHA_BIND_PORT` says otherwise. Upstox sends the login back to
   `TRADEDISHA_UPSTOX_REDIRECT_URI`, which must be registered in the Upstox app exactly, so
-  an app on another port needs that URI registered too; `make dev` proxies to port 8000.
+  an app on another port needs that URI registered too; `make dev` proxies to the `.env`'s port.
 - **Replay per app.** The NSE app replays NSE's recorded ticks, and the bullion app MCX's
   (with the recorded spot prices) without `TRADEDISHA_REPLAY_BULLION`, taking the latest
   day recorded for its markets: for example

@@ -213,6 +213,7 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
     alerts: [],
     move_done: null,
     serves_frontend: false,
+    build: '',
     modules: ['nse', 'shares', 'bullion', 'macro', 'trade'],
     ...over,
   }

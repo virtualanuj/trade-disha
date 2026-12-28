@@ -25,7 +25,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the three "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **122**.
+plan.md or a commit) still names one request. The next is **123**.
 
 ## Requests
 
@@ -299,6 +299,33 @@ NIFTY's bias, which needs many more recorded mornings to argue for it.
 **Built:** `nse:market/pre_open.py`, `nse:market/gift.py`, `IndexStatsOut`; `PreOpenNote`; spec §19.7;
 plan.md, Milestone E121.
 
+### 122. The live app apart from development, and quick releases (28/12/2026)
+
+**Asked:** take the live app on this Mac out of the development folder, so that development and
+testing are quicker and a feature can go live several times a day. A test in the browser needed a
+whole app built in a temporary folder.
+
+**Decided (by the owner, 28/12/2026):**
+- The live home is `~/apps/tradedisha`, so that other apps can be hosted beside it in `~/apps`.
+- A launchd service runs it. A release is built from committed code only.
+- One app at a time, switchable: a release keeps the app that runs unless another is named.
+- Research and benchmark data stay in the repository.
+- Code not yet committed is tested on the synthetic feed or a replayed day, on a port of its own;
+  never on the live feed or the live database.
+- Done in market hours, on the day it was asked: the live state was moved first, then the tools built.
+
+**The builder's calls:**
+- A rollback past a release that upgraded the database is refused, not helped with a restored backup:
+  the backup is of the books alone, and would not match the recorded file. The app itself now refuses
+  a database newer than its own migrations.
+- An open page reloads itself when another build answers.
+- `make try` has no "start from 09:00": a replay waits through withheld ticks as through a silence.
+  A setting for a replay's first minute is left for later.
+- The release script has no automated test; it was rehearsed in a throwaway home (plan.md).
+
+**Built:** `deploy/mac/` (`live.sh`, `service.plist.template`, `move-home.sh`), `scripts/try.sh`;
+the `build` setting; spec §2.5; deploy.md, Part 5; plan.md, Milestone E122.
+
 ## Open
 
 ### 98.1. Which world price the metals' view reads
@@ -374,7 +401,8 @@ Built and tested, but not yet watched in the running app on a live market:
 - the sign-in on a real server (item 108), and the app behind a proxy or Tailscale (item 111);
 - the disclaimer's wording read by a lawyer, before anyone else relies on the app (item 107);
 - the hourly backup on the live database, once it is divided (item 115);
-- GIFT Nifty's move in the spot card before 09:15, which a replay cannot show (item 121).
+- GIFT Nifty's move in the spot card before 09:15, which a replay cannot show (item 121);
+- the service after a crash and after a login to the Mac, and a release in market hours (item 122).
 
 ## Deferred
 

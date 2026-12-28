@@ -4267,6 +4267,30 @@ yesterday's close, and until 09:45 how the day opened.
 **Demo:** a replay of a recorded morning: both cards go from waiting to the auction's prices, then to
 how the day opened, and are plain again at 09:45.
 
+## Milestone E122 — The live app apart from development, and quick releases (28/12/2026, enhancement 122)
+
+**Goal:** development cannot touch the live app or its data, and a commit goes live with one command.
+
+- **The move** (10:30 to 10:32, the app stopped by the owner): the live `.env`, both database files,
+  the day files, backups, logs and instrument files to `~/apps/tradedisha`; `config/` copied; the
+  repository's `.env` made a development one; the books as they were kept in `data/before-move/`.
+- **Releases** (`deploy/mac/live.sh`): built in a git worktree at the commit; a bundle per app in
+  `releases/<time>-<commit>/`; `current`; a backup before each switch; back to the one before when
+  the new one does not answer; a launchd agent.
+- **In the app:** `build` in `/health` and `hello`, and the page's reload on another build; a
+  database newer than the build's migrations is refused; the tests' downloads go to a temporary folder.
+- **`make try`** (`scripts/try.sh`): the app from source in a throwaway home, a recorded day cloned
+  from the live home, the page from Vite on 5174 (its proxy's port from `TRADEDISHA_BIND_PORT`).
+- **Development's port** is 8001 (the repository's `.env`; the page's proxy follows it), so `make dev`
+  and `make start` run beside the live app, and `make try` on 8011 beside both.
+- **Rehearsed** in a throwaway home on port 8002: a first release 20 s with its libraries, a second
+  12 s; a switch to `nse` and back; a rollback to a named release; a release that does not start
+  (the one before ran again); a rollback past a schema upgrade (refused). It found two faults: the
+  backup before a switch from a lean app asked for the full app, and the app started by the script
+  kept the script's output open.
+
+**Demo:** `make release` after a commit; `make releases`; `make try DAY=2026-12-24 APP=nse`.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

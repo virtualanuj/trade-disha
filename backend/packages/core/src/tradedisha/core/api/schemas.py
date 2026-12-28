@@ -128,6 +128,7 @@ class HealthResponse(BaseModel):
     bullion: BullionStatusOut | None = None  # the bullion market's, where it is loaded
     shares: SharesStatusOut | None = None  # the shares market's, in an app that has it
     serves_frontend: bool = False
+    build: str = ""  # the bundle's build; a page of another reloads itself (spec §2.5)
     modules: list[str] = []  # the app's markets, in its order
     alerts: list[OpsAlertOut] = []  # what the admin has to see to; empty when all is well
     move_done: MoveDoneOut | None = None  # None: nothing moved since the app started

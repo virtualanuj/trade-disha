@@ -104,6 +104,7 @@ def build_health(state: AppState) -> HealthResponse:
         "feed_live": s.feed_live(),
         "banner": status_banner(state),
         "serves_frontend": serves_frontend(state.settings),
+        "build": state.settings.build,
         "modules": [m.name for m in s.modules],
         "alerts": [asdict(a) for a in state.alerts],
         "move_done": asdict(state.move_done) if state.move_done else None,

@@ -282,7 +282,14 @@ def migrate(
     ordered = [core, *(s for s in schemas if s.name != CORE_SCHEMA.name)]
     for schema in ordered:
         current = done.get(schema.name, 0)
-        for sql_file in sorted(schema.files.glob("*.sql")):
+        files = sorted(schema.files.glob("*.sql"))
+        newest = max((int(f.name.split("_", 1)[0]) for f in files), default=0)
+        if current > newest:  # an earlier build, put back over a database it cannot know
+            raise SchemaError(
+                f"{path}: {schema.name}'s tables are at version {current}, made by a later"
+                f" build; this one knows them to {newest}. Run that build, or a newer one."
+            )
+        for sql_file in files:
             version = int(sql_file.name.split("_", 1)[0])
             if version <= current:
                 continue

@@ -120,6 +120,8 @@ export interface HealthResponse {
   /** why the screen is not live; null when all is well */
   banner: BannerOut | null
   serves_frontend: boolean
+  /** the bundle's build; empty when run from source. A page of another build reloads itself */
+  build: string
   /** the app's markets in its order (`nse`, `shares`, `bullion`, `macro`); the first sets the status */
   modules: string[]
   /** what the admin has to see to; empty when all is well */

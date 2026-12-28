@@ -79,6 +79,18 @@ def test_reopening_applies_nothing_and_a_later_file_once(tmp_path: Path) -> None
     assert cols == ["a", "b"]
 
 
+def test_a_database_a_later_build_upgraded_is_refused(tmp_path: Path) -> None:
+    """An earlier build after a rollback: it knows nothing of the tables as they are now."""
+    db = tmp_path / "t.sqlite"
+    connect(db).close()
+    raw = sqlite3.connect(db)
+    raw.execute("UPDATE schema_versions SET version = version + 1 WHERE module = 'core'")
+    raw.commit()
+    raw.close()
+    with pytest.raises(SchemaError, match="a later build"):
+        connect(db)
+
+
 def test_a_failing_file_leaves_nothing_behind(tmp_path: Path) -> None:
     bad = _schema(
         tmp_path,

@@ -5,9 +5,9 @@ import { APP } from '../../apps/full'
 import { useMarketStore } from '../state/store'
 import { resetStores } from '../../apps/test/modules'
 import { stubFetch } from '../test/fetch'
-import { makeDisclaimer } from '../test/fixtures'
+import { makeDisclaimer, makeHealth, makeHello } from '../test/fixtures'
 import { FakeSocket, latest } from '../test/socket'
-import { frameRoutes, MarketSocket, PING_MS, SILENT_MS } from './ws'
+import { forgetBuild, frameRoutes, MarketSocket, PING_MS, SILENT_MS } from './ws'
 
 describe('MarketSocket', () => {
   let socket: MarketSocket
@@ -34,6 +34,22 @@ describe('MarketSocket', () => {
     const [last] = frameLog.list()
     expect(last?.type).toBe('pong')
     expect(last?.bytes).toBeGreaterThan(20) // the frame's length as it came
+  })
+
+  it('reloads the page when another build of the app answers', () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { host: location.host, protocol: location.protocol, reload })
+    forgetBuild()
+    socket.start()
+    latest().open()
+    const hello = (build: string) => makeHello({ health: makeHealth({ build }) })
+    latest().frame('hello', hello('a1'))
+    latest().frame('hello', hello('a1')) // the same app again, after a lost connection
+    latest().frame('hello', hello('')) // one run from source says nothing
+    expect(reload).not.toHaveBeenCalled()
+    latest().frame('hello', hello('b2'))
+    expect(reload).toHaveBeenCalledOnce()
+    vi.unstubAllGlobals()
   })
 
   it('takes a new day’s disclaimer from its frame', () => {

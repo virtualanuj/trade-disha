@@ -22,6 +22,12 @@ function appFiles(mode: string): string[] {
   return chosenApps(app).map((name) => path.join(SRC, 'apps', `${name}.ts`))
 }
 
+/** The backend's port, for the dev server's proxy: the environment's, else the repo `.env`'s. */
+function backendPort(mode: string): string {
+  const fromEnv = loadEnv(mode, path.resolve(import.meta.dirname, '..'), 'TRADEDISHA_')
+  return process.env.TRADEDISHA_BIND_PORT ?? fromEnv.TRADEDISHA_BIND_PORT ?? '8000'
+}
+
 /** What `@app/modules` is for a list of apps: a module that joins theirs (`src/apps/join.ts`). */
 function appList(files: readonly string[]): Plugin {
   const resolved = `\0${LIST_ID}`
@@ -75,6 +81,7 @@ function appGuard(files: readonly string[]): Plugin {
 
 export default defineConfig(({ mode }) => {
   const files = appFiles(mode)
+  const backend = `127.0.0.1:${backendPort(mode)}`
   return {
     plugins: [react(), tailwindcss(), appList(files), appGuard(files)],
     resolve: { alias: { '@app/modules': files.length === 1 ? (files[0] ?? '') : LIST_ID } },
@@ -108,8 +115,8 @@ export default defineConfig(({ mode }) => {
           }
         : {}),
       proxy: {
-        '/api': 'http://127.0.0.1:8000',
-        '/ws': { target: 'ws://127.0.0.1:8000', ws: true },
+        '/api': `http://${backend}`,
+        '/ws': { target: `ws://${backend}`, ws: true },
       },
     },
     test: {

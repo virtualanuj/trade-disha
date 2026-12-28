@@ -1,4 +1,4 @@
-.PHONY: accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev move-market-data setup split start test user-add user-list user-new user-remove user-reset
+.PHONY: live-app live-install live-logs live-start live-status live-stop release releases rollback try accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev move-market-data setup split start test user-add user-list user-new user-remove user-reset
 
 # APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
@@ -20,7 +20,7 @@ check:          ## run every lint, type and test gate, the app gates included
 gate:           ## one app's gate in its own environment (APP=nse, shares, bullion or a list)
 	./scripts/app-gate.sh '$(or $(APP),$(error APP=nse, APP=shares, APP=bullion or APP=nse,shares))'
 
-backend:        ## run the API on http://127.0.0.1:8000 with reload
+backend:        ## run the API with reload, on the .env's TRADEDISHA_BIND_PORT (8000 without one)
 	cd backend && $(APP_ENV)exec uv run tradedisha
 
 frontend:       ## run the Vite dev server on http://localhost:5173 (APP=… builds that app's page)
@@ -29,10 +29,33 @@ frontend:       ## run the Vite dev server on http://localhost:5173 (APP=… bui
 dev:            ## run both (backend in background; it stops when the frontend does, or on Ctrl-C)
 	@$(MAKE) backend & pid=$$!; trap 'kill $$pid 2>/dev/null' EXIT; $(MAKE) frontend
 
+try:            ## uncommitted code from source in a throwaway home, page on :5174, no build: DAY=2026-12-24 replays that day
+                ## (APP=, SPEED=); without DAY the synthetic feed
+	@$(APP_ENV)DAY='$(DAY)' SPEED='$(SPEED)' ./scripts/try.sh
+
+# The live app on this Mac (docs/deploy.md, Part 5): its home is LIVE_HOME, apart from the repository
+LIVE_HOME ?= $(HOME)/apps/tradedisha
+LIVE = TRADEDISHA_HOME='$(LIVE_HOME)' YES='$(YES)' ./deploy/mac/live.sh
+
+release:        ## put a commit on the live app (COMMIT=, default HEAD; APP= to change the app too)
+	@$(LIVE) release '$(or $(COMMIT),HEAD)' $(if $(APP),'$(APP)')
+
+live-app:       ## switch the live app to another app at the commit that runs (APP=nse, full, ...)
+	@$(LIVE) app '$(or $(APP),$(error APP=full, nse, shares, bullion or a list))'
+
+rollback:       ## the live app back to the release before (TO=<release> a named one)
+	@$(LIVE) rollback $(TO)
+
+releases:       ## the live app's releases, and which runs
+	@$(LIVE) list
+
+live-status live-logs live-start live-stop live-install:  ## the live app: what runs, its console, start, stop, the service
+	@$(LIVE) $(subst live-,,$@)
+
 build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, run.sh)
 	./scripts/build.sh '$(APP)'
 
-start:          ## build the app's bundle and run it on http://127.0.0.1:8000, the repo as its home
+start:          ## build the working folder's bundle and run it on the .env's port, the repo as its home
 	./scripts/build.sh --run '$(APP)'
 
 accept:         ## accept today's disclaimer without the page (YES=1: without asking, for scripts;
@@ -78,7 +101,7 @@ BENCH = cd backend && uv run python -m tradedisha.testsupport.bench
 BENCH_APPS = $(if $(APPS),--apps $(APPS))
 
 bench-fixture:  ## copy the recorded stretch the benchmark replays (once; reads live.sqlite)
-	$(BENCH) fixture $(ARGS)
+	$(BENCH) fixture --db '$(LIVE_HOME)/data/live.sqlite' $(ARGS)
 
 bench:          ## compare what the apps cost to run: CPU, memory, disk, latency (spec §13.6)
 	$(BENCH) run $(BENCH_APPS) $(ARGS)

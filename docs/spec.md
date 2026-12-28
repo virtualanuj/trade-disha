@@ -321,6 +321,29 @@ bundle (§2.3).
   own: `/up` (§10.1) lists every open market in `open_markets`, one in its session or its pre-open by
   its own clock (§4). NSE's ends at 15:30, before its options (15:45) and the shares' closing session (16:00).
 
+### 2.5 Releases
+
+*Package:* `core` (`core:config.py`, `core:store/db.py`, the page's `core/api/ws.ts`); the commands are
+a deployment's own ([deploy.md](deploy.md), Part 5).
+
+A release is a bundle (§2.3) put in place of the one that runs, with one restart. The app gives a
+deployment three things to do it safely, and names none:
+
+- **Backend and page are one build.** A bundle is built from one commit and holds both. Its `dist/<app>/run.sh`
+  sets `build` (the commit and when it was built), which `/health` and `hello` carry. A page whose
+  first `hello` named another build reloads itself when the new app answers, so no open tab runs the
+  old page against the new backend. Run from source `build` is empty and nothing reloads.
+- **The database follows the code, forwards only.** Each package's pending migrations are applied
+  when the app opens the database (§9.1). A database whose schema is newer than the build's own
+  migrations is refused (`SchemaError`), so an earlier build put back after an upgrade does not run
+  on tables it does not know.
+- **Whether it may restart** is the app's answer (`/up`, §2.4). A restart loses the ticks of its few
+  seconds, which the next tick marks as a gap (§4); candles come back from the backfill, open trades
+  and waiting signals from the database, and the stored login is kept.
+
+The home's `.env` and config files are never part of a release: `dist/<app>/run.sh` copies a default config
+file only where the home lacks it.
+
 ---
 
 ## 3. Configuration
@@ -385,6 +408,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `bind_host`, `bind_port` | core | 127.0.0.1, 8000 | |
 | `open_bind` | core | false | start on an address other machines can reach with `sign_in` off, which is otherwise refused (§10.7); for a container whose port only its own machine reaches (the benchmark's, §13.6) |
 | `serve_frontend`, `frontend_dist`, `frontend_url`, `reload`, `cors_origins` | core | false, `frontend/dist`, `http://localhost:5173`, true, Vite's origins | how the app is served (`make start` vs `make backend`) |
+| `build` | core | empty | the bundle's build, set by its `dist/<app>/run.sh` (§2.5) |
 | `indices` | nse | `NIFTY` | NSE covers NIFTY only |
 | `sector_indices` | nse | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§19.3) |
 | `market_open`, `market_close`, `pre_open_start` | nse | 09:15, 15:30, 09:00 | NSE, IST |

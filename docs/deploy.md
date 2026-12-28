@@ -20,10 +20,11 @@ one to another.
 | In front of it | nothing | Caddy, for HTTPS | Tailscale, for HTTPS |
 | `TRADEDISHA_SIGN_IN` | off, or on | on | on |
 | `TRADEDISHA_UPSTOX_REDIRECT_URI`, for the daily login only | the default | the server's address | the Tailscale address, or the default to log in on the Mac |
-| Kept running by | the owner | systemd | the owner, with `caffeinate` |
+| Kept running by | the owner, or launchd (Part 5) | systemd | the owner, with `caffeinate` |
 | Status | in use | planned | planned |
 
-- **Local** needs nothing from this document: `make start`, or a bundle's `./run.sh`.
+- **Local** needs nothing from this document: `make start`, or a bundle's `./run.sh`. The owner's
+  live app on this Mac has a home and releases of its own: Part 5.
 - The rest is alike for all of them: the app listens on `127.0.0.1`, its settings are in the home's
   `.env`, and the markets' hours, parameters and data are the app's own business. On any other
   address the app does not start without the sign-in (spec §10.7), so a proxy or a tunnel on the
@@ -360,6 +361,48 @@ Sources: Tailscale [Serve](https://tailscale.com/kb/1312/serve), [Funnel](https:
 [SSD Nodes: Tailscale pricing explained](https://www.ssdnodes.com/learn/tailscale-pricing-explained) ·
 [Upstox: API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) ·
 [Contabo Storage VPS](https://contabo.com/en/storage-vps/) · [Lightsail](https://aws.amazon.com/lightsail/pricing/)
+
+---
+
+## Part 5: the live app on this Mac, apart from development
+
+**Status (28/12/2026):** in use. The live app ran from `dist/full/` with the repository as its home;
+since then the repository is for development alone.
+
+```
+~/apps/tradedisha/                 the live home (TRADEDISHA_HOME); other apps may sit beside it in ~/apps
+  .env, config/, data/             the machine's state: settings, both database files, day files,
+                                   backups, logs, instrument files
+  releases/<time>-<commit>/<app>/  a bundle of scripts/build.sh each, with its own .venv
+  current -> releases/.../<app>    the one that runs
+  build/                           a git worktree the releases are built in
+```
+
+Everything here is `deploy/mac/live.sh`, reached through `make` (`LIVE_HOME` names another home):
+
+| Command | What it does |
+|---|---|
+| `make release` | Builds `HEAD` (`COMMIT=` another) in the worktree, so uncommitted work is never in it; installs its libraries; backs the books up; switches `current`; restarts; waits for `/api/up`. If the new one does not answer, the one before runs again. Keeps the newest five. |
+| `make release APP=nse` | The same, and the live app becomes that app. Without `APP` a release keeps the app that runs. |
+| `make live-app APP=bullion` | Switches the app at the commit that runs, building that bundle in the same release if it is not there. |
+| `make rollback` | Back to what ran before (`TO=<release>` a named one). Refused when the database was upgraded since that release ran: fix it in a new release. |
+| `make releases`, `make live-status`, `make live-logs` | The releases and which runs; what answers; the console. |
+| `make live-stop`, `make live-start` | By hand. |
+| `make live-install` | Makes the app a launchd agent (`com.tradedisha.live`, from `service.plist.template`): from login on, again after a crash, the Mac kept awake. Until then `live.sh` runs it itself and keeps its process id in the home. |
+
+- **One app at a time** (spec §2.3): one home, one port, one database. Each app's own settings are in
+  the home's `.env.<app>`, its log in `data/logs/tradedisha-<app>.log`.
+- **A restart while a market is open** is asked about first (the app's `/api/up` says which are);
+  `YES=1` answers. It loses a few seconds of ticks.
+- **Development reads the recordings and never writes them.** `make try DAY=2026-12-24` clones that
+  day's files into a throwaway home (a clone takes no space on this disk) and runs the app from source:
+  no bundle, no page build. The tools that read recordings take `--db ~/apps/tradedisha/data/live.sqlite`.
+- **Code not yet committed** runs from the working folder, beside the live app, on the synthetic feed
+  or a replayed day, never the live feed or database: `make try` (a throwaway home, page on 5174),
+  `make dev` (the repository as home, backend on its `.env`'s port 8001, page on 5173) and
+  `make start` (a bundle built from the working folder, on 8001). Only a release needs a commit.
+- **A first move** from a repository that was the home: `deploy/mac/move-home.sh`, with the app stopped.
+- Not measured yet: what a restart costs in ticks on a busy minute.
 
 ---
 

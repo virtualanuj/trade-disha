@@ -71,6 +71,9 @@ class CoreSettings(BaseSettings):
     """Serve the built web app from the backend (`make start` sets this)."""
     reload: bool = True
     """Restart the dev server when backend code changes."""
+    build: str = ""
+    """Which build of the app this is, set by a bundle's `run.sh`. An open page that was
+    served by another build reloads itself. Empty when run from source."""
 
     sign_in: bool = False
     """Ask everyone to sign in with a name and the 6-digit code of their authenticator app: for

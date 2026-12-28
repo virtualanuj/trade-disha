@@ -24,8 +24,14 @@ No release places a real order: there is no order code in TradeDisha.
   the auction's price) and the gap on yesterday's close, with GIFT Nifty's overnight move; until 09:45
   they show how the day opened.
 
+- `make release` puts a commit on the live app in seconds and `make rollback` takes it back; the live
+  app has a home of its own (`~/apps/tradedisha`) and a launchd service (docs/deploy.md, Part 5).
+  `make try` runs a change from source on a recorded day, with nothing built.
+- An open page reloads itself after a release.
+
 ### Changed
 
+- The app refuses to open a database that a later build has upgraded.
 - Admin → Data is Admin → Live Feeds, with the live prices alone; its own tab is `#feeds` (`#data`
   still opens it).
 - A move that fails is tried again every 30 minutes until it succeeds, not the next day.

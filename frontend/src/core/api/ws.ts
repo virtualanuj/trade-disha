@@ -47,12 +47,33 @@ function wsUrl(): string {
   return `${proto}://${location.host}/ws`
 }
 
+let pageBuild: string | null = null
+
+/** Forget the build this page came from (tests). */
+export function forgetBuild() {
+  pageBuild = null
+}
+
+/**
+ * Whether the app that answers is another build than the one that served this page (spec
+ * §2.5). The first hello says which that was; run from source there is none to compare.
+ */
+function servedByAnother(build: string): boolean {
+  if (!build) return false
+  pageBuild ??= build
+  return build !== pageBuild
+}
+
 /**
  * A hello into the stores: core's part, then each module's (a market the app does not run
  * sends none of its keys, and its module reads them as empty), then the open tab gives way
  * if no market offers it any more. Hello replaces all live state.
  */
 export function applyHello(p: HelloPayload, modules: readonly FrameModule[]) {
+  if (servedByAnother(p.health.build)) {
+    location.reload() // a release replaced the app: this page's code is the old one's
+    return
+  }
   const s = useMarketStore.getState()
   s.applyHello(p)
   for (const m of modules) m.hello(p)

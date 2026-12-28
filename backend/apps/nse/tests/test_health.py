@@ -123,6 +123,7 @@ def test_health_has_no_banner_once_the_synthetic_feed_is_ticking(client: TestCli
     assert body["feed_live"] is True
     assert body["banner"] is None
     assert body["serves_frontend"] is False
+    assert body["build"] == ""  # run from source: no page is told to reload
 
 
 def test_data_usage_and_prune(client: TestClient) -> None:
