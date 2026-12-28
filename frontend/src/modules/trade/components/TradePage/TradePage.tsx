@@ -18,7 +18,7 @@ import {
   LiveShareBook,
   LiveTradeAnalytics,
   LiveTradeLog,
-} from '../TradeLive/TradeLive'
+} from './TradePageLive'
 
 /**
  * The Trade page: the paper bank on top, then the trades, the shares held, the analytics or

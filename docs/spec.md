@@ -3801,6 +3801,13 @@ See §11.3 Performance. Additionally:
   as a transition (`startTransition`), so the page stays as it is until the file is here and
   the pane then shows at once: shown in place of a fallback, React would hold it back some
   300 ms.
+- The Trade page, a trade's chart and the ticket are files of their own too, of a second kind
+  (`core/lib/later.tsx:later`): fetched two seconds after the page shows (`loadLaterParts`) or at
+  their first use, whichever is first. Once its file is here such a part is drawn as any
+  component is, with no suspending, so a page opened by the URL hash, which cannot be a
+  transition, still shows at once. The Trade page's live pieces are in its file
+  (`modules/trade/components/TradePage/TradePageLive.tsx`), the dashboard's in
+  `modules/trade/components/TradeLive/TradeLive.tsx`.
 - A write to a store that changes nothing returns the state itself: Zustand wakes every reader
   for a new object, an empty one included.
 - The net volume pane, as the candles: its last bar (and the one a new bar followed) by

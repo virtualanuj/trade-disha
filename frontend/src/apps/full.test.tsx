@@ -144,13 +144,13 @@ describe('App', () => {
     expect(document.title).toBe('TradeDisha · SILVER')
   })
 
-  it('opens the trade chart drawer for the trade a row asks for, and closes it', () => {
+  it('opens the trade chart drawer for the trade a row asks for, and closes it', async () => {
     render(<App app={APP} />)
     expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
     act(() => {
       useTradeStore.getState().showTradeChart('t9')
     })
-    expect(screen.getByTestId('trade-chart-drawer')).toHaveTextContent('t9')
+    expect(await screen.findByTestId('trade-chart-drawer')).toHaveTextContent('t9')
     fireEvent.click(screen.getByRole('button', { name: 'Close chart' }))
     expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
     expect(useTradeStore.getState().chartTradeId).toBeNull()
@@ -255,7 +255,7 @@ describe('App', () => {
       const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
       expect(pages.queryByRole('button', { name: 'Bank' })).toBeNull()
       expect(pages.getByRole('button', { name: 'Trade' })).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByTestId('statement')).toBeInTheDocument()
+      expect(await screen.findByTestId('statement')).toBeInTheDocument()
       fireEvent.click(pages.getByRole('button', { name: 'Trade' }))
       expect(location.hash).toBe('#trades')
       expect(await screen.findByTestId('trade-log')).toBeInTheDocument()

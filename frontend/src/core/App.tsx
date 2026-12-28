@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -45,6 +45,7 @@ import { asInterval } from './lib/chartIntervals'
 import { CHART_BIAS_KEY, asShowBias } from './lib/biasBar'
 import { usePageTitle } from './lib/pageTitle'
 import { usePref } from './lib/usePref'
+import { loadLaterParts } from './lib/later'
 import { DASHBOARD, hashFor, useHash, viewFromHash, type View } from './lib/view'
 import { useMarketStore } from './state/store'
 import { useTheme } from './theme/useTheme'
@@ -119,6 +120,9 @@ export default function App({ app }: { app: AppDefinition }) {
  * runs are shown. The trades and the bank are a module's too: its pages, its panel and
  * its part of the signal card are here only when the app has it.
  */
+/** how long after the page shows the parts loaded later are fetched */
+const LATER_PARTS_MS = 2_000
+
 function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   const { modules: all, connectors } = app
   const tools = useMemo(() => connectors.flatMap((c) => c.tools), [connectors])
@@ -134,6 +138,17 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   /** the bias bar along the top of the price chart */
   const [showBias, setShowBias] = usePref(CHART_BIAS_KEY, asShowBias)
   const [debug] = useState(debugFlag)
+
+  // the parts in files of their own (the Trade page, a trade's chart, the ticket) are fetched
+  // once the page has had time to show, so each opens at once (spec §13.4)
+  useEffect(() => {
+    const soon = setTimeout(() => {
+      void loadLaterParts()
+    }, LATER_PARTS_MS)
+    return () => {
+      clearTimeout(soon)
+    }
+  }, [])
 
   const ws = useMarketStore((s) => s.ws)
   const health = useMarketStore((s) => s.health)
@@ -390,7 +405,9 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
               <trading.Overlay theme={theme} focus={focus} onNewTrade={openTradesPanel} />
             ) : null}
             {page ? (
-              <page.Page markets={pageMarkets} closeBlock={closeBlock} />
+              <Suspense fallback={null}>
+                <page.Page markets={pageMarkets} closeBlock={closeBlock} />
+              </Suspense>
             ) : (
               <>
                 <section

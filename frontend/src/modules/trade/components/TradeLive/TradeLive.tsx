@@ -1,61 +1,37 @@
-import { memo, useCallback, useMemo } from 'react'
+import { memo, Suspense, useCallback, useMemo } from 'react'
 
 import { PanelFrame } from '../../../../core/components/PanelFrame/PanelFrame'
-import { fmtMoney, isoDay, pnlColour } from '../../../../core/lib/format'
+import { fmtMoney, pnlColour } from '../../../../core/lib/format'
+import { later } from '../../../../core/lib/later'
 import { useMarketNow } from '../../../../core/lib/marketClock'
 import type {
   OverlayProps,
-  PageProps,
   ShareActionsProps,
   TicketProps,
   TradesPanelProps,
 } from '../../../../core/lib/modules'
 import { useOpenOnNew } from '../../../../core/lib/panels'
 import { useShallow } from 'zustand/react/shallow'
-import { heldIn, liveNet } from '../../lib/shares'
-import { openTradeCount, tradeRevision } from '../../lib/counts'
+import { liveNet } from '../../lib/shares'
+import { openTradeCount } from '../../lib/counts'
 import { tradesSummary } from '../../lib/summary'
 import { useTradeStore } from '../../store'
-import type { PaperTradeOut, PositionOut } from '../../types'
+import type { PaperTradeOut } from '../../types'
 import { Bank } from '../Bank/Bank'
-import { BankStatement } from '../BankStatement/BankStatement'
 import { OpenTrades, OpenTradesPeek } from '../OpenTrades/OpenTrades'
 import { ShareActions } from '../ShareActions/ShareActions'
-import { ShareAnalytics } from '../ShareAnalytics/ShareAnalytics'
-import { ShareBook } from '../ShareBook/ShareBook'
-import { TradeAnalytics } from '../TradeAnalytics/TradeAnalytics'
-import { TradeChart } from '../TradeChart/TradeChart'
-import { TradeDay } from '../TradeDay/TradeDay'
-import { TradeLog } from '../TradeLog/TradeLog'
-import { TradeTicket } from '../TradeTicket/TradeTicket'
+import { useOpenTrades, useSharesHeld } from './hooks'
+
+/** a trade's chart and the ticket are opened now and then: each is a file of its own, fetched
+ * once the page is up (spec §13.4) */
+const TradeChart = later(() => import('../TradeChart/TradeChart').then((m) => m.TradeChart))
+const TradeTicket = later(() => import('../TradeTicket/TradeTicket').then((m) => m.TradeTicket))
 
 /*
  * The trade module's live pieces, each reading the trades and the bank itself: their
  * frames come every second while a trade is open, and re-render only the piece that shows
- * them, never the page.
+ * them, never the page. Those of the Trade page are with it (`TradePage/TradePageLive.tsx`).
  */
-
-/** the open trades, a new list only when the trades slice changes, so memos on it hold */
-function useOpenTrades() {
-  const trades = useTradeStore((s) => s.trades)
-  return useMemo(() => trades.filter((t) => t.status === 'open'), [trades])
-}
-
-const NONE: PositionOut[] = []
-
-/** every share held, for delivery and intraday; a new list only when the book changes */
-function useSharesHeld(): PositionOut[] {
-  const book = useTradeStore((s) => s.shareBook)
-  return useMemo(() => (book ? heldIn(book) : NONE), [book])
-}
-
-/** changes when shares are sold, so what counts them refetches */
-function useSoldRevision(): string {
-  return useTradeStore((s) => {
-    const sold = s.shareBook?.closed ?? []
-    return `${String(sold.length)}:${sold[0]?.id ?? ''}`
-  })
-}
 
 /**
  * The paper bank (every open trade) over the focus's own open trades; `canClose` is false
@@ -101,41 +77,10 @@ export function TradeOverlay({ theme, focus, onNewTrade }: OverlayProps) {
   )
   useOpenOnNew(openIds, onNewTrade)
   return chartTradeId ? (
-    <TradeChart key={chartTradeId} tradeId={chartTradeId} theme={theme} onClose={close} />
+    <Suspense fallback={null}>
+      <TradeChart key={chartTradeId} tradeId={chartTradeId} theme={theme} onClose={close} />
+    </Suspense>
   ) : null
-}
-
-/** The paper bank with the open trades' live P&L, on top of the Trade page. */
-export function LiveBank() {
-  const bank = useTradeStore((s) => s.bank)
-  const open = useOpenTrades()
-  const shares = useSharesHeld()
-  return <Bank bank={bank} openTrades={open} shares={shares} />
-}
-
-/** Changes when cash moves: a deposit or withdrawal adds a ledger row, a new day brings in what
- * was arriving, and an evening's settlement moves cash, margin or both. */
-function useCashMoves(): string {
-  return useTradeStore((s) =>
-    s.bank ? [s.bank.ledger.length, s.bank.arriving, s.bank.balance, s.bank.blocked].join(':') : '',
-  )
-}
-
-/** The bank's statement; it refetches when a trade opens or closes, or cash moves. */
-export function LiveBankStatement({ markets }: PageProps) {
-  const revision = useTradeStore((s) => tradeRevision(s.trades))
-  const cashMoves = useCashMoves()
-  const shares = useTradeStore((s) => s.shareBook?.reason === null)
-  return (
-    <BankStatement markets={markets} shares={shares} revision={revision} cashMoves={cashMoves} />
-  )
-}
-
-/** The Trade page's Shares view, with the prices of what is held. */
-export function LiveShareBook() {
-  const book = useTradeStore((s) => s.shareBook)
-  const today = isoDay(useMarketNow(1_000))
-  return book ? <ShareBook book={book} today={today} /> : null
 }
 
 /** Under the open share, in an app that trades shares. */
@@ -143,53 +88,6 @@ export function LiveShareActions({ symbol, ltp }: ShareActionsProps) {
   const book = useTradeStore((s) => s.shareBook)
   if (book?.reason !== null) return null
   return <ShareActions key={symbol} symbol={symbol} ltp={ltp} book={book} />
-}
-
-/** The trade log, with the socket's trades and the clock for open trades' time held. */
-export function LiveTradeLog({ markets, closeBlock }: PageProps) {
-  const now = useMarketNow(500)
-  const trades = useTradeStore((s) => s.trades)
-  /** each open trade is judged by its own market's prices */
-  const blocked = useCallback((t: PaperTradeOut) => closeBlock(t.index), [closeBlock])
-  return (
-    <TradeLog
-      markets={markets}
-      revision={tradeRevision(trades)}
-      latest={trades}
-      now={now}
-      closeBlock={blocked}
-    />
-  )
-}
-
-/** Today's trades and cash; it refetches as the statement does, and when the market's day turns. */
-function LiveTradeDay() {
-  const trades = useTradeStore((s) => s.trades)
-  const cashMoves = useCashMoves()
-  const sold = useSoldRevision()
-  const marketDay = isoDay(useMarketNow(1_000))
-  return (
-    <TradeDay
-      marketDay={marketDay}
-      revision={[tradeRevision(trades), cashMoves, sold].join('/')}
-      latest={trades}
-    />
-  )
-}
-
-/** The trades' analytics under today's, an open trade's result so far among the figures. */
-export function LiveTradeAnalytics({ markets }: PageProps) {
-  const trades = useTradeStore((s) => s.trades)
-  const sold = useSoldRevision()
-  return (
-    <TradeAnalytics
-      markets={markets}
-      revision={tradeRevision(trades)}
-      latest={trades}
-      today={<LiveTradeDay />}
-      shares={<ShareAnalytics revision={sold} />}
-    />
-  )
 }
 
 /** The open-trade count on the Trade button; nothing with none open. */
@@ -235,5 +133,9 @@ export function LiveTicket(props: TicketProps) {
     },
     [applyTrades],
   )
-  return <TradeTicket {...props} onOpened={opened} />
+  return (
+    <Suspense fallback={null}>
+      <TradeTicket {...props} onOpened={opened} />
+    </Suspense>
+  )
 }

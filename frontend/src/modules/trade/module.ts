@@ -1,4 +1,5 @@
 import { TradesIcon } from '../../core/components/Icons/Icons'
+import { later } from '../../core/lib/later'
 import { helloPart, line, on, type FrontendModule } from '../../core/lib/modules'
 import { SignalActions } from './components/SignalActions/SignalActions'
 import {
@@ -9,11 +10,13 @@ import {
   TradesPanel,
   TradesPeek,
 } from './components/TradeLive/TradeLive'
-import { TradePage } from './components/TradePage/TradePage'
 import { heldIn } from './lib/shares'
 import { ANALYTICS_HASH, BANK_HASH, SHARES_HASH, VIEW_TITLES } from './lib/views'
 import { useTradeStore } from './store'
 import type { BankFrame, PaperTradeFrame, ShareBookFrame, TradeHello } from './types'
+
+/** the Trade page is a file of its own, fetched once the dashboard is up (spec §13.4) */
+const TradePage = later(() => import('./components/TradePage/TradePage').then((m) => m.TradePage))
 
 /**
  * The trade module (the backend's `tradedisha.trade`): paper trades the shares held and the

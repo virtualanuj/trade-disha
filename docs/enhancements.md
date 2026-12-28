@@ -493,6 +493,35 @@ second (the middle value: 17), so about half of the chain's sides are left alone
 `core/api/ownSocket.ts`, `core/lib/latency.ts` (`painted`), the stores of core, `nse` and
 `bullion`, `BullionOptions.tsx`, `RatesStrip.tsx`; spec §13.4; plan.md, Milestone E127.
 
+### 128. Performance: the Trade page in a file of its own (29/12/2026)
+
+**Asked:** the third stage of item 125 (the page's feel), its second part.
+
+**What it was:** the dashboard's file held the whole Trade page (the log, the analytics, the
+shares, the statement), a trade's chart and the ticket, all read by the browser before the first
+paint though none of them shows on the dashboard.
+
+**The builder's calls:**
+- The Trade page, a trade's chart and the ticket are files of their own. The dashboard's code is
+  247 kB in place of 356 kB before it shows (102 kB to 74 kB compressed); the Trade page's file is
+  86 kB.
+- They are fetched two seconds after the page shows, not at the first click, so each still opens
+  at once: a part already here is drawn like any other, with no wait. Opened before that (a
+  reload on `#trades`), the page shows as soon as its file comes.
+- **For both places it runs** (item 125.1): less to parse before the first paint here; on a
+  server also 28 kB less to send before it, and the later files are kept by the browser like the
+  others (item 125).
+- **Measured** on a production build served by the app: the three files are asked for 2.06 s
+  after the page shows; from the dashboard the Trade page opens in 17 ms, its analytics and
+  statement in 4 and 6 ms, the ticket in 4 ms, a trade's chart in 55 ms; a reload on `#trades`
+  asks for the page's file at 26 ms and shows it by 46 ms.
+- Measured and left as they are: a switch between NIFTY, an MCX tab and the shares took 25 to
+  38 ms (item 125's run), so the chart is not kept across markets for now.
+
+**Built:** `frontend/src/core/lib/later.tsx`, `core/App.tsx`, `modules/trade/module.ts`,
+`modules/trade/components/TradeLive/` (`hooks.ts`), `TradePage/TradePageLive.tsx`; spec §13.4;
+plan.md, Milestone E128.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build
@@ -517,9 +546,10 @@ day at once: the server has 2 GB. Each stage is measured in both: `make bench` a
 - **The start** is built (item 126); its time on the live app is to be read from the log at the
   next start, against the 6 s aimed for.
 - **The page's feel:** frames applied once per screen refresh and rows that keep their object are
-  built (item 127). Still to build: the bias bar drawn on a canvas; the Trade page loaded when
-  opened; the chart kept across markets and what was fetched kept until a frame changes it; the
-  first frame with the open tab's minutes alone; long lists drawn only where they show.
+  built (item 127), and the Trade page is loaded apart (item 128). Still to build: the first
+  frame with the open tab's minutes alone; the bias bar drawn on a canvas; what a page fetched
+  kept until a frame changes it; long lists drawn only where they show. The chart kept across
+  markets is left: a tab switch measured 25 to 38 ms.
 - **The event loop:** the signals' history in pages; the 10 s chart bounded; the bank statement
   and a trade's path in a thread; the delete after a move kept out of market hours; the live
   signal's frame without its evidence each second; the chart's lines for the new bar alone; the

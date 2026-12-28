@@ -4393,6 +4393,23 @@ that moved.
 **Demo:** `make try DAY=2026-12-24 SPEED=20`, the React profiler on the NIFTY tab: one commit per
 refresh, and in the chain only the strikes that moved.
 
+## Milestone E128 — Performance: the Trade page in a file of its own (29/12/2026, enhancement 128)
+
+**Goal:** the dashboard does not wait for code it does not show.
+
+- **Parts loaded later** (`core/lib/later.tsx`; spec §13.4): `later` makes a component of a file
+  of its own, drawn at once when the file is here; `loadLaterParts`, two seconds after the page
+  shows (`core/App.tsx`), fetches them all.
+- **The Trade page, a trade's chart and the ticket** are such parts (`modules/trade/module.ts`,
+  `TradeLive.tsx`). The page's live pieces moved to `TradePage/TradePageLive.tsx`; what both
+  read of the store is `TradeLive/hooks.ts`.
+- The dashboard's code: 356 kB to 247 kB (102 kB to 74 kB compressed).
+- **Tests:** a part suspends until its file comes, shows at once when fetched ahead, and is asked
+  for again when the file did not come; the page's tests wait for the Trade page and the chart.
+
+**Demo:** `make build`, then the files under the bundle's `assets`: `TradePage`, `TradeChart` and
+`TradeTicket` beside `index`.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).
