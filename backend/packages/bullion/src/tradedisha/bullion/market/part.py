@@ -26,7 +26,7 @@ from tradedisha.bullion.indicators.options import bullion_option_indicators
 from tradedisha.bullion.instruments import synthetic_master as bullion_synthetic
 from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market.chain import CHAIN_METALS, BullionChains, MetalChain
-from tradedisha.bullion.market.tracker import CONTRACTS, BullionTracker, family
+from tradedisha.bullion.market.tracker import CONTRACTS, RESTORE_COLS, BullionTracker, family
 from tradedisha.bullion.market.us_events import UsEvent, read_us_events
 from tradedisha.bullion.market.world import WorldTracker, busiest_contracts
 from tradedisha.bullion.parameters import BullionParams
@@ -55,6 +55,7 @@ from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.instruments.models import Instrument
+from tradedisha.core.logs import timed
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.market.gap_watch import GapEvents, GapWatch
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart
@@ -185,15 +186,19 @@ class BullionMarket(MarketPart):
         rest = self.session.rest()
         if rest is None:
             return None
-        contracts = await bullion_mod.load_contracts(rest, today)
+        with timed(log, "bullion: contracts"):
+            contracts = await bullion_mod.load_contracts(rest, today)
         if not contracts:
             return None
-        contracts = await bullion_mod.enrich(rest, contracts, today)
+        with timed(log, "bullion: quotes and year ranges"):
+            contracts = await bullion_mod.enrich(rest, contracts, today)
         tracker = BullionTracker(contracts, on_candle=self.on_candle)
         now = self.session.clock.now_ms()
-        await bullion_mod.backfill(rest, tracker, now)
+        with timed(log, "bullion: the day's candles"):
+            await bullion_mod.backfill(rest, tracker, now)
         try:
-            self.restore(tracker, today, before_ms=now - now % MINUTE_MS)
+            with timed(log, "bullion: the book from recorded ticks"):
+                self.restore(tracker, today, before_ms=now - now % MINUTE_MS)
         except Exception as exc:
             log.warning("bullion restore from recorded ticks failed: %s", type(exc).__name__)
         return tracker
@@ -223,7 +228,10 @@ class BullionMarket(MarketPart):
         again; only recording that runs up to the restart, within
         `bullion.restore_max_gap_minutes`. Live only: a replay feeds the same ticks itself."""
         keys = sorted(tracker.near_key(m) for m in tracker.contracts)
-        ticks = self.session.bullion_tick_store.read_day(day, keys)
+        store = self.session.bullion_tick_store
+        # each contract through its own index, and only what the book and the split read:
+        # late in the day they are hundreds of thousands of ticks (spec §13.3)
+        ticks = [t for key in keys for t in store.iter_key(day, key, cols=RESTORE_COLS)]
         max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
         restored = tracker.restore(ticks, before_ms=before_ms, max_gap_ms=max_gap_ms)
         log.info("bullion: %d minutes of book restored from recorded ticks", restored)
@@ -295,7 +303,8 @@ class BullionMarket(MarketPart):
         if self.settings.feed_provider == "upstox":
             now = self.session.clock.now_ms()
             try:
-                self.restore_options(chains, day, before_ms=now - now % MINUTE_MS)
+                with timed(log, "bullion: the options from recorded ticks"):
+                    self.restore_options(chains, day, before_ms=now - now % MINUTE_MS)
             except Exception as exc:
                 log.warning("bullion options restore failed: %s", type(exc).__name__)
         self.attach_options(chains)

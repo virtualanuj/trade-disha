@@ -92,6 +92,13 @@ EXPIRY_MINUTES = 30  # options settle against the index's average over this long
 EXPIRY_FETCH_TRIES = 30  # at one every 20 s: ten minutes, inside the book's own wait
 
 
+def _or_raise[T](got: T | BaseException) -> T:
+    """One answer of several asked for together: itself, or the error it ended in."""
+    if isinstance(got, BaseException):
+        raise got
+    return got
+
+
 def _spot_key(master: list[Instrument], index: str) -> str:
     wanted = INDEX_SPOT_NAMES.get(index, index)
     for inst in master:
@@ -327,17 +334,32 @@ class NseMarket(MarketPart):
         late = now > open_ms + MINUTE_MS
         today = self.clock.today()
         notes: list[str] = []
+
+        async def candles_of(key: str) -> tuple[list[Candle], bool]:
+            """A key's candles of the session, and whether the fetch failed (then the stored)."""
+            try:
+                got = await rest.intraday(key, before_ms=this_minute)
+                candles = [c for c in got if c.minute_ts >= open_ms]
+                store.write_many(candles)
+            except Exception as exc:
+                log.warning("candle backfill failed for %s: %s", key, type(exc).__name__)
+                return store.read(key, open_ms, this_minute), True
+            return candles, False
+
         for index, r in self.resolved.items():
             counts: list[str] = []
-            for inst in (r.spot, r.future):
-                key = inst.instrument_key
-                try:
-                    got = await rest.intraday(key, before_ms=this_minute)
-                    candles = [c for c in got if c.minute_ts >= open_ms]
-                    store.write_many(candles)
-                except Exception as exc:
-                    log.warning("candle backfill failed for %s: %s", key, type(exc).__name__)
-                    candles = store.read(key, open_ms, this_minute)
+            keys = (r.spot.instrument_key, r.future.instrument_key)
+            # the four are asked for together and taken in the order they were before
+            of_spot, of_future, snaps, year = await asyncio.gather(
+                candles_of(keys[0]),
+                candles_of(keys[1]),
+                rest.snapshot(r.spot.instrument_key, r.options_expiry),
+                rest.year_range(r.spot.instrument_key, today),
+                return_exceptions=True,
+            )
+            for key, got in zip(keys, (of_spot, of_future), strict=True):
+                candles, failed = _or_raise(got)
+                if failed:
                     counts.append("failed")
                 self.candles.seed(key, candles)
                 counts.append(str(len(candles)))
@@ -347,14 +369,13 @@ class NseMarket(MarketPart):
             if late:
                 chain.oi_baseline = "partial"  # until the snapshot says otherwise
             try:
-                snaps = await rest.snapshot(r.spot.instrument_key, r.options_expiry)
-                legs = apply_baseline(chain, snaps)
+                legs = apply_baseline(chain, _or_raise(snaps))
                 counts.append(f"baseline={legs}/{len(chain.keys())}")
             except Exception as exc:
                 log.warning("OI baseline failed for %s: %s", index, type(exc).__name__)
                 counts.append("baseline=failed")
             try:
-                found = await rest.year_range(r.spot.instrument_key, today)
+                found = _or_raise(year)
                 if found is not None:
                     self.range_52w[index] = found
                 counts.append("52w=ok" if found else "52w=empty")

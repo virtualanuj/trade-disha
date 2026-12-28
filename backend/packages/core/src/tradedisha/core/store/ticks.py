@@ -10,6 +10,7 @@ import sqlite3
 import struct
 import time
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import fields, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
@@ -126,6 +127,9 @@ async def breathe(began: float) -> None:
     await asyncio.sleep(max(BREATH_S, time.perf_counter() - began))
 
 
+TICK_FIELDS = tuple(f.name for f in fields(Tick))  # in the order a Tick takes them
+ALWAYS = ("key", "ts", "ltp")  # a Tick has no default for these
+
 READ_SPAN_MS = 5_000  # what `iter_day` reads at once: short enough not to hold up the loop
 ITER_ROWS = 5_000  # and of a moved day, whose file is read in one pass
 
@@ -153,6 +157,10 @@ class TickStore:
         self._stored: dict[str, dict[str, float]] = {}
         self._greeks: dict[str, GreekValues] = {}  # last greeks stored per key
         self.written = 0
+
+    @property
+    def table(self) -> TickTable:
+        return self._table
 
     def add(self, tick: Tick) -> None:
         """Buffer a tick; the batch is written once `batch_size` are waiting."""
@@ -242,6 +250,56 @@ class TickStore:
             rows = self._conn.execute(sql, (lo, hi, *picked)).fetchall()
             yield from [self._to_tick(r) for r in rows]
             lo = hi
+
+    def iter_key(
+        self, day: date, key: str, *, cols: Sequence[str] | None = None, upto: int | None = None
+    ) -> Iterator[Tick]:
+        """One key's ticks on an IST day, by time, read through the `(key, ts)` index: only
+        that key's rows are touched, where `iter_day` reads every key's and keeps a few.
+        `cols`: the fields wanted beside the key, time and price; the others are None, which
+        makes the read narrower and each Tick quicker. `upto`: a `mark()`, to leave out what
+        was recorded after it (a day still in SQLite; a moved day is whole). A few thousand
+        at a time, so the caller holds no more."""
+        whole = self._days.has(day)
+        if whole or self._table == "share_ticks":
+            picked = None if cols is None else {*ALWAYS, *cols}
+            for t in self.iter_day(day, [key]) if whole else self._share_key(day, key, upto):
+                yield t if picked is None else _only(t, picked)
+            return
+        have = set(self._cols) if cols is None else {*ALWAYS, *cols} & set(self._cols)
+        fields_ = ", ".join(f if f in have else "NULL" for f in TICK_FIELDS)
+        start, end = day_bounds_ms(day)
+        sql = f"SELECT {fields_} FROM {self._table} WHERE key = ? AND ts >= ? AND ts < ?"
+        params: list[object] = [key, start, end]
+        if upto is not None:
+            sql += " AND rowid <= ?"
+            params.append(upto)
+        cur = self._conn.cursor()
+        cur.row_factory = None  # plain rows, in the Tick's own order
+        cur.execute(sql + " ORDER BY ts, rowid", params)
+        try:
+            while rows := cur.fetchmany(ITER_ROWS):
+                yield from [Tick(*r) for r in rows]
+        finally:
+            cur.close()
+
+    def _share_key(self, day: date, key: str, upto: int | None) -> Iterator[Tick]:
+        """`iter_key` for a share still in SQLite: its rows whole, for the book to be unpacked."""
+        start, end = day_bounds_ms(day)
+        cur = self._conn.cursor()
+        cur.row_factory = sqlite3.Row  # by name, whatever the connection gives (a reader's own)
+        rows = cur.execute(
+            f"SELECT * FROM {self._table} WHERE key = ? AND ts >= ? AND ts < ?"
+            " AND rowid <= ? ORDER BY ts, rowid",
+            (key, start, end, upto if upto is not None else 2**62),
+        ).fetchall()
+        yield from [self._to_tick(r) for r in rows]
+
+    def mark(self) -> int:
+        """The last row recorded now: `iter_key(upto=)` reads no further, so what is read
+        later, beside the app as it records, is what was here at this moment. 0 with none."""
+        row = self._conn.execute(f"SELECT MAX(rowid) FROM {self._table}").fetchone()
+        return int(row[0] or 0)
 
     def minute_ends(self, keys: Sequence[str], start_ms: int, end_ms: int) -> list[Tick]:
         """Each key's last tick of each minute in [start_ms, end_ms), by time: all that a
@@ -455,6 +513,12 @@ class TickStore:
             return here
         both = set(moved) & set(self._sqlite_days())
         return here + sum(self._days.rows(d) for d in moved if d not in both)
+
+
+def _only(t: Tick, picked: set[str]) -> Tick:
+    """`t` with the fields not in `picked` left None, as a narrow read gives it."""
+    blank: dict[str, Any] = {f: None for f in TICK_FIELDS if f not in picked}
+    return replace(t, **blank)
 
 
 def stored_rows(

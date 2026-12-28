@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import fields, replace
 from typing import Any
 
 from tradedisha.bullion.indicators.futures import MinuteBook, futures_oi_buildup, net_volume
-from tradedisha.bullion.market.tracker import BullionTracker
+from tradedisha.bullion.market.tracker import RESTORE_COLS, BullionTracker
 from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
@@ -116,3 +117,46 @@ def test_live_ticks_carry_on_after_the_restored_minutes() -> None:
     t.restore([_t(T0, 100.0, oi=1000)], before_ms=T0 + MINUTE_MS)
     t.on_tick(stamped(GOLD, T0 + MINUTE_MS + 1_000, 101.0, oi=1001))
     assert [b.oi for b in t.minute_book("GOLD", T0 + MINUTE_MS)] == [1000, 1001]
+
+
+def test_a_restore_reads_no_more_of_a_tick_than_the_columns_it_names() -> None:
+    """The start reads only `RESTORE_COLS` of each recorded tick (spec §13.3): a tick with
+    every other field left out restores what the whole tick does."""
+    whole = [
+        Tick(
+            key=GOLD,
+            ts=T0 + i * 20_000,
+            ltp=100.0 + i % 3,
+            volume=1000 + 7 * i,
+            oi=5000 + i,
+            bid=99.5 + i % 2,
+            ask=100.5 + i % 2,
+            iv=12.0,
+            delta=0.5,
+            close_prev=98.0,
+            bid_qty=3 + i,
+            ask_qty=4 + i,
+            bid_qty5=30 + i,
+            ask_qty5=40 + i,
+            tbq=500 + i,
+            tsq=600 + i,
+            atp=100.1,
+            ltq=7,
+            day_open=99.0,
+            day_high=103.0,
+            day_low=97.0,
+        )
+        for i in range(12)
+    ]
+    kept = {"key", "ts", "ltp", *RESTORE_COLS}
+    blank: dict[str, Any] = {f.name: None for f in fields(Tick) if f.name not in kept}
+    narrow = [replace(t, **blank) for t in whole]
+
+    def restored(ticks: list[Tick]) -> tuple[object, object]:
+        t = quoted_tracker()
+        _seeded(t, 4)
+        t.restore(ticks, before_ms=T0 + 4 * MINUTE_MS)
+        return t.minute_book("GOLD", T0 + 4 * MINUTE_MS), t.closed_candles("GOLD")
+
+    assert restored(narrow) == restored(whole)
+    assert restored(whole)[0]  # and there is something to compare

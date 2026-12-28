@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
-import heapq
 import logging
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -44,12 +43,14 @@ from tradedisha.core.feed.provider import FeedHealth, MarketDataProvider, Subscr
 from tradedisha.core.feed.replay import ReplayProvider
 from tradedisha.core.feed.synthetic import SyntheticProvider
 from tradedisha.core.instruments.models import Instrument
+from tradedisha.core.logs import timed
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder, CandleStore
-from tradedisha.core.market.chart_bars import ChartBar, ChartBars
+from tradedisha.core.market.chart_bars import ChartBar, ChartBars, Interval
 from tradedisha.core.market.days import MarketDays
 from tradedisha.core.market.gap_backfill import GapQueue, repair_gap
 from tradedisha.core.metrics.latency import LatencyTracker, hop
 from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.store.db import MEMORY, read_only
 from tradedisha.core.store.feed_events import FeedEventLog
 from tradedisha.core.store.owners import TickOwners
 from tradedisha.core.store.ticks import SIDE_MARKET_SEGMENTS, TickStore, TickTable, table_for
@@ -69,6 +70,10 @@ def chore(name: str) -> Iterator[None]:
     except Exception:
         log.exception("housekeeping: %s failed", name)
 
+
+CHART_COLS = ("volume", "bid", "ask")
+"""what a chart's bar reads from a tick beside its price: the traded volume, and the quote
+its trades are signed against"""
 
 SIDE_ROLES = (SPOT_METALS, METAL_FUTURES)  # bound with the markets' hooks onto them
 
@@ -164,6 +169,7 @@ class Session:
         self._driven_clock = driven_clock
         self._conn = conn
         self._tasks: list[asyncio.Task[None]] = []
+        self._chart_seeds: set[asyncio.Task[None]] = set()  # the day's bars being read in
         # (owner, change): the markets' subscription changes, queued from the tick path
         self._sub_changes: asyncio.Queue[tuple[str, SubscriptionChange]] = asyncio.Queue()
         self.tick_bus.subscribe(self._on_tick)
@@ -214,12 +220,7 @@ class Session:
         taken off (each attempt would otherwise add its own, and every tick would reach
         the engines once per attempt). What was wired before it, such as the WebSocket
         hub's listeners, stays; each market goes back to unloaded."""
-        for t in self._tasks:
-            t.cancel()
-        for t in self._tasks:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await t
-        self._tasks = []
+        await self._cancel_tasks()
         if self.hub is not None:
             with contextlib.suppress(Exception):
                 await self.hub.close()
@@ -259,10 +260,11 @@ class Session:
         today = self.clock.today()
         first = self.primary()
         for part in self.parts:
-            if part is first:
-                await part.load(today)
-            else:
-                await self._load_soft(part, today)
+            with timed(log, f"{part.name}: load"):
+                if part is first:
+                    await part.load(today)
+                else:
+                    await self._load_soft(part, today)
         self.tick_bus.subscribe(self.chart.on_tick)  # every market's charts, whichever loaded
         if self.settings.feed_provider != "replay":  # a replay builds its day from its ticks
             with chore("chart bars"):
@@ -270,7 +272,8 @@ class Session:
         self.hub = self._build_hub()
         keys = self._want_keys(self.hub)
         # no tick reaches the bus before this: the hub's pumps read the streams
-        await self.hub.open()
+        with timed(log, "connections: open"):
+            await self.hub.open()
         name = self.hub.roles.get(EXCHANGE_FEED, self.settings.feed_provider)
         self.feed_log.write(epoch_ms_now(), "session_start", f"provider={name} keys={len(keys)}")
         self._tasks = [
@@ -280,6 +283,17 @@ class Session:
         for part in self.parts:
             for i, coro in enumerate(part.tasks()):
                 self._tasks.append(asyncio.create_task(coro, name=f"{part.name}-{i}"))
+
+    async def _cancel_tasks(self) -> None:
+        """Every background task of the session ended, the reads of the day's chart bars
+        included (a thread already reading finishes by itself and its bars are dropped)."""
+        tasks = [*self._tasks, *self._chart_seeds]
+        for t in tasks:
+            t.cancel()
+        for t in tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await t
+        self._tasks = []
 
     async def _load_soft(self, part: MarketPart, today: date) -> None:
         """Load a market the app can run without. One that cannot is put back as it was
@@ -342,11 +356,7 @@ class Session:
     async def stop(self) -> None:
         """Cancel the tasks (an error on the way out is swallowed), close the feeds, then
         flush the buffered ticks and outcomes so nothing received is lost."""
-        for t in self._tasks:
-            t.cancel()
-        for t in self._tasks:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await t
+        await self._cancel_tasks()
         if "gap_repairs" in self.__dict__:
             await self.gap_repairs.stop()
         if self.hub is not None:
@@ -653,15 +663,64 @@ class Session:
         self.seed_chart(today, sorted(self.chart.keys))
 
     def seed_chart(self, today: date, keys: Sequence[str]) -> None:
-        """`_seed_chart` for some keys: a chart added after the start brings its own."""
+        """`_seed_chart` for some keys: a chart added after the start brings its own.
+
+        Late in the day they are hundreds of thousands of ticks and seconds of work, so they
+        are read in a thread on a connection of its own while the app goes on (spec §13.3):
+        the keys' live ticks wait meanwhile and follow, `chart_seeded` waits for the bars, and
+        only what is recorded by now is read (`TickStore.mark`), so no tick counts twice. A
+        database in memory has no second connection, and is read here and now."""
         # `ticks` is NSE's table: an app without NSE has none
         records_ticks = any(p.table == "ticks" for p in self.parts)
         stores = [self.tick_store] if records_ticks else []
         if self.uses_side_ticks():
             stores.append(self.bullion_tick_store)
-        # read as they are applied: late in the day they are hundreds of thousands
-        days = [store.iter_day(today, keys) for store in stores]
-        self.chart.seed(heapq.merge(*days, key=lambda t: t.ts))
+        if str(self.settings.db_path) == MEMORY:
+            self.chart.seed(
+                t for st in stores for k in keys for t in st.iter_key(today, k, cols=CHART_COLS)
+            )
+            return
+        self.flush_ticks()  # all that came before now is under the marks
+        marks = [(store.table, store.mark()) for store in stores]
+        self.chart.hold(keys)
+        task = asyncio.create_task(self._seed_apart(today, keys, marks), name="chart-seed")
+        self._chart_seeds.add(task)
+        task.add_done_callback(self._chart_seeds.discard)
+
+    async def _seed_apart(
+        self, today: date, keys: Sequence[str], marks: Sequence[tuple[TickTable, int]]
+    ) -> None:
+        seeded = None
+        try:
+            with timed(log, f"chart bars: the day's ticks of {len(keys)} keys, beside the app,"):
+                seeded = await asyncio.to_thread(self._read_chart_day, today, keys, marks)
+        except Exception:
+            log.exception("housekeeping: chart bars failed")  # the charts start from here
+        finally:
+            self.chart.release(keys, seeded)
+
+    def _read_chart_day(
+        self, today: date, keys: Sequence[str], marks: Sequence[tuple[TickTable, int]]
+    ) -> dict[Interval, CandleBuilder]:
+        """In the thread: the keys' recorded ticks, a key at a time, into builders of their
+        own. Its own read-only connection, as WAL lets it read beside the app's writes."""
+        conn = read_only(self.settings.db_path)
+        try:
+            return self.chart.seeded(
+                t
+                for table, upto in marks
+                for key in keys
+                for t in TickStore(conn, table=table).iter_key(
+                    today, key, cols=CHART_COLS, upto=upto
+                )
+            )
+        finally:
+            conn.close()
+
+    async def chart_seeded(self) -> None:
+        """Wait for the day's 10 s and 30 s bars still being read in, if any are."""
+        if self._chart_seeds:
+            await asyncio.wait(list(self._chart_seeds))
 
     def _on_chart_bar(self, bar: ChartBar) -> None:
         for fn in self.chart_bar_listeners:

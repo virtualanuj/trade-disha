@@ -9,7 +9,8 @@ statistics (spec §19.3).
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import fields, replace
+from dataclasses import fields
+from operator import attrgetter
 
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
@@ -87,5 +88,9 @@ def merge_tick(old: Tick | None, new: Tick) -> Tick:
     """`new` with every field it leaves as None ("unchanged") carried over from `old`."""
     if old is None:
         return new
-    carried = {f.name: getattr(old, f.name) for f in fields(Tick) if getattr(new, f.name) is None}
-    return replace(new, **carried)
+    # every field in one pass, in the order the Tick takes them: this runs for every tick of
+    # a metal and of its options
+    return Tick(*[o if n is None else n for n, o in zip(_VALUES(new), _VALUES(old), strict=True)])
+
+
+_VALUES = attrgetter(*(f.name for f in fields(Tick)))

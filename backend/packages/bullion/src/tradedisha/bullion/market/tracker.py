@@ -10,6 +10,7 @@ signals. Their ticks go to `bullion_ticks`, never to `ticks`.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -49,6 +50,10 @@ def family(name: str) -> str:
 
 GOLD_PER_KG = 100  # GOLD is quoted per 10 g, SILVER per kg
 CANDLE_HISTORY = 900  # minutes: MCX runs 09:00 to 23:30
+
+RESTORE_COLS = ("volume", "bid", "ask", "oi", "tbq", "tsq", "bid_qty5", "ask_qty5")
+"""what `BullionTracker.restore` reads from a recorded tick beside its price: the trades and
+the quote they are signed against, and the per-minute book's readings (a test checks)"""
 
 
 @dataclass(frozen=True)
@@ -366,16 +371,24 @@ async def enrich(
             range_low=rng[1] if rng else None,
         )
 
-    return {m: await one(c) for m, c in contracts.items()}
+    # every contract's at once: each is its own call, and the start waits for them all
+    done = await asyncio.gather(*(one(c) for c in contracts.values()))
+    return dict(zip(contracts, done, strict=True))
 
 
 async def backfill(candles: CandleSource, tracker: BullionTracker, now_ms: int) -> None:
     """Today's closed 1-minute candles of each near contract, so the chart starts full."""
     this_minute = now_ms - now_ms % MINUTE_MS
-    for m, c in tracker.contracts.items():
+
+    async def one(m: str, c: BullionContract) -> list[Candle] | None:
         try:
-            got = await candles.intraday(c.near.instrument_key, before_ms=this_minute)
+            return await candles.intraday(c.near.instrument_key, before_ms=this_minute)
         except Exception as exc:
             log.warning("bullion candle backfill failed for %s: %s", m, type(exc).__name__)
-            continue
-        tracker.seed(m, got)
+            return None
+
+    # asked for together, taken in the contracts' order
+    fetched = await asyncio.gather(*(one(m, c) for m, c in tracker.contracts.items()))
+    for m, got in zip(tracker.contracts, fetched, strict=True):
+        if got is not None:
+            tracker.seed(m, got)

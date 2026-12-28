@@ -17,7 +17,7 @@ candle seen at two times.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -89,10 +89,13 @@ class ChartBars:
         self._charts: dict[str, _Chart] = {}
         self._roles: dict[str, list[tuple[str, Role]]] = {}
         self._minute_keys: set[str] = set()  # keys whose 1 m closes are sent as bars
-        self._builders: dict[Interval, CandleBuilder] = {
-            "10s": self._builder("10s"),
-            "30s": self._builder("30s"),
-        }
+        self._builders = self._new_builders()
+        # keys whose day is being read in apart (`hold`), and their ticks meanwhile, as they came
+        self._held: set[str] = set()
+        self._waiting: list[StampedTick] = []
+
+    def _new_builders(self) -> dict[Interval, CandleBuilder]:
+        return {"10s": self._builder("10s"), "30s": self._builder("30s")}
 
     def _builder(self, interval: Interval) -> CandleBuilder:
         return CandleBuilder(
@@ -139,16 +142,44 @@ class ChartBars:
     # -- input -----------------------------------------------------------------------
 
     def on_tick(self, st: StampedTick) -> None:
-        if st.tick.key in self._roles:
+        key = st.tick.key
+        if key in self._held:
+            self._waiting.append(st)
+        elif key in self._roles:
             for interval, b in self._builders.items():
                 self._send(interval, b.apply(st.tick))
 
     def seed(self, ticks: Iterable[Tick]) -> None:
-        """Replay stored ticks (oldest first) so a restart keeps the day; nothing is sent."""
-        for t in ticks:
-            if t.key in self._roles:
-                for b in self._builders.values():
-                    b.apply(t)
+        """Replay stored ticks (each key's oldest first) so a restart keeps the day; nothing
+        is sent."""
+        _fill(self._builders, ticks, self._roles)
+
+    # The same, without holding up the app (spec §13.3): `hold` the keys, fill builders of
+    # their own from the stored ticks in a thread (`seeded`), then `release` on the loop.
+
+    def hold(self, keys: Iterable[str]) -> None:
+        """From now each of these keys' ticks waits, until `release`."""
+        self._held.update(keys)
+
+    def seeded(self, ticks: Iterable[Tick]) -> dict[Interval, CandleBuilder]:
+        """Builders of their own filled from stored ticks (each key's oldest first). Touches
+        nothing the live ticks do, so a thread may run it."""
+        return _fill(self._new_builders(), ticks, None)
+
+    def release(
+        self, keys: Sequence[str], seeded: dict[Interval, CandleBuilder] | None = None
+    ) -> None:
+        """The held keys go live again: first their bars from `seeded` (None: the read
+        failed, and they start from here), then the ticks that waited, in the order they
+        came; the bars those close are sent."""
+        if seeded is not None:
+            for interval, b in self._builders.items():
+                for key in keys:
+                    b.adopt(seeded[interval], key)
+        self._held.difference_update(keys)
+        waited, self._waiting = self._waiting, []
+        for st in waited:
+            self.on_tick(st)  # one still held (another read) waits again
 
     def flush_stale(self, now_ms: int) -> None:
         for interval, b in self._builders.items():
@@ -238,3 +269,14 @@ class ChartBars:
                         lines[name] = {p.minute_ts: p for p in self.bars(name, interval)[2]}
                     overlay = lines[name].get(c.minute_ts)
                 self._emit(ChartBar(name, interval, role, c, overlay))
+
+
+def _fill(
+    builders: dict[Interval, CandleBuilder], ticks: Iterable[Tick], only: Iterable[str] | None
+) -> dict[Interval, CandleBuilder]:
+    """Stored ticks through the builders, none of their bars sent."""
+    for t in ticks:
+        if only is None or t.key in only:
+            for b in builders.values():
+                b.apply(t)
+    return builders

@@ -275,6 +275,14 @@ class CandleBuilder:
 
     # -- queries -------------------------------------------------------------
 
+    def adopt(self, other: CandleBuilder, key: str) -> None:
+        """Take `key`'s bars, and all that the next tick is applied to, from a builder of the
+        same bars that was filled apart (a day's recorded ticks, read in a thread); `other`
+        must not be used for that key again. Nothing is taken for a key it never saw."""
+        series = other._series.get(key)
+        if series is not None:
+            self._series[key] = series
+
     def seed(self, key: str, candles: list[Candle]) -> None:
         """Pre-load closed candles (backfill); no listeners fire. A candle outside the
         session (one stored before the session rule) is left out."""

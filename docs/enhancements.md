@@ -417,6 +417,43 @@ the start, the page's feel, and what still runs on the event loop (item 125.1 in
 **Built:** `core:api/page.py` and `core:main.py`; the page's `core/state/store.ts`, `PriceChart`,
 `AdminMenu`, the connectors' entries and `NseLive`; spec §13.3 and §13.4; plan.md, Milestone E125.
 
+### 126. Performance: the start (29/12/2026)
+
+**Asked:** go ahead with the second stage of item 125: the start, which took 14 to 22 s.
+
+**Measured** on the live home's recorded day of 28/12/2026, read only (578,000 chart ticks,
+138,000 of the four near contracts):
+
+| Step | Before | Now |
+|---|---|---|
+| The charts' 10 s and 30 s bars | 4.9 s of the start | 2.9 s, beside the app: none of the start |
+| The bullion book's read | 1.0 s | 0.6 s |
+| Laying each tick over the last (`merge_tick`) | 1.16 s for 221,000 ticks | 0.55 s; live ticks gain the same |
+| The event loop while the bars are read in | held for the whole read | lag of about 12 ms, 18 ms at most |
+
+The start as a whole can only be timed on the live app (it needs the broker), so its new time is
+not yet measured: the log now gives each step's, at the next start.
+
+**The builder's calls:**
+- The charts' bars are read in a thread after the start, since they are display only; a chart at
+  10 s or 30 s asked for in those seconds waits for them. What the bias reads (the bullion book,
+  the options' minutes) is still read before the start goes on, only faster: no signal sees less
+  than it did.
+- A market's calls to the broker at the start are made together (NIFTY's four, each metal's two,
+  each macro contract's), each still failing by itself.
+- Each step of the start is logged with its time.
+- **For both places it runs** (item 125.1): the thread holds a few thousand ticks at a time, so a
+  small server's memory is not asked for a day of them, and its slower cores gain more from the
+  start not waiting.
+- Not built: each instrument file read once in place of three times. Kept in memory between the
+  reads it is some 150 MB for a third of a second saved, which a 2 GB server cannot spare. The
+  options' restore is left as it is: 0.7 s at most on that day.
+
+**Built:** `core:store/ticks.py` (`iter_key`, `mark`), `core:market/chart_bars.py` (`hold`,
+`seeded`, `release`), `core:market/candles.py` (`adopt`), `core:market/session.py`,
+`core:market/quotes.py`, `core:logs.py` (`timed`), `core:api/analysis.py`; the `backfill` of
+`nse`, `bullion` and `macro`; spec §5.2 and §13.3; plan.md, Milestone E126.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build
@@ -438,9 +475,8 @@ The order: the start, then the page's feel, then the event loop, for this Mac; a
 live moves the event loop to second. What a thread reads must come a piece at a time, never a
 day at once: the server has 2 GB. Each stage is measured in both: `make bench` and the page here,
 `make bench-docker` for the smallest server that still passes.
-- **The start, under 6 s:** the day's ticks read back in one narrow read per key, off the event
-  loop; each market's calls to the broker made together; each instrument file read once; a line
-  in the log for each step with its time.
+- **The start** is built (item 126); its time on the live app is to be read from the log at the
+  next start, against the 6 s aimed for.
 - **The page's feel:** frames applied once per screen refresh; a row that did not change keeps its
   object; the bias bar drawn on a canvas; the Trade page loaded when opened; the chart kept across
   markets and what was fetched kept until a frame changes it; the first frame with the open tab's

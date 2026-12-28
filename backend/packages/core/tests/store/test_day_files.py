@@ -78,6 +78,9 @@ READERS: dict[str, Callable[[TickStore], object]] = {
     "two keys of the day": lambda s: s.read_day(D1, keys=[OPT, FUT]),
     "the day a few seconds at a time": lambda s: list(s.iter_day(D1)),
     "one key a few seconds at a time": lambda s: list(s.iter_day(D1, [FUT])),
+    "one key through its index": lambda s: list(s.iter_key(D1, FUT)),
+    "one key, some fields": lambda s: list(s.iter_key(D1, OPT, cols=("volume", "bid", "ask"))),
+    "a key with no ticks": lambda s: list(s.iter_key(D1, "NSE_FO|9")),
     "each minute's last tick": lambda s: s.minute_ends(
         [OPT, FUT, OTHER], ist_ms(D1, 9, 15), ist_ms(D1, 15, 30)
     ),
@@ -120,6 +123,18 @@ def test_every_reader_answers_the_same_once_the_day_is_moved(
 
     assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == len(_day(D2))
     assert READERS[asked](TickStore(conn, table=table)) == before
+
+
+def test_a_key_is_read_up_to_a_mark_and_no_further(tmp_path: Path) -> None:
+    conn = _db(tmp_path)
+    store = _fill(conn, "ticks", D1)
+    before = list(store.iter_key(D1, FUT))
+    mark = store.mark()
+    store.add(Tick(key=FUT, ts=ist_ms(D1, 9, 15, 1), ltp=1.0))  # recorded later, an earlier time
+    store.flush()
+    assert list(store.iter_key(D1, FUT, upto=mark)) == before
+    assert len(list(store.iter_key(D1, FUT))) == len(before) + 1
+    assert TickStore(_db(tmp_path / "empty")).mark() == 0
 
 
 def test_a_share_day_is_moved_with_its_book(tmp_path: Path) -> None:

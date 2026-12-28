@@ -17,12 +17,14 @@ value a connector hands to `hide_in_log` (its secret, its tokens).
 
 from __future__ import annotations
 
+import contextlib
 import heapq
 import importlib.util
 import json
 import logging
 import re
 import sys
+import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 from logging.handlers import RotatingFileHandler
@@ -181,6 +183,17 @@ def _logger_name(key: str) -> str | None:
     if key in logging.root.manager.loggerDict or _found(key.partition(".")[0]):
         return key
     return None
+
+
+@contextlib.contextmanager
+def timed(log: logging.Logger, step: str) -> Iterator[None]:
+    """One step of the start in the log with how long it took, done or failed, so a slow
+    start says where its time went (spec §13.3)."""
+    began = time.perf_counter()
+    try:
+        yield
+    finally:
+        log.info("start: %s took %d ms", step, round((time.perf_counter() - began) * 1000))
 
 
 def setup_logging(

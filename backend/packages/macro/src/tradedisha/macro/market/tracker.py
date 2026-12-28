@@ -200,10 +200,16 @@ async def recorded_macro_contracts(
 async def backfill(candles: CandleSource, tracker: MacroTracker, now_ms: int) -> None:
     """Today's closed 1-minute candles of each contract, so the window is full at once."""
     this_minute = now_ms - now_ms % MINUTE_MS
-    for name, c in tracker.contracts.items():
+
+    async def one(name: str, c: Instrument) -> list[Candle] | None:
         try:
-            got = await candles.intraday(c.instrument_key, before_ms=this_minute)
+            return await candles.intraday(c.instrument_key, before_ms=this_minute)
         except Exception as exc:
             log.warning("macro candle backfill failed for %s: %s", name, type(exc).__name__)
-            continue
-        tracker.seed(name, got)
+            return None
+
+    # asked for together, taken in the contracts' order
+    fetched = await asyncio.gather(*(one(n, c) for n, c in tracker.contracts.items()))
+    for name, got in zip(tracker.contracts, fetched, strict=True):
+        if got is not None:
+            tracker.seed(name, got)

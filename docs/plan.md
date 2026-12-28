@@ -4352,6 +4352,25 @@ how the day opened, and are plain again at 09:45.
 **Demo:** `make try`, the browser's Network tab: the files compressed, none asked for at a
 reload but `index.html`; Admin → Logs fetches its own file.
 
+## Milestone E126 — Performance: the start (29/12/2026, enhancement 126)
+
+**Goal:** the app starts without waiting for the day's recorded ticks to be read back.
+
+- **A key's ticks through its index** (`TickStore.iter_key`, `mark`; spec §13.3): the columns
+  wanted, each row straight into a `Tick`, a few thousand at a time.
+- **The charts' bars beside the app** (`Session.seed_chart`, `ChartBars.hold` / `seeded` /
+  `release`, `CandleBuilder.adopt`): read in a thread on a read-only connection, the live ticks
+  following; `/chart` at 10 s and 30 s waits for them. 4.9 s of the start on the day measured.
+- **The bullion book** from each near contract's own ticks and `RESTORE_COLS` alone; `merge_tick`
+  in one pass, at half its time.
+- **The broker's answers together:** NIFTY's, each metal's, each macro contract's.
+- **Each step timed in the log** (`core:logs.py:timed`).
+- **Tests:** the read by key from SQLite and from a day file, and up to a mark; the bars read
+  apart equal to a seed's, with ticks meanwhile and with a read that failed; a session started
+  on a recorded morning, and stopped mid-read; the restore from narrow ticks equal to the whole.
+
+**Demo:** restart the live app late in the day; the log's `start:` lines add up to the start.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

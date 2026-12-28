@@ -826,7 +826,8 @@ when it ends. The watch names no market.
   as above, but per bar. The session feeds them from the tick bus, whichever markets the app
   has, for those keys only (never the index builder). They keep a full MCX day (5,400 and
   1,800 bars) and are flushed with the others. At start (not in replay) today's stored ticks from `ticks` and `bullion_ticks`
-  go through them without sending frames, so a restart keeps the day's bars. 5 m bars are
+  go through them without sending frames, so a restart keeps the day's bars; they are read in
+  beside the app, which does not wait for them (§13.3). 5 m bars are
   the 1-minute candles grouped (`core:indicators/chart.py:aggregate`; a bar is synthetic only if
   every minute was, sides summed where all minutes have them), whole blocks only. One is
   sent when the fifth minute closes. The lines are worked out over each interval's bars
@@ -3738,6 +3739,28 @@ detection delay is not measured.
   and the dev overlay.
 - Replay at `speed=0` is used as the load test: a full day must process in under 60 s on
   the development Mac.
+- **The start reads the day back without holding the app up.** Late in the day the recorded
+  ticks are hundreds of thousands, and each costs Python time, so:
+  - A key's ticks are read through the `(key, ts)` index, only the columns wanted, each row
+    straight into a `Tick` (`TickStore.iter_key`): only that key's rows are touched, where a
+    read by time touches every key's and keeps a few.
+  - The charts' 10 s and 30 s bars are display only, so they are read in a thread on a
+    read-only connection of its own (`Session.seed_chart`, `chart-seed`) while the app starts and
+    runs. The keys' live ticks wait meanwhile (`ChartBars.hold`) and follow the stored ones
+    (`release`); only rows recorded before the read began are read (`TickStore.mark`), so no tick
+    counts twice; `/chart` at 10 s or 30 s waits for the bars (`Session.chart_seeded`). A read
+    that fails is logged and the charts start from there. The thread holds a few thousand ticks
+    at a time, never the day, and while it runs the event loop's lag is about 12 ms (measured),
+    within its budget. A chart added after the start (the world's futures) is read in the same way.
+  - What the bias reads is still read before the start goes on: the bullion book and split
+    from each near contract's own ticks and the columns they need (`RESTORE_COLS`).
+  - `merge_tick` lays a tick over the last in one pass over the fields: it runs for every tick
+    of a metal and of its options, live as well.
+  - What a market asks the broker for at the start is asked for together and taken in the old
+    order: NIFTY's two candle series, opening OI and year range; each metal's year range and
+    candles; each macro contract's candles.
+  - Each step of the start is in the log with its time (`start: bullion: the book from recorded
+    ticks took 640 ms`; `core:logs.py:timed`), so a slow start says where its time went.
 - The page's files and any answer of 1 kB or more are sent compressed (gzip at level 4, where
   the browser takes it: the work is on the event loop, and 4 halves it for a twentieth more
   bytes); a socket's frames are compressed by the socket itself. A file in the build's

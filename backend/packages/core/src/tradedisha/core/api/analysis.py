@@ -296,6 +296,8 @@ async def chart(
     """A chart's closed bars at one interval: an index, a metal or a spot symbol
     (XAUUSD); 404 for a name the session has no chart for. The bar still forming
     comes only over the socket."""
+    if interval in ("10s", "30s"):  # built from ticks: just after a start, still being read in
+        await state.session.chart_seeded()
     try:
         price, vol, lines = state.session.chart.bars(name.upper(), interval)
     except KeyError:

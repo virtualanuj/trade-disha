@@ -397,6 +397,11 @@ Things that are easy to get wrong, by package.
   `gift`; bullion's `tracker`, `desk`, `world`; macro's `tracker`) are `None` until
   then, as are the session's `provider` and `hub`. `provider` is the hub's `exchange_feed` stream,
   read-only; a test that needs a connected feed calls `testsupport:app.py:connected(session)`.
+- **The day's chart bars are read in a thread** (spec §13.3): `Session.seed_chart` holds the
+  keys (`ChartBars.hold`), fills builders of their own on a read-only connection of its own and
+  `release`s them on the loop. A thread never touches the shared connection or a live builder, and
+  reads a few thousand ticks at a time (`TickStore.iter_key`). What a bias reads back at a start
+  (the bullion book, the options) stays before the start goes on.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
   `Session.feed_live()`, each part's `track_gaps()` and spec §4. The app's first market

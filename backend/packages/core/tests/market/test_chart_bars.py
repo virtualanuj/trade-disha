@@ -140,6 +140,50 @@ def test_seeding_replays_stored_ticks_without_sending_frames() -> None:
     assert [b.candle.minute_ts for b in r.seen if b.interval == "10s"] == [T0 + 40_000]
 
 
+def test_a_day_read_in_apart_gives_the_bars_a_seed_would_and_the_ticks_meanwhile() -> None:
+    """The stored day is read while the app runs: the held keys' live ticks wait, then follow
+    the stored ones, and the result is as if every tick had come in order."""
+    stored = [Tick(key=SPOT, ts=T0 + i * 5_000, ltp=100.0 + i, volume=i) for i in range(10)]
+    stored += [
+        Tick(key=FUT, ts=T0 + i * 5_000 + 1, ltp=200.0 + i, volume=10 * i) for i in range(10)
+    ]
+    live = [(SPOT, T0 + 50_000, 120.0), (FUT, T0 + 50_001, 220.0), (SPOT, T0 + 61_000, 121.0)]
+
+    plain = Rig()
+    plain.chart.seed(stored)
+    for key, ts, ltp in live:
+        plain.tick(key, ts, ltp)
+
+    r = Rig()
+    r.chart.hold([SPOT, FUT])
+    r.tick(GOLD, T0 + 1_000, 5.0)  # a key not held goes on as ever
+    r.tick(GOLD, T0 + 11_000, 6.0)
+    for key, ts, ltp in live[:2]:
+        r.tick(key, ts, ltp)
+    assert [b.name for b in r.seen] == ["GOLD", "GOLD"]  # price and volume: one key is both
+    assert r.chart.bars("NIFTY", "10s")[0] == []
+    filled = r.chart.seeded(stored)
+    r.chart.release([SPOT, FUT], filled)
+    r.tick(*live[2])
+
+    for interval in ("10s", "30s"):
+        assert r.chart.bars("NIFTY", interval) == plain.chart.bars("NIFTY", interval), interval
+    sent = [(b.name, b.interval, b.role, b.candle) for b in r.seen if b.name == "NIFTY"]
+    assert sent == [(b.name, b.interval, b.role, b.candle) for b in plain.seen]
+
+
+def test_a_read_that_failed_lets_the_waiting_ticks_through() -> None:
+    r = Rig()
+    r.chart.hold([SPOT])
+    r.tick(SPOT, T0 + 1_000, 100.0)
+    r.tick(SPOT, T0 + 12_000, 101.0)
+    assert r.seen == []
+    r.chart.release([SPOT])
+    assert [b.candle.minute_ts for b in r.seen if b.interval == "10s"] == [T0]
+    r.tick(SPOT, T0 + 21_000, 102.0)  # and it is live again
+    assert [b.candle.minute_ts for b in r.seen if b.interval == "10s"] == [T0, T0 + 10_000]
+
+
 def test_flush_closes_a_quiet_bar() -> None:
     r = Rig()
     r.tick(SPOT, T0 + 1_000, 100.0)
