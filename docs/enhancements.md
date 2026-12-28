@@ -545,12 +545,21 @@ day at once: the server has 2 GB. Each stage is measured in both: `make bench` a
 `make bench-docker` for the smallest server that still passes.
 - **The start** is built (item 126); its time on the live app is to be read from the log at the
   next start, against the 6 s aimed for.
-- **The page's feel:** frames applied once per screen refresh and rows that keep their object are
-  built (item 127), and the Trade page is loaded apart (item 128). Still to build: the first
-  frame with the open tab's minutes alone; the bias bar drawn on a canvas; what a page fetched
-  kept until a frame changes it; long lists drawn only where they show. The chart kept across
-  markets is left: a tab switch measured 25 to 38 ms.
-- **The event loop:** the signals' history in pages; the 10 s chart bounded; the bank statement
+- **The page's feel** is built as far as measuring called for: frames applied once per screen
+  refresh and rows that keep their object (item 127), the Trade page loaded apart (item 128).
+  Measured on 29/12/2026 and left as they are:
+  - *The chart kept across markets:* a tab switch takes 25 to 38 ms.
+  - *The bias bar on a canvas:* with 375 stretches (NIFTY's day) a three-second pan placed them
+    290 times and no screen refresh was late (10 ms at most between two, none over 17 ms).
+  - *The first frame with the open tab's minutes alone:* the live app's first frame is 1.08 MB,
+    of which the four contracts' minutes are 0.89 MB; the browser reads it in 2 ms and it comes
+    33 ms after the socket opens. That 33 ms is the server putting it together on the event
+    loop, so it goes to the event loop's stage below, as the minutes kept ready between minute
+    closes, with no change to what a page is sent.
+  - *What a page fetched kept, long lists drawn only where they show:* the Trade page and its
+    views open in 4 to 17 ms; to look at again when a book has thousands of trades.
+- **The event loop:** the first frame's minutes kept ready between minute closes (33 ms of the
+  loop at each page's connect); the signals' history in pages; the 10 s chart bounded; the bank statement
   and a trade's path in a thread; the delete after a move kept out of market hours; the live
   signal's frame without its evidence each second; the chart's lines for the new bar alone; the
   log's flood of errors while the link is down.
