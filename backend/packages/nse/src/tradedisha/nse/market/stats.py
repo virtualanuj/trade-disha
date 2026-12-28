@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.quotes import day_range
 from tradedisha.nse.config import NseSettings
+from tradedisha.nse.market.pre_open import PreOpenReading
 
 VIX_KEY = "NSE_INDEX|India VIX"
 SENSEX_KEY = "BSE_INDEX|SENSEX"
@@ -105,6 +106,10 @@ class IndexStats:
     fut_change_pct: float | None = None
     spot_ago_5m: float | None = None
     fut_ago_5m: float | None = None
+    # the price cards in the pre-open and the half hour after the open (spec §19.7)
+    spot_pre_open: PreOpenReading | None = None
+    fut_pre_open: PreOpenReading | None = None
+    gift_pct: float | None = None  # GIFT Nifty's overnight move, beside the spot's
 
 
 @dataclass(frozen=True)

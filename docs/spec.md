@@ -4307,6 +4307,8 @@ class IndexStats:
     fut_day_high, fut_day_low: float | None   # the future's own day, for the top bar
     fut_change_pct: float | None
     spot_ago_5m, fut_ago_5m: float | None     # each price five minutes ago
+    spot_pre_open, fut_pre_open: PreOpenReading | None   # §19.7, None outside its times
+    gift_pct: float | None         # GIFT Nifty's overnight move, with spot_pre_open
 
 class SectorQuote:
     name: str                      # Upstox NSE_INDEX name: "Nifty Fin Service"
@@ -4392,6 +4394,9 @@ close before today's 09:15 in `gift_nifty`, one row per day. Replay reads
 that row whatever `replay_bullion` says; `nse:tools/score.py` copies it with the ticks. On
 synthetic there is none.
 
+In the pre-open, live only, the same prices are read every 2 minutes for the spot's card (`peek`,
+§19.7). That reading is kept in memory and never stored, and the vote does not read it.
+
 ### 19.6 FII and DII figures
 
 What foreign (FII) and domestic (DII) institutions bought and sold each day. The exchange
@@ -4411,6 +4416,33 @@ publishes them in the evening, so a trading day reads those of the trading day b
 - **Kept** in `institution_days`, one row per day, investor and segment. Replay reads them, and
   `nse:tools/score.py` and `nse:tools/research.py` copy those of the days before the one
   replayed. On synthetic there are none.
+
+### 19.7 The pre-open
+
+From 09:00 to 09:15 the exchange runs its opening auction, and the prices that arrive are not
+trades. The spot's and the future's cards say what each price is and its gap on the previous
+close. Display only: no indicator, signal or paper trade reads it.
+
+`nse:market/pre_open.py:PreOpen` follows both keys on the tick bus and gives a `PreOpenReading`
+(`state`, `gap` in points, `gap_pct`), which travels in the index's stats (§19.3).
+
+| State | Spot | Future |
+|---|---|---|
+| `waiting` | still at its first value, which is yesterday's close | still at its last trade: no auction price yet |
+| `estimate` | an estimate of the open, changing as orders come and go | never |
+| `settled` | from 09:08 on, once it has not changed for 60 s; one that moves again is an `estimate` | the auction gave its one price |
+| `opened` | 09:15 to 09:45: the opening minute's open | the same |
+
+- **The previous close** is the feed's, from a tick of the pre-open itself: one sent before 09:00 is
+  still the day before's.
+- **Nothing is said** (`None`) outside these times, while the previous close is not known, while the
+  feed is silent, when the opening minute has no candle, and on a day without a pre-open (a holiday,
+  a late opening).
+- **A start in the pre-open** first reads the ticks recorded since 09:00. A start after the open says
+  how the day opened, from the backfilled candle.
+- **GIFT Nifty's move** (§19.5) is beside the spot's. In a replay it shows from 09:15 on, since the
+  stored reading was not known before.
+- The 8 minutes, 60 seconds and 30 minutes are constants: they shape no signal.
 
 ---
 
@@ -4756,7 +4788,8 @@ with them off nothing here is worked out. They hold for the live and the shadow 
 
 ### 22.2 Components
 
-- **IndexTiles**: spot and futures for the selected index; under them the **Sectors**
+- **IndexTiles**: spot and futures for the selected index, each with a `PreOpenNote` under its
+  price from 09:00 to 09:45 (§19.7); under them the **Sectors**
   block, which opens and closes like Details (open by default, remembered as
   `tradedisha.sectorsOpen`; closed, it shows how many sectors are up and down, e.g.
   `6 up · 4 down`). Open, it is a small box per sector in config order with three lines:

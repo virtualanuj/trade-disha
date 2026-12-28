@@ -4249,6 +4249,24 @@ to one total.
 **Demo:** Admin → Storage shows the total, the app's data and the other files, and the ticks when they
 are counted; Admin → Live Feeds streams as before.
 
+## Milestone E121 — NIFTY's pre-open in its price cards (28/12/2026, enhancement 121)
+
+**Goal:** from 09:00 to 09:15 the Spot and Fut cards say what their prices are and how far they are from
+yesterday's close, and until 09:45 how the day opened.
+
+- **Reading** (`nse:market/pre_open.py`): each key's state and gap, from the pre-open's own ticks; in
+  the index's stats, so no new frame, route, table or setting.
+- **GIFT Nifty** is read every two minutes in the pre-open for the card (`GiftNifty.peek`), in memory;
+  the vote's stored reading is fetched as before.
+- **Page:** `Price` takes a `note`; `PreOpenNote` in the two cards.
+- **Tests:** every state of both prices, a stale previous close, a late start, days without a
+  pre-open, and a morning replayed through the session.
+- **On the four recorded mornings** (21 to 24/12/2026) the spot settled between 09:09:06 and 09:10:58,
+  each time at its first price of 09:15. The future's auction price was within 10 points of its own.
+
+**Demo:** a replay of a recorded morning: both cards go from waiting to the auction's prices, then to
+how the day opened, and are plain again at 09:45.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

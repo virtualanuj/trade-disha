@@ -5,6 +5,8 @@ instrument file) refreshed every 120 s, with candles from the REST API; the WebS
 not used. Only the overnight move is wanted, so once NSE has opened the service fetches the
 previous NSE day's and today's 1-minute candles, keeps GIFT's price at the previous close
 and just before the open, and stores it, so a replay of the day reads the same row.
+During the pre-open the price cards show how far it has moved so far (`peek`), read every
+two minutes and never stored: the vote waits for its own reading.
 Every failure is logged and leaves the vote warming; the index feed never waits on it.
 """
 
@@ -34,6 +36,8 @@ class GiftNifty:
         self._clock = clock
         self._cache: dict[date, GiftSnapshot] = {}
         self._last_try_ms: int | None = None
+        self._peeked: GiftSnapshot | None = None  # the pre-open's latest, for the cards alone
+        self._last_peek_ms: int | None = None
 
     def snapshot(self, day: date) -> GiftSnapshot | None:
         """`day`'s stored snapshot, cached once found; a miss is not cached, so the store
@@ -65,11 +69,51 @@ class GiftNifty:
             return False
         return self._last_try_ms is None or now_ms - self._last_try_ms >= RETRY_MS
 
+    def peek_due(self, now_ms: int) -> bool:
+        """In the pre-open of a trading day, not read in the last two minutes."""
+        day = ms_to_ist(now_ms).date()
+        start = self._clock.pre_open_ms(day)
+        if start is None or not self._clock.is_trading_day(day):
+            return False
+        if not start <= now_ms < self._clock.session_bounds(day)[0]:
+            return False
+        return self._last_peek_ms is None or now_ms - self._last_peek_ms >= RETRY_MS
+
+    async def peek(self, candles: CandleSource) -> None:
+        """The move so far, for the price cards; a miss keeps the last one."""
+        now = self._clock.now_ms()
+        self._last_peek_ms = now
+        self._peeked = await self._read(candles, ms_to_ist(now).date()) or self._peeked
+
+    def move_pct(self, now_ms: int) -> float | None:
+        """The overnight move as known at `now_ms`: the stored reading once NSE is open, never
+        before (a replay has it from the start), else the pre-open's latest."""
+        day = ms_to_ist(now_ms).date()
+        opened = now_ms >= self._clock.session_bounds(day)[0]
+        snap = (self.snapshot(day) if opened else None) or self._peeked
+        return snap.move_pct if snap is not None and snap.day == day else None
+
     async def fetch(self, candles: CandleSource) -> GiftSnapshot | None:
         """Fetch and store today's snapshot; None (and logged) if Upstox lacks a price."""
         now = self._clock.now_ms()
         self._last_try_ms = now
         day = ms_to_ist(now).date()
+        snap = await self._read(candles, day)
+        if snap is None:
+            return None
+        self._store.put(snap, epoch_ms_now())
+        self._cache[day] = snap
+        log.info(
+            "GIFT Nifty %.1f -> %.1f (%+.2f%%) overnight for %s",
+            snap.ref_close,
+            snap.preopen_price,
+            snap.move_pct,
+            day,
+        )
+        return snap
+
+    async def _read(self, candles: CandleSource, day: date) -> GiftSnapshot | None:
+        """GIFT's price at the previous NSE close and its latest before today's open."""
         prev = self.previous_trading_day(day)
         if prev is None:
             return None
@@ -92,14 +136,4 @@ class GiftNifty:
                 prev,
                 len(today),
             )
-            return None
-        self._store.put(snap, epoch_ms_now())
-        self._cache[day] = snap
-        log.info(
-            "GIFT Nifty %.1f -> %.1f (%+.2f%%) overnight for %s",
-            snap.ref_close,
-            snap.preopen_price,
-            snap.move_pct,
-            day,
-        )
         return snap

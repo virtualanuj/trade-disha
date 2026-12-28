@@ -69,6 +69,7 @@ from tradedisha.nse.market.next_expiry import (
     NextExpiryChains,
 )
 from tradedisha.nse.market.option_chart import OptionCharts
+from tradedisha.nse.market.pre_open import PreOpen, PreOpenReading
 from tradedisha.nse.market.stats import (
     STRIP_QUOTES,
     VIX_KEY,
@@ -154,6 +155,7 @@ class NseMarket(MarketPart):
         self._expiry_tries: Counter[tuple[str, date]] = Counter()  # fetches of an expiry's minutes
         self.gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored
         self.institutions: Institutions | None = None  # FII and DII figures: the same
+        self.pre_open = PreOpen(self.clock)  # for the price cards alone
 
     @classmethod
     def of(cls, session: Session) -> NseMarket | None:
@@ -219,6 +221,7 @@ class NseMarket(MarketPart):
             on_flow=self._on_flow,
         )
         s.tick_bus.subscribe(self.flow.on_tick)
+        self._follow_pre_open()
         self.outcomes = OutcomeTracker(
             params=self.params,
             conn=s.conn,
@@ -248,6 +251,19 @@ class NseMarket(MarketPart):
         if self.settings.feed_provider in ("upstox", "replay"):
             self.gift = GiftNifty(GiftStore(s.conn), self.clock)
             self.institutions = Institutions(InstitutionStore(s.conn), self.clock)
+
+    def _follow_pre_open(self) -> None:
+        """The spot's and the future's pre-open, from its start when the app starts in it (the
+        ticks recorded so far); a replay plays them itself."""
+        for r in self.resolved.values():
+            self.pre_open.follow(r.spot.instrument_key, spot=True)
+            self.pre_open.follow(r.future.instrument_key, spot=False)
+        now = self.clock.now_ms()
+        times = self.pre_open.times(self.clock.today())
+        if self.settings.feed_provider != "replay" and times and times[0] <= now < times[1]:
+            for t in self.session.tick_store.read_day(self.clock.today(), self.pre_open.keys):
+                self.pre_open.on_tick(t)
+        self.session.tick_bus.subscribe(lambda st: self.pre_open.on_tick(st.tick))
 
     def undo(self) -> None:
         self._clear()
@@ -618,15 +634,17 @@ class NseMarket(MarketPart):
                 log.warning("FII and DII fetch failed: %s", type(exc).__name__)
 
     async def _gift_poll(self) -> None:
-        """Live: fetch GIFT Nifty's overnight move once NSE is open, retrying until it comes."""
+        """Live: fetch GIFT Nifty's overnight move once NSE is open, retrying until it comes;
+        and in the pre-open its move so far, for the price cards."""
         while True:
             await asyncio.sleep(5)
             gift = self.gift
             rest = self.session.rest()
-            if gift is None or rest is None or not gift.due(self.clock.now_ms()):
+            now = self.clock.now_ms()
+            if gift is None or rest is None or not (gift.due(now) or gift.peek_due(now)):
                 continue
             try:
-                await gift.fetch(rest)
+                await (gift.fetch(rest) if gift.due(now) else gift.peek(rest))
             except Exception as exc:
                 log.warning("GIFT Nifty fetch failed: %s", type(exc).__name__)
 
@@ -840,7 +858,7 @@ class NseMarket(MarketPart):
             candles=tuple(self._today_candles(fut_key, day_start)),
             ago_5m=price_ago(self.candles.closed(fut_key), now),
         )
-        return compute_stats(
+        stats = compute_stats(
             index,
             spot=p.ltp.get(spot_key),
             fut=fut,
@@ -852,6 +870,28 @@ class NseMarket(MarketPart):
             vix_prev_close=p.close_prev.get(VIX_KEY),
             updated_ts=p.ts.get(spot_key),
             sectors=sector_quotes(self.settings.sector_indices.get(index, []), p.ltp, p.close_prev),
+        )
+        spot_pre, fut_pre = (self._pre_open(k, now, day_start) for k in (spot_key, fut_key))
+        gift = self.gift.move_pct(now) if spot_pre is not None and self.gift is not None else None
+        return replace(
+            stats,
+            spot_pre_open=spot_pre,
+            fut_pre_open=fut_pre,
+            gift_pct=round(gift, 2) if gift is not None else None,
+        )
+
+    def _pre_open(self, key: str, now: int, day_start: int) -> PreOpenReading | None:
+        """What a price card says of the pre-open (spec §19.7); nothing while the feed is
+        silent. The day's open is the opening minute's, not a later one's after a gap."""
+        if not self.live():
+            return None
+        open_ms, _ = self.clock.session_bounds()
+        candles = self._today_candles(key, day_start) if now >= open_ms else []
+        return self.pre_open.reading(
+            key,
+            now,
+            prev_close=self.session.prices.close_prev.get(key),
+            day_open=next((c.open for c in candles if c.minute_ts == open_ms), None),
         )
 
     def _today_candles(self, key: str, day_start: int) -> list[Candle]:

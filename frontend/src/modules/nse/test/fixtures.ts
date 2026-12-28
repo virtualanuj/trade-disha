@@ -64,6 +64,9 @@ export function makeStats(over: Partial<IndexStatsOut> = {}): IndexStatsOut {
     fut_change_pct: null,
     spot_ago_5m: null,
     fut_ago_5m: null,
+    spot_pre_open: null,
+    fut_pre_open: null,
+    gift_pct: null,
     ...over,
   }
 }

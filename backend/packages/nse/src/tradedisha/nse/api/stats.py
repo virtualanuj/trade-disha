@@ -27,6 +27,15 @@ class SectorOut(BaseModel):
     change_pct: float | None
 
 
+class PreOpenOut(BaseModel):
+    """An index's or its future's pre-open (spec §19.7): waiting, estimate, settled or, for
+    half an hour after the open, opened; its gap on the previous close."""
+
+    state: str
+    gap: float | None
+    gap_pct: float | None
+
+
 class IndexStatsOut(BaseModel):
     """An index's day for the details view: the day's range, change on the previous close,
     52-week range, future premium over spot, India VIX and the sector indices."""
@@ -52,6 +61,10 @@ class IndexStatsOut(BaseModel):
     fut_change_pct: float | None
     spot_ago_5m: float | None
     fut_ago_5m: float | None
+    # the price cards; None but in the pre-open and the half hour after the open
+    spot_pre_open: PreOpenOut | None = None
+    fut_pre_open: PreOpenOut | None = None
+    gift_pct: float | None = None
 
 
 def nse_quotes(state: AppState) -> list[QuoteOut]:

@@ -25,7 +25,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the three "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **119**.
+plan.md or a commit) still names one request. The next is **122**.
 
 ## Requests
 
@@ -278,6 +278,27 @@ separately as information, so that they add up to the total.
 **Built:** `core:store/disk_use.py`, `GET /data/disk`, `ConnectorDeclaration.data_files`;
 `StorageDrawer`, `LiveFeeds` (was `DataDrawer`); spec §9.5, §11.2; plan.md, Milestone E120.
 
+### 121. NIFTY's pre-open in its price cards (28/12/2026)
+
+**Asked:** is it useful to see the market's pre-open data in the app? Then: show it as part of NIFTY's
+spot and future cards.
+
+**Decided (by the owner, 28/12/2026):** in the Spot and Fut cards themselves, not a strip of its own;
+display only.
+
+**The builder's calls:**
+- The spot is an estimate until it has stood still for a minute after 09:08, then the expected open.
+  In the four recorded mornings (21 to 24/12/2026) that value was the first price at 09:15.
+- The future's price is its last trade until the auction gives one, and the card says so.
+- For half an hour after the open the cards keep how the day opened.
+- GIFT Nifty's overnight move is beside the spot's; the vote still waits for its own reading.
+
+**Left for later:** the shares that move most in the pre-open, on the shares' tab; a pre-open vote in
+NIFTY's bias, which needs many more recorded mornings to argue for it.
+
+**Built:** `nse:market/pre_open.py`, `nse:market/gift.py`, `IndexStatsOut`; `PreOpenNote`; spec §19.7;
+plan.md, Milestone E121.
+
 ## Open
 
 ### 98.1. Which world price the metals' view reads
@@ -352,7 +373,8 @@ Built and tested, but not yet watched in the running app on a live market:
   note; a company event on a share held on its ex-date; a share locked at its circuit limit;
 - the sign-in on a real server (item 108), and the app behind a proxy or Tailscale (item 111);
 - the disclaimer's wording read by a lawyer, before anyone else relies on the app (item 107);
-- the hourly backup on the live database, once it is divided (item 115).
+- the hourly backup on the live database, once it is divided (item 115);
+- GIFT Nifty's move in the spot card before 09:15, which a replay cannot show (item 121).
 
 ## Deferred
 

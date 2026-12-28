@@ -128,6 +128,17 @@ export interface CandleFrame extends FrameBase {
   payload: { index: string; role: 'spot' | 'fut'; candle: CandleOut }
 }
 
+/**
+ * A price's pre-open: `waiting` for this morning's first price, an `estimate` still changing,
+ * `settled` until 09:15, and for half an hour after it how the day `opened`.
+ */
+export interface PreOpenOut {
+  state: 'waiting' | 'estimate' | 'settled' | 'opened'
+  /** points on the previous close; null while waiting */
+  gap: number | null
+  gap_pct: number | null
+}
+
 /** Day statistics for the index details view. A null means the feed has no source for it. */
 export interface IndexStatsOut {
   index: string
@@ -154,6 +165,11 @@ export interface IndexStatsOut {
   fut_change_pct: number | null
   spot_ago_5m: number | null
   fut_ago_5m: number | null
+  /** the price cards'; null but in the pre-open and the half hour after the open */
+  spot_pre_open: PreOpenOut | null
+  fut_pre_open: PreOpenOut | null
+  /** GIFT Nifty's overnight move, beside the spot's */
+  gift_pct: number | null
 }
 
 /** A sector index beside the index it helps explain. */

@@ -6,6 +6,7 @@ import { fmtDate, fmtPrice, fmtSigned, pnlColour } from '../../../../core/lib/fo
 import { Fact, Group, Price, RangeBar } from '../../../../core/components/Facts/Facts'
 import { useFlash } from '../../../../core/lib/useFlash'
 import { usePref } from '../../../../core/lib/usePref'
+import { PreOpenNote } from '../PreOpenNote/PreOpenNote'
 
 const DETAILS_KEY = 'tradedisha.detailsOpen'
 const SECTORS_KEY = 'tradedisha.sectorsOpen'
@@ -59,11 +60,17 @@ const Tile = memo(function Tile({ meta, prices, stats }: TileProps) {
         </span>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Price label="Spot" value={prices?.spot_ltp ?? null} ts={prices?.spot_ts ?? null} />
+        <Price
+          label="Spot"
+          value={prices?.spot_ltp ?? null}
+          ts={prices?.spot_ts ?? null}
+          note={<PreOpenNote of="spot" reading={stats?.spot_pre_open} gift={stats?.gift_pct} />}
+        />
         <Price
           label={`Fut ${meta.future.expiry ? fmtDate(meta.future.expiry) : ''}`}
           value={prices?.fut_ltp ?? null}
           ts={prices?.fut_ts ?? null}
+          note={<PreOpenNote of="fut" reading={stats?.fut_pre_open} />}
         />
       </div>
       {stats?.sectors.length ? <Sectors sectors={stats.sectors} /> : null}

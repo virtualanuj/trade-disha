@@ -53,6 +53,24 @@ describe('IndexTiles', () => {
     expect(screen.getByText('Fut 24/11/2026')).toBeInTheDocument()
   })
 
+  it('says in each price’s card what its pre-open is, and nothing outside it', () => {
+    const morning = makeStats({
+      spot_pre_open: { state: 'estimate', gap: 12.5, gap_pct: 0.05 },
+      fut_pre_open: { state: 'waiting', gap: null, gap_pct: null },
+      gift_pct: 0.1,
+    })
+    const tiles = (s: typeof morning) => (
+      <IndexTiles instruments={[nifty]} prices={{ NIFTY: prices }} stats={{ NIFTY: s }} />
+    )
+    const { rerender } = render(tiles(morning))
+    expect(screen.getByTestId('pre-open-spot').parentElement).toHaveTextContent(/^Spot25,060.00/)
+    expect(screen.getByTestId('pre-open-spot')).toHaveTextContent('+12.50 (+0.05%)')
+    expect(screen.getByTestId('pre-open-fut').parentElement).toHaveTextContent(/^Fut/)
+    rerender(tiles(stats))
+    expect(screen.queryByTestId('pre-open-spot')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pre-open-fut')).not.toBeInTheDocument()
+  })
+
   it('keeps the details closed until asked, then shows every group', () => {
     render(<IndexTiles instruments={[nifty]} prices={{ NIFTY: prices }} stats={{ NIFTY: stats }} />)
     expect(screen.queryByTestId('index-details')).not.toBeInTheDocument()

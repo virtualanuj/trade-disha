@@ -30,6 +30,7 @@ that read it. What follows is the full app.
   daily login; synthetic and replay feeds for testing.
   - NSE: NIFTY's spot, future and option chain around ATM, India VIX, the sector indices,
     SENSEX as a rate, GIFT Nifty for the opening gap, and the day before's FII and DII figures.
+    From 09:00 the price cards show the pre-open's expected open and its gap.
   - NSE shares: every F&O stock (218 today) and any other share you add, with live prices, the day's
     circuit limits, the five best buyers and sellers, and a chart by the minute or by the day.
   - MCX: the near-month futures of GOLD, SILVER and their minis (GOLDM, SILVERM), and the

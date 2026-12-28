@@ -5,15 +5,18 @@ import { useFlash } from '../../lib/useFlash'
 
 /** The small building blocks of the index and bullion detail views. */
 
-/** a live price that flashes green or red as it moves; `ts` (epoch ms) shown as IST time */
+/** a live price that flashes green or red as it moves; `ts` (epoch ms) shown as IST time, and
+ * a `note` on the price under it */
 export function Price({
   label,
   value,
   ts,
+  note,
 }: {
   label: string
   value: number | null
   ts: number | null
+  note?: ReactNode
 }) {
   const flash = useFlash(value)
   const cls = flash === 'up' ? 'text-bull' : flash === 'down' ? 'text-bear' : 'text-fg'
@@ -24,6 +27,7 @@ export function Price({
         {fmtPrice(value)}
       </span>
       <span className="font-mono text-xs text-fg-muted">{ts ? fmtIstTime(ts) : '—'}</span>
+      {note}
     </div>
   )
 }

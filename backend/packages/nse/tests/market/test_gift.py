@@ -114,3 +114,34 @@ async def test_not_due_again_until_the_retry_interval_or_once_stored() -> None:
     assert gift.due(t + 120_000)
     GiftStore(conn).put(GiftSnapshot(MONDAY, 1, 1.0, 2, 1.0), 0)
     assert not gift.due(t + 120_000)
+
+
+async def test_the_pre_opens_move_is_for_the_cards_alone() -> None:
+    conn = connect(":memory:")
+    now = _at(MONDAY, 9, 6)
+    gift = GiftNifty(GiftStore(conn), _clock(now))
+    t = ist_to_ms(now)
+    assert gift.move_pct(t) is None
+    assert gift.peek_due(t)
+    assert not gift.peek_due(ist_to_ms(_at(MONDAY, 8, 59)))
+    assert not gift.peek_due(ist_to_ms(_at(MONDAY, 9, 15)))
+
+    await gift.peek(
+        upstox_rest(
+            _upstox([], [_row(FRIDAY, 15, 28, 25000.0)], [_row(MONDAY, 9, 5, 25050.0)]),
+        )
+    )
+
+    assert gift.move_pct(t) == pytest.approx(0.2)
+    assert not gift.peek_due(t + 60_000)
+    assert gift.peek_due(t + 120_000)
+    assert GiftStore(conn).get(MONDAY) is None  # never stored
+    assert gift.due(ist_to_ms(_at(MONDAY, 9, 16)))  # the vote still fetches its own
+
+
+def test_a_stored_reading_is_not_shown_before_the_open() -> None:
+    conn = connect(":memory:")
+    GiftStore(conn).put(GiftSnapshot(MONDAY, 1, 25000.0, 2, 25100.0), 0)
+    gift = GiftNifty(GiftStore(conn), _clock(_at(MONDAY, 9, 6)))  # a replay has it already
+    assert gift.move_pct(ist_to_ms(_at(MONDAY, 9, 6))) is None
+    assert gift.move_pct(ist_to_ms(_at(MONDAY, 9, 15))) == pytest.approx(0.4)

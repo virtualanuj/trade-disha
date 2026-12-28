@@ -20,6 +20,9 @@ No release places a real order: there is no order code in TradeDisha.
 - Admin → Storage, a pane for everything on disk: your data, the app's own files (the app itself,
   instrument files, logs) and the other files in the data folder, adding up to the total, the disk's free space, the ticks recorded, and deleting
   old ticks. The Data pane showed the recorded file and the earlier days alone.
+- NIFTY's Spot and Fut cards say what their prices are in the pre-open (an estimate, the expected open,
+  the auction's price) and the gap on yesterday's close, with GIFT Nifty's overnight move; until 09:45
+  they show how the day opened.
 
 ### Changed
 

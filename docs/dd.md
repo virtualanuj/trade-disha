@@ -31,7 +31,7 @@ differs, its value follows or is in §1a.
 | **Market status** | One of `pre_open`, `live`, `closed`, `holiday`, derived from IST time and the holiday calendar. Means the NSE session unless stated; an MCX tab shows the MCX status instead. |
 | **NIFTY (NIFTY 50)** | NSE's benchmark index of 50 large-cap stocks. Strike step ₹50. Weekly expiries. |
 | **NSE** | National Stock Exchange of India, where NIFTY derivatives trade. |
-| **Pre-open** | 09:00 to 09:15 IST, when NSE runs its opening auction. TradeDisha shows status but does not evaluate signals. |
+| **Pre-open** | 09:00 to 09:15 IST, when NSE runs its opening auction. The index's value is then an estimate of its open. TradeDisha shows it, with the gap on the previous close, but does not evaluate signals. |
 | **SENSEX** | BSE's benchmark index of 30 large stocks (`BSE_INDEX|SENSEX`). Shown as a rate on the rates strip only: no tab, view, recommendation or trade. |
 | **Series** | The group NSE lists a share in: EQ (the usual one), BE, BZ and SZ (every trade is settled by delivery, so no intraday), SM and ST (small companies, bought in lots). |
 | **Square-off** | Closing an intraday position before the session ends. TradeDisha squares off open intraday index paper trades at 15:25 IST and bullion ones half an hour before MCX closes (defaults, as a broker does), unless the trader chose to carry them (see **Carry**). No intraday trade opens after it and the market's signals stop. |
