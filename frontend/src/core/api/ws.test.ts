@@ -36,6 +36,35 @@ describe('MarketSocket', () => {
     expect(last?.bytes).toBeGreaterThan(20) // the frame's length as it came
   })
 
+  it('applies the frames that come between two paints together, each as it came', () => {
+    socket.start()
+    latest().open()
+    const first = makeDisclaimer({ accepted: false })
+    const second = makeDisclaimer({ accepted: true })
+    const seen: unknown[] = []
+    const stop = useMarketStore.subscribe((s, was) => {
+      if (s.disclaimer !== was.disclaimer) seen.push(s.disclaimer)
+    })
+    const t_mkt = Date.now()
+    latest().arrive({ type: 'disclaimer', t_mkt, payload: first })
+    latest().arrive({ type: 'disclaimer', t_mkt, payload: second })
+    expect(seen).toEqual([]) // waiting for the paint
+    expect(frameLog.list()[0]?.type).toBe('disclaimer') // the drawer's log has them already
+    vi.advanceTimersToNextFrame()
+    expect(seen).toEqual([first, second])
+    stop()
+  })
+
+  it('applies nothing that was waiting once it is stopped', () => {
+    socket.start()
+    latest().open()
+    latest().arrive({ type: 'disclaimer', t_mkt: Date.now(), payload: makeDisclaimer() })
+    const before = useMarketStore.getState().disclaimer
+    socket.stop()
+    vi.advanceTimersToNextFrame()
+    expect(useMarketStore.getState().disclaimer).toBe(before)
+  })
+
   it('reloads the page when another build of the app answers', () => {
     const reload = vi.fn()
     vi.stubGlobal('location', { host: location.host, protocol: location.protocol, reload })

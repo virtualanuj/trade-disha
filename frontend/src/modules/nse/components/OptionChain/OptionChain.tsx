@@ -47,7 +47,7 @@ type OnTrade = (strike: number, side: 'ce' | 'pe') => void
  * `onTrade` the LTP is a button that opens the ticket; the build-up is the OI cells' title.
  * `view` picks the cells beside the LTP.
  */
-function Leg({
+const Leg = memo(function Leg({
   leg,
   side,
   strike,
@@ -131,7 +131,7 @@ function Leg({
       {oiCell}
     </>
   )
-}
+})
 
 const Row = memo(function Row({
   row,

@@ -9,6 +9,7 @@ import type {
   NseHello,
   ResolvedIndexOut,
 } from './types'
+import { keptIn } from '../../core/lib/keep'
 import { pushCapped } from '../../core/state/store'
 
 /**
@@ -37,6 +38,16 @@ export interface NseStore {
   applyStats: (s: IndexStatsOut) => void
 }
 
+/** the store with `slice` as `map`; the store itself, so nobody is woken, when it is the same.
+ * A frame resends what did not move: a row keeps its object until it does (spec §13.4) */
+function kept<K extends 'prices' | 'chains' | 'flow' | 'stats'>(
+  s: NseStore,
+  slice: K,
+  map: NseStore[K],
+): NseStore | Pick<NseStore, K> {
+  return map === s[slice] ? s : ({ [slice]: map } as Pick<NseStore, K>)
+}
+
 export const useNseStore = create<NseStore>((set) => ({
   instruments: [],
   prices: {},
@@ -59,10 +70,10 @@ export const useNseStore = create<NseStore>((set) => ({
     })
   },
   applyTick: (p) => {
-    set((s) => ({ prices: { ...s.prices, [p.index]: p } }))
+    set((s) => kept(s, 'prices', keptIn(s.prices, p.index, p)))
   },
   applyChain: (c) => {
-    set((s) => ({ chains: { ...s.chains, [c.index]: c } }))
+    set((s) => kept(s, 'chains', keptIn(s.chains, c.index, c)))
   },
   applyCandle: (index, role, c) => {
     if (role === 'fut') {
@@ -74,9 +85,9 @@ export const useNseStore = create<NseStore>((set) => ({
     set((s) => ({ candles: { ...s.candles, [index]: pushCapped(s.candles[index] ?? [], c) } }))
   },
   applyFlow: (f) => {
-    set((s) => ({ flow: { ...s.flow, [f.index]: f } }))
+    set((s) => kept(s, 'flow', keptIn(s.flow, f.index, f)))
   },
   applyStats: (x) => {
-    set((s) => ({ stats: { ...s.stats, [x.index]: x } }))
+    set((s) => kept(s, 'stats', keptIn(s.stats, x.index, x)))
   },
 }))

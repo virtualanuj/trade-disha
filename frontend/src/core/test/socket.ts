@@ -1,5 +1,7 @@
 /* A fake WebSocket for the sockets' tests: core's, the apps' and a module's own. */
 
+import { applyWaiting } from '../lib/frameBatch'
+
 /** A WebSocket the test opens, feeds and closes by hand. */
 export class FakeSocket {
   static made: FakeSocket[] = []
@@ -32,6 +34,12 @@ export class FakeSocket {
 
   /** a message that is no `{type, payload}` frame, as the server sends it */
   message(body: object) {
+    this.arrive(body)
+    applyWaiting() // the page applies frames at its next paint: here that is now
+  }
+
+  /** a message as the browser hands it over: the page applies it at its next paint */
+  arrive(body: object) {
     this.onmessage?.({ data: JSON.stringify(body) })
   }
 

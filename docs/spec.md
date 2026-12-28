@@ -3806,6 +3806,19 @@ See §11.3 Performance. Additionally:
 - The net volume pane, as the candles: its last bar (and the one a new bar followed) by
   `series.update()`, the whole set only when the data is another's, shorter, or the chart is
   built anew. Its colours are read when the chart is built.
+- Frames are applied once per paint (`core/lib/frameBatch.ts`): a socket reads and logs each
+  frame as it comes, and puts all that came since the last paint into the stores in one task at
+  the next animation frame, in the order they came, none dropped or merged, each with its own
+  time of receipt. The stores change many times and the page is drawn once. A hidden tab applies
+  each frame as it comes (it paints nothing, its timers are slowed, and a signal's sound must
+  not wait); frames that wait 100 ms without a paint are applied then. The main socket and an
+  open share's both do it. The receive → paint sample is taken once the batch is drawn.
+- A frame resends what did not move, as new objects. The stores keep the old object of every
+  part that reads the same (`core/lib/keep.ts:keepSame`: a chain's rows, the bullion snapshot's
+  contracts, the quotes, an index's prices, flow and statistics), so a memoised row is drawn
+  again only when its own values move, and a frame that moved nothing wakes no reader. A row is
+  given the values it shows, never the whole of what it is a row of, and each side of a strike
+  is memoised by itself: a call that moved does not draw its put.
 
 ### 13.5 Measurement
 

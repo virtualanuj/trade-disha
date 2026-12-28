@@ -1,3 +1,5 @@
+import { FrameBatch } from '../lib/frameBatch'
+
 const MIN_BACKOFF = 500
 const MAX_BACKOFF = 10_000
 
@@ -35,6 +37,10 @@ export class OwnSocket<F extends { type: string }> {
   private backoff = MIN_BACKOFF
   private stopped = true
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** frames received and not yet handed over: all of them at the next paint (spec §13.4) */
+  private readonly batch = new FrameBatch<{ frame: F; recvAt: number }>((f) => {
+    this.handlers.onFrame(f.frame, f.recvAt)
+  })
 
   constructor(
     private readonly path: string,
@@ -52,6 +58,7 @@ export class OwnSocket<F extends { type: string }> {
     this.stopped = true
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    this.batch.drop()
     const ws = this.socket
     this.socket = null
     if (ws) {
@@ -75,9 +82,10 @@ export class OwnSocket<F extends { type: string }> {
       const frame = JSON.parse(ev.data) as F | UnavailableFrame
       if (!isUnavailable(frame)) {
         this.backoff = MIN_BACKOFF // reset on data, not on open: a refusal also opens
-        this.handlers.onFrame(frame, recvAt)
+        this.batch.add({ frame, recvAt })
         return
       }
+      this.batch.flush() // what came before it is seen before it
       // the server closes next; come back only if it said the session is still starting
       if (!frame.retry) this.stopped = true
       this.handlers.onUnavailable(frame.reason)

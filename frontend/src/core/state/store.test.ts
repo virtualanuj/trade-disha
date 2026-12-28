@@ -7,6 +7,7 @@ import {
   makeHello,
   makeNews,
   makeOverlay,
+  makeQuote,
   makeSignal,
   makeLiveLevels,
 } from '../test/fixtures'
@@ -266,6 +267,22 @@ describe('a write that changes nothing', () => {
     s.applySignalLive([sig({ id: 'gone', index: 'NIFTY' })])
     stop()
     expect(woken).not.toHaveBeenCalled()
+  })
+
+  it('keeps the quotes that did not move, and wakes no reader when none did', () => {
+    const s = useMarketStore.getState()
+    const quotes = (ltp: number) => [makeQuote({ name: 'A', ltp }), makeQuote({ name: 'B' })]
+    s.applyQuotes(quotes(1))
+    const before = useMarketStore.getState().quotes
+    const woken = vi.fn()
+    const stop = useMarketStore.subscribe(woken)
+    s.applyQuotes(quotes(1))
+    expect(woken).not.toHaveBeenCalled()
+    s.applyQuotes(quotes(2))
+    stop()
+    const after = useMarketStore.getState().quotes
+    expect(after[0]?.ltp).toBe(2)
+    expect(after[1]).toBe(before[1])
   })
 
   it('wakes them when the tabs do change', () => {

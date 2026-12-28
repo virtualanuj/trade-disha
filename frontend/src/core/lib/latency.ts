@@ -94,14 +94,23 @@ export class ClientLatency {
     this.scheduled = true
     requestAnimationFrame(() => {
       this.scheduled = false
-      const paintedAt = Date.now()
-      for (const { recv, market: m } of this.pending) {
-        const p = paintedAt - recv
-        this.samples[m].recv_to_paint_ms.push(p)
-        this.latest[m].recv_to_paint = p
-      }
-      this.pending = []
+      this.painted()
     })
+  }
+
+  /**
+   * The frames received so far are on their way to the screen: each one's receive → paint is
+   * sampled. Called from the animation frame `recordFrame` asks for, and by a socket that
+   * applies its frames in an animation frame itself (`frameBatch.ts`), once they are drawn.
+   */
+  painted() {
+    const paintedAt = Date.now()
+    for (const { recv, market: m } of this.pending) {
+      const p = paintedAt - recv
+      this.samples[m].recv_to_paint_ms.push(p)
+      this.latest[m].recv_to_paint = p
+    }
+    this.pending = []
   }
 
   /** posts what was sampled since the last post and starts afresh; nothing to post, no request.

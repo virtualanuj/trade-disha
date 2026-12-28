@@ -17,7 +17,15 @@ function fmtChange(v: number | null): string {
 }
 
 /** one side's OI, OI change over `minutes`, LTP and IV; puts mirrored so the strike is central */
-function Side({ s, side, minutes }: { s: OptionSideOut; side: 'call' | 'put'; minutes: number }) {
+const Side = memo(function Side({
+  s,
+  side,
+  minutes,
+}: {
+  s: OptionSideOut
+  side: 'call' | 'put'
+  minutes: number
+}) {
   const chgCls = s.oi_chg == null || s.oi_chg === 0 ? '' : s.oi_chg > 0 ? 'text-bull' : 'text-bear'
   const cells = [
     <td key="oi" className="px-1 text-right" title={`${side} OI`}>
@@ -38,20 +46,33 @@ function Side({ s, side, minutes }: { s: OptionSideOut; side: 'call' | 'put'; mi
     </td>,
   ]
   return <>{side === 'call' ? cells : cells.reverse()}</>
+})
+
+/** the wall at `strike`: resistance above (calls), support below (puts) */
+function wallAt(chain: BullionChainOut, strike: number): 'call-wall' | 'put-wall' | null {
+  return strike === chain.call_wall ? 'call-wall' : strike === chain.put_wall ? 'put-wall' : null
 }
 
-/** One strike, call and put either side of it; the ATM row and the two walls are marked. */
-const Row = memo(function Row({ row, chain }: { row: OptionRowOut; chain: BullionChainOut }) {
-  const isAtm = row.strike === chain.atm
-  const wall =
-    row.strike === chain.call_wall ? 'call-wall' : row.strike === chain.put_wall ? 'put-wall' : null
+/** One strike, call and put either side of it; the ATM row and the two walls are marked. It
+ * takes the chain's values it shows, never the chain: that is new whenever any strike moves. */
+const Row = memo(function Row({
+  row,
+  isAtm,
+  wall,
+  minutes,
+}: {
+  row: OptionRowOut
+  isAtm: boolean
+  wall: 'call-wall' | 'put-wall' | null
+  minutes: number
+}) {
   const testId = isAtm ? 'atm-row' : (wall ?? undefined)
   return (
     <tr
       className={`h-7 border-b border-border/60 font-mono ${isAtm ? 'bg-accent/15 font-semibold' : 'odd:bg-bg-row/40'}`}
       data-testid={testId}
     >
-      <Side s={row.call} side="call" minutes={chain.window_minutes} />
+      <Side s={row.call} side="call" minutes={minutes} />
       <td className="px-2 text-center font-sans font-semibold">
         {fmtCount(row.strike)}
         {wall ? (
@@ -62,7 +83,7 @@ const Row = memo(function Row({ row, chain }: { row: OptionRowOut; chain: Bullio
           </span>
         ) : null}
       </td>
-      <Side s={row.put} side="put" minutes={chain.window_minutes} />
+      <Side s={row.put} side="put" minutes={minutes} />
     </tr>
   )
 })
@@ -133,7 +154,13 @@ export function BullionOptions({
             </thead>
             <tbody>
               {chain.rows.map((r) => (
-                <Row key={r.strike} row={r} chain={chain} />
+                <Row
+                  key={r.strike}
+                  row={r}
+                  isAtm={r.strike === chain.atm}
+                  wall={wallAt(chain, r.strike)}
+                  minutes={chain.window_minutes}
+                />
               ))}
             </tbody>
           </table>

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 
 import type { BullionCandlesOut, BullionChainOut, BullionHello, BullionOut } from './types'
 import type { CandleOut, OverlayOut } from '../../core/api/types'
+import { keepSame } from '../../core/lib/keep'
 import { MAX_DAY_MINUTES, pushCapped } from '../../core/state/store'
 
 /** MCX's tabs, one per contract: each metal and its mini; the bullion markets of
@@ -42,19 +43,25 @@ export const useBullionStore = create<BullionStore>((set, get) => ({
     get().applyBullion(p.bullion ?? NO_BULLION, p.bullion_candles ?? [])
     get().applyBullionChains(p.bullion_chains ?? [])
   },
-  applyBullion: (bullion, candles) => {
-    set(
-      candles
-        ? {
-            bullion,
-            bullionCandles: Object.fromEntries(candles.map((c) => [c.metal, c.candles])),
-            bullionOverlays: Object.fromEntries(candles.map((c) => [c.metal, c.overlays])),
-          }
-        : { bullion },
-    )
+  // a frame resends every contract and strike: one that did not move keeps its object, and a
+  // frame that moved nothing wakes nobody (spec §13.4)
+  applyBullion: (next, candles) => {
+    set((s) => {
+      const bullion = keepSame(s.bullion, next)
+      if (!candles) return bullion === s.bullion ? s : { bullion }
+      return {
+        bullion,
+        bullionCandles: Object.fromEntries(candles.map((c) => [c.metal, c.candles])),
+        bullionOverlays: Object.fromEntries(candles.map((c) => [c.metal, c.overlays])),
+      }
+    })
   },
   applyBullionChains: (chains) => {
-    set({ bullionChains: Object.fromEntries(chains.map((c) => [c.metal, c])) })
+    set((s) => {
+      const next = Object.fromEntries(chains.map((c) => [c.metal, c]))
+      const bullionChains = keepSame(s.bullionChains, next)
+      return bullionChains === s.bullionChains ? s : { bullionChains }
+    })
   },
   applyBullionCandle: (metal, c, o) => {
     set((s) => ({

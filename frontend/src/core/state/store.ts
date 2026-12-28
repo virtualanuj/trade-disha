@@ -19,6 +19,7 @@ import type {
   SignalBriefOut,
   SignalOut,
 } from '../api/types'
+import { keepSame } from '../lib/keep'
 
 /** an index's minutes kept (NSE trades 09:15 to 15:30) */
 export const MAX_CANDLES = 400
@@ -227,8 +228,12 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
       biasPoints: { ...s.biasPoints, ...biasPoints },
     }))
   },
-  applyQuotes: (quotes) => {
-    set({ quotes })
+  applyQuotes: (next) => {
+    // every quote is resent: one that did not move keeps its object (spec §13.4)
+    set((s) => {
+      const quotes = keepSame(s.quotes, next)
+      return quotes === s.quotes ? s : { quotes }
+    })
   },
   beginChart: (key) => {
     const token = ++chartTokens

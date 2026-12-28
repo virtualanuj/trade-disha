@@ -1,3 +1,4 @@
+import { FrameBatch } from '../lib/frameBatch'
 import { frameLog, utf8Bytes } from '../lib/frameLog'
 import { clientLatency } from '../lib/latency'
 import { syncMarketClock } from '../lib/marketClock'
@@ -99,6 +100,10 @@ export class MarketSocket {
   /** when the unanswered ping was sent; null when none is awaited */
   private pingSentAt: number | null = null
   private readonly routes: Map<string, Route>
+  /** frames received and not yet applied: all of them go in at the next paint (spec §13.4) */
+  private readonly batch = new FrameBatch<{ wire: WireFrame; recvAt: number }>((f) => {
+    this.handle(f.wire, f.recvAt)
+  })
 
   /** `modules`: the app's (`src/apps/<app>.ts`); each frame type a module declares is its own */
   constructor(private readonly modules: readonly FrameModule[] = []) {
@@ -123,10 +128,12 @@ export class MarketSocket {
       this.socket.close()
     }
     this.socket = null
+    this.batch.drop()
     clientLatency.stop()
   }
 
-  /** a new socket; each message is logged for the Live Feeds drawer, then applied */
+  /** a new socket; each message is logged for the Live Feeds drawer as it comes, and applied
+   * with the others of its paint */
   private connect() {
     const store = useMarketStore.getState()
     store.setWs('connecting')
@@ -144,7 +151,7 @@ export class MarketSocket {
       const route = this.routes.get(frame.type)
       // the Live Feeds drawer's log, each frame with its owner
       frameLog.record(frame, utf8Bytes(ev.data), this.lastRecv, route?.owner, route?.line)
-      this.handle(frame)
+      this.batch.add({ wire: frame, recvAt: this.lastRecv })
     }
     ws.onclose = () => {
       this.closed()
@@ -211,10 +218,9 @@ export class MarketSocket {
   /**
    * One frame into the stores. Every frame re-bases the market clock on its `t_mkt` first;
    * price frames (a module's `tick` and `bullion`, and `quotes` set off by a tick) are timed
-   * for latency.
+   * for latency. `recvAt`: when it came, which is earlier than now by its wait for the paint.
    */
-  private handle(wire: WireFrame) {
-    const recvAt = Date.now()
+  private handle(wire: WireFrame, recvAt: number) {
     syncMarketClock(wire.t_mkt, recvAt)
     const route = this.routes.get(wire.type)
     if (route) {

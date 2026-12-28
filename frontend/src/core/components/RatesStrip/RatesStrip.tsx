@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from 'react'
 
 import { fmtPrice, fmtSigned } from '../../lib/format'
+import { sameValue } from '../../lib/keep'
 import { isOld } from '../../lib/liveness'
 import type { Rate } from '../../lib/rates'
 import type { Family } from '../../lib/tickers'
@@ -122,6 +123,12 @@ function RateGroup({
   )
 }
 
+/** a rate is worked out anew at each drawing of the strip: the same if it reads the same */
+const sameRate = (
+  a: { r: Rate; onOpen: (tab: string) => void },
+  b: { r: Rate; onOpen: (tab: string) => void },
+): boolean => a.onOpen === b.onOpen && sameValue(a.r, b.r)
+
 const RateEntry = memo(function RateEntry({
   r,
   onOpen,
@@ -172,4 +179,4 @@ const RateEntry = memo(function RateEntry({
       {body}
     </button>
   )
-})
+}, sameRate)

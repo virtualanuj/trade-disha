@@ -4371,6 +4371,28 @@ reload but `index.html`; Admin → Logs fetches its own file.
 
 **Demo:** restart the live app late in the day; the log's `start:` lines add up to the start.
 
+## Milestone E127 — Performance: one drawing per screen refresh (29/12/2026, enhancement 127)
+
+**Goal:** the page draws once per screen refresh however many frames came, and only the rows
+that moved.
+
+- **Frames applied together** (`core/lib/frameBatch.ts:FrameBatch`; spec §13.4): the main socket
+  and an open share's buffer what comes and apply it at the next animation frame, in order; at
+  once in a hidden tab, after 100 ms when no paint comes. The paint is timed once they are drawn
+  (`ClientLatency.painted`).
+- **Rows that keep their object** (`core/lib/keep.ts`): `keepSame` in the stores of core (quotes),
+  `nse` (prices, chains, flow, statistics) and `bullion` (the snapshot, the options); a write
+  that moved nothing returns the state. The bullion option rows take their values, not the
+  chain; a rate on the strip is compared by what it reads.
+  Each side of a strike is memoised by itself, in NIFTY's chain and the metals'.
+- **Tests:** the batch (one paint's frames together and in order, no paint, a hidden tab, a frame
+  that fails, dropped, the paint's time); the socket (frames between two paints, stopped with
+  frames waiting); `keepSame`; each store keeping what did not move and waking nobody. The
+  tests' `FakeSocket` applies what it feeds at once (`applyWaiting`), `arrive` leaves it waiting.
+
+**Demo:** `make try DAY=2026-12-24 SPEED=20`, the React profiler on the NIFTY tab: one commit per
+refresh, and in the chain only the strikes that moved.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

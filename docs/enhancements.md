@@ -454,6 +454,45 @@ not yet measured: the log now gives each step's, at the next start.
 `core:market/quotes.py`, `core:logs.py` (`timed`), `core:api/analysis.py`; the `backfill` of
 `nse`, `bullion` and `macro`; spec §5.2 and §13.3; plan.md, Milestone E126.
 
+### 127. Performance: one drawing per screen refresh (29/12/2026)
+
+**Asked:** go ahead with the third stage of item 125, the page's feel. It is built in parts; this
+is the first, the one felt in market hours.
+
+**What it was:** each frame from the server was put in the stores and drawn by itself, up to some
+sixty drawings a second in market hours, and each chain or snapshot came as new objects, so the
+rows marked to be left alone while unchanged were all drawn again each time.
+
+**The builder's calls:**
+- Frames are still read and logged as they come, and applied together at the next screen
+  refresh: every one of them, in the order it came. None is dropped or merged, so the page shows
+  what it showed, at most one refresh (16 ms) later, which the latency already counted as the
+  wait for the paint.
+- A hidden tab applies each frame as it comes: it paints nothing and the browser slows its
+  timers, and a signal's sound must not wait for the tab's return. A window that is shown but
+  not painted applies them after 100 ms.
+- The open share's socket does the same.
+- A chain, the bullion snapshot, the quotes, an index's prices, flow and statistics keep the
+  object of every part that did not move; a frame that moved nothing wakes nobody.
+- **For both places it runs** (item 125.1): this is the browser's work, the same gain wherever
+  the app is. Over a real link frames come in bursts, which one drawing per refresh absorbs.
+  Nothing changes in what the server sends.
+- Each side of a strike is also left alone while it reads the same, so a call that moved does
+  not draw its put again.
+
+**Measured** in the browser on the synthetic feed (24 frames a second, a 120 Hz screen), 10 to
+15 s a tab: NIFTY 242 frames in 193 drawings, GOLD 238 in 137, the shares tab with a share open
+252 in 126; no long task, no refresh missed (17 ms at most between two); receive to paint 7 to
+13 ms. The feed here is slow and the screen fast, so few frames share a refresh; the gain grows
+with the rate and on a 60 Hz screen, and is not yet measured in NSE's hours. The rows' gain
+cannot be read from the synthetic feed, where every strike moves each half second. On the
+recorded 24/12/2026, 10:00 to 11:00, half of the 34 busiest NIFTY contracts moved in a half
+second (the middle value: 17), so about half of the chain's sides are left alone at each frame.
+
+**Built:** `frontend/src/core/lib/frameBatch.ts`, `core/lib/keep.ts`, `core/api/ws.ts`,
+`core/api/ownSocket.ts`, `core/lib/latency.ts` (`painted`), the stores of core, `nse` and
+`bullion`, `BullionOptions.tsx`, `RatesStrip.tsx`; spec §13.4; plan.md, Milestone E127.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build
@@ -477,10 +516,10 @@ day at once: the server has 2 GB. Each stage is measured in both: `make bench` a
 `make bench-docker` for the smallest server that still passes.
 - **The start** is built (item 126); its time on the live app is to be read from the log at the
   next start, against the 6 s aimed for.
-- **The page's feel:** frames applied once per screen refresh; a row that did not change keeps its
-  object; the bias bar drawn on a canvas; the Trade page loaded when opened; the chart kept across
-  markets and what was fetched kept until a frame changes it; the first frame with the open tab's
-  minutes alone; long lists drawn only where they show.
+- **The page's feel:** frames applied once per screen refresh and rows that keep their object are
+  built (item 127). Still to build: the bias bar drawn on a canvas; the Trade page loaded when
+  opened; the chart kept across markets and what was fetched kept until a frame changes it; the
+  first frame with the open tab's minutes alone; long lists drawn only where they show.
 - **The event loop:** the signals' history in pages; the 10 s chart bounded; the bank statement
   and a trade's path in a thread; the delete after a move kept out of market hours; the live
   signal's frame without its evidence each second; the chart's lines for the new bar alone; the
