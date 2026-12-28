@@ -136,6 +136,11 @@ that read it. What follows is the full app.
   files in the data folder, adding up to the total, with the disk's free space. It counts the ticks recorded,
   deletes old ones store by store (each app only its own markets'; a tick two markets share goes when
   the last lets go) and gives the space back to the disk.
+- **App and updates:** Admin → App shows which app runs (its markets and connectors), its version,
+  what the last five updates brought and the changelog. Where the app is set up for it, the Admin
+  button is marked when GitHub has commits the app lacks, and the pane upgrades to them or rolls
+  back to the release before on a click, asking first while a market is open. The app keeps running
+  on what it had when an update does not build or start.
 - **Live feeds:** Admin → Live Feeds streams the raw data: every broker tick with the connection it
   came on, and every frame the page was sent; in a browser tab of its own for more room.
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating, one file per app;

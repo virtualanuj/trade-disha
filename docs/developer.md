@@ -145,6 +145,30 @@ app with `TRADEDISHA_HOME` (else `~/tradedisha`) as its home: the data and edite
 live there, so a newer bundle replaces the folder and keeps them. `make start APP=…` builds
 and runs one with the repository as its home.
 
+### Releases, and updates from the page
+
+The owner's live app is such a bundle in a home of its own, outside the repository
+(deploy.md, Part 5). `deploy/mac/live.sh` builds a commit there, backs the books up, switches
+the link to the new release and restarts the service; when the new one does not come up, the
+one before runs again. There are two ways to a release:
+
+- **From development:** `make release` puts the last commit live, pushed or not.
+- **From the page:** Admin → App, after a push (spec §2.6). The app runs no command and does
+  not know how it is deployed. It reads updates.json in its home (`core:updates.py`; a missing
+  or broken file is "nothing known") and leaves a request in the home's requests folder
+  (`core:api/app_info.py`). The deployment's updater (`deploy/mac/updates.py`, run by
+  `live.sh tick` from a second launchd agent) writes the one and acts on the other: it compares
+  the commit that runs with the source's main, and upgrades forwards only.
+
+`core:main.py:watch_updates` looks at the file every 30 seconds and publishes `UpdatesChanged`,
+so the `health` frame's `update` (`none`, `available`, `upgrading`, `failed`) puts the mark on
+the Admin button without a reload. The pane is
+`frontend/src/core/components/AppDrawer/AppDrawer.tsx`. The file's shape is the updater's and
+the reader's together: `core:tests/test_deploy_updates.py` runs the updater against a throwaway
+repository and reads its file through the app's reader, so change both sides in one commit.
+To see the pane without a deployment, run `make try` and write an updates file by hand into
+its throwaway home.
+
 ### The page
 
 `frontend/src/` mirrors the backend: `core/` (the page's frame: `App.tsx`, the socket,
