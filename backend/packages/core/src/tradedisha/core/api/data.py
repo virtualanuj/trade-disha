@@ -4,7 +4,9 @@ and deleting raw ticks up to a chosen date, store by store, with the last-owner 
 from __future__ import annotations
 
 import asyncio
+import sys
 from datetime import date
+from pathlib import Path
 from typing import Annotated, cast, get_args
 
 from fastapi import APIRouter, HTTPException, Query
@@ -18,7 +20,7 @@ from tradedisha.core.connections.sources import Segment
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.day_files import folder_bytes
 from tradedisha.core.store.db import read_only
-from tradedisha.core.store.disk_use import AppLine, disk_use
+from tradedisha.core.store.disk_use import AppLine, DataLine, disk_use, program_folders
 from tradedisha.core.store.owners import (
     PrunePlan,
     StorePlan,
@@ -77,8 +79,15 @@ class UsageOut(BaseModel):
     stores: list[StoreUsageOut]
 
 
+class DataDiskOut(BaseModel):
+    """One kind of the owner's data (`core:store/disk_use.py:DataLine`)."""
+
+    id: DataLine
+    bytes: int
+
+
 class AppDiskOut(BaseModel):
-    """One kind of the app's data (`core:store/disk_use.py:AppLine`)."""
+    """One kind of the app's own files (`core:store/disk_use.py:AppLine`)."""
 
     id: AppLine
     bytes: int
@@ -94,14 +103,16 @@ class OtherDiskOut(BaseModel):
 
 
 class DiskOut(BaseModel):
-    """What is on disk (spec §9.5): `app_bytes` and `other_bytes` are `total_bytes`, and
-    each is its lines' sum. `free_bytes` is the disk's."""
+    """What is on disk (spec §9.5): the owner's data, the app's own files and the others
+    add up to `total_bytes`, and each is its lines' sum. `free_bytes` is the disk's."""
 
     folder: str
     total_bytes: int
+    data_bytes: int
     app_bytes: int
     other_bytes: int
     free_bytes: int | None
+    data: list[DataDiskOut]
     app: list[AppDiskOut]
     other: list[OtherDiskOut]
 
@@ -196,13 +207,16 @@ async def disk(state: State) -> DiskOut:
         backup_dir=cfg.backup_dir,
         log_dir=cfg.log_dir,
         broker_files=[p for c in installed_connectors().values() for p in c.data_files],
+        program=program_folders(Path(sys.prefix), cfg.frontend_dist),
     )
     return DiskOut(
         folder=found.folder,
         total_bytes=found.total_bytes,
+        data_bytes=found.data_bytes,
         app_bytes=found.app_bytes,
         other_bytes=found.other_bytes,
         free_bytes=found.free_bytes,
+        data=[DataDiskOut(id=d.id, bytes=d.bytes) for d in found.data],
         app=[AppDiskOut(id=a.id, bytes=a.bytes) for a in found.app],
         other=[OtherDiskOut(name=o.name, bytes=o.bytes, items=o.items) for o in found.other],
     )

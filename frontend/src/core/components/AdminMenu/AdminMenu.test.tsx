@@ -14,10 +14,12 @@ vi.mock('../../api/client', async (importOriginal) => {
     fetchDisk: vi.fn().mockResolvedValue({
       folder: '/home/data',
       total_bytes: 1_048_576,
-      app_bytes: 1_048_576,
+      data_bytes: 1_048_576,
+      app_bytes: 0,
       other_bytes: 0,
       free_bytes: null,
-      app: [{ id: 'books', bytes: 1_048_576 }],
+      data: [{ id: 'books', bytes: 1_048_576 }],
+      app: [],
       other: [],
     }),
     fetchUsage: vi.fn().mockResolvedValue({

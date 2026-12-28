@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tradedisha.core.store.disk_use import DiskUse, OtherItem, disk_use
+from tradedisha.core.store.disk_use import DiskUse, OtherItem, disk_use, program_folders
 
 PATTERNS = ("instruments-*.json.gz",)
 
@@ -14,18 +14,29 @@ def put(path: Path, size: int) -> None:
     path.write_bytes(b"x" * size)
 
 
-def used(data: Path, *, backups: Path | None = None, logs: Path | None = None) -> DiskUse:
+def used(
+    data: Path,
+    *,
+    backups: Path | None = None,
+    logs: Path | None = None,
+    program: tuple[Path, ...] = (),
+) -> DiskUse:
     return disk_use(
         data,
         db_path=data / "live.sqlite",
         backup_dir=backups or data / "backups",
         log_dir=logs or data / "logs",
         broker_files=PATTERNS,
+        program=program,
     )
 
 
 def app_lines(found: DiskUse) -> dict[str, int]:
-    return {line.id: line.bytes for line in found.app}
+    return {a.id: a.bytes for a in found.app}
+
+
+def data_lines(found: DiskUse) -> dict[str, int]:
+    return {d.id: d.bytes for d in found.data}
 
 
 def test_each_file_is_in_one_line_and_the_lines_add_up_to_the_folder(tmp_path: Path) -> None:
@@ -49,27 +60,27 @@ def test_each_file_is_in_one_line_and_the_lines_add_up_to_the_folder(tmp_path: P
 
     found = used(tmp_path)
 
-    assert app_lines(found) == {
+    assert data_lines(found) == {
         "books": 110,
         "recorded": 1200,
         "day_files": 3000,
         "backups": 90,
-        "broker_files": 50,
-        "logs": 15,
     }
+    assert app_lines(found) == {"program": 0, "broker_files": 50, "logs": 15}
     assert found.other == (
         OtherItem("research", 405),
         OtherItem("synthetic.sqlite", 60),
         OtherItem("note.txt", 1),
     )
-    assert found.app_bytes + found.other_bytes == found.total_bytes == sum(sizes.values())
+    assert (found.data_bytes, found.app_bytes, found.other_bytes) == (4400, 65, 466)
+    assert found.total_bytes == sum(sizes.values())
     assert found.free_bytes is not None
 
 
 def test_a_database_not_divided_is_one_line(tmp_path: Path) -> None:
     put(tmp_path / "live.sqlite", 100)
-    assert app_lines(used(tmp_path))["database"] == 100
-    assert "recorded" not in app_lines(used(tmp_path))
+    assert data_lines(used(tmp_path))["database"] == 100
+    assert "recorded" not in data_lines(used(tmp_path))
 
 
 def test_backups_and_logs_kept_outside_the_data_folder_are_counted(tmp_path: Path) -> None:
@@ -81,8 +92,30 @@ def test_backups_and_logs_kept_outside_the_data_folder_are_counted(tmp_path: Pat
 
     found = used(data, backups=disk, logs=logs)
 
-    assert (app_lines(found)["backups"], app_lines(found)["logs"]) == (90, 7)
+    assert (data_lines(found)["backups"], app_lines(found)["logs"]) == (90, 7)
     assert (found.total_bytes, found.other) == (197, ())
+
+
+def test_the_app_itself_is_its_bundle_or_its_environment_and_page(tmp_path: Path) -> None:
+    env, page = tmp_path / "full" / ".venv", tmp_path / "page"
+    assert program_folders(env, page) == [env, page]  # run from source
+    for name in ("MANIFEST", "run.sh"):
+        put(tmp_path / "full" / name, 1)
+    assert program_folders(env, page) == [tmp_path / "full"]
+
+
+def test_the_app_itself_is_counted_whole_and_a_home_inside_it_once(tmp_path: Path) -> None:
+    bundle = tmp_path / "full"
+    put(bundle / "run.sh", 5)
+    put(bundle / ".venv" / "lib" / "deep" / "a.py", 70)
+    put(bundle / "data" / "live.sqlite", 100)
+    put(bundle / "logs" / "tradedisha-full.log", 7)
+
+    found = used(bundle / "data", logs=bundle / "logs", program=(bundle,))
+
+    assert app_lines(found) == {"program": 75, "broker_files": 0, "logs": 7}
+    assert found.data_bytes == 100
+    assert found.total_bytes == 182
 
 
 def test_a_link_is_not_followed(tmp_path: Path) -> None:

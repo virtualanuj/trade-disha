@@ -178,7 +178,7 @@ export function fetchChart(
   return getJson<ChartOut>(`/api/chart/${encodeURIComponent(name)}${q}`, signal)
 }
 
-/** the size of the app's data, and of what else is in its folder */
+/** the size of the owner's data, the app's files, and what else is in the data folder */
 export function fetchDisk(signal?: AbortSignal): Promise<DiskOut> {
   return getJson<DiskOut>('/api/data/disk', signal)
 }

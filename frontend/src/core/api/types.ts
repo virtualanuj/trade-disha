@@ -641,10 +641,16 @@ export interface StoreUsageOut {
   kept: KeptOut[]
 }
 
-/** one kind of the app's data on disk (`core:store/disk_use.py`) */
-export interface AppDiskOut {
+/** one kind of the owner's data on disk (`core:store/disk_use.py`) */
+export interface DataDiskOut {
   /** `database`: `books` and `recorded` in one file, not divided yet */
-  id: 'database' | 'books' | 'recorded' | 'day_files' | 'backups' | 'broker_files' | 'logs'
+  id: 'database' | 'books' | 'recorded' | 'day_files' | 'backups'
+  bytes: number
+}
+
+/** one kind of the app's own files: `program` is what it runs from */
+export interface AppDiskOut {
+  id: 'program' | 'broker_files' | 'logs'
   bytes: number
 }
 
@@ -656,14 +662,16 @@ export interface OtherDiskOut {
   items: number
 }
 
-/** what is on disk: the app's data and the other files add up to the total */
+/** what is on disk: the owner's data, the app's files and the others add up to the total */
 export interface DiskOut {
   folder: string
   total_bytes: number
+  data_bytes: number
   app_bytes: number
   other_bytes: number
   /** on the folder's disk */
   free_bytes: number | null
+  data: DataDiskOut[]
   app: AppDiskOut[]
   /** the largest first */
   other: OtherDiskOut[]

@@ -4237,7 +4237,8 @@ the next try moves the day and the number goes.
 to one total.
 
 - **Sizes** (`core:store/disk_use.py`, `GET /data/disk`): the data folder walked once, each file in one
-  line; the backup and log folders when they are outside it. Connectors declare the files they
+  line; the backup and log folders when they are outside it; the program's folder
+  (`program_folders`). Three groups: your data, app files, other files. Connectors declare the files they
   download (`ConnectorDeclaration.data_files`).
 - **Page:** `StorageDrawer` (`DiskUse`, `StoredTicks`, `DeleteTicks`, on one `useLoad`), the delete form
   moved from the Data drawer with its rules; `DataDrawer` is `LiveFeeds`, its page `#feeds`.

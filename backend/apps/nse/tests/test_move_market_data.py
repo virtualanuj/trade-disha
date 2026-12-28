@@ -267,10 +267,13 @@ def test_what_is_on_disk_adds_up(settings: CoreSettings, tmp_path: Path) -> None
     with TestClient(create_app(settings.model_copy(update=kept))) as client:
         disk = client.get("/api/data/disk").json()
 
+    data_lines = {d["id"]: d["bytes"] for d in disk["data"]}
     app = {a["id"]: a["bytes"] for a in disk["app"]}
-    assert app["books"] > 0
-    assert app["recorded"] > 0
+    assert data_lines["books"] > 0
+    assert data_lines["recorded"] > 0
+    assert app["program"] > 0  # the environment the tests run in
+    assert disk["data_bytes"] == sum(data_lines.values())
     assert disk["other"] == [{"name": "stray.bin", "bytes": 1234, "items": 1}]
     assert disk["app_bytes"] == sum(app.values())
     assert disk["other_bytes"] == sum(o["bytes"] for o in disk["other"])
-    assert disk["total_bytes"] == disk["app_bytes"] + disk["other_bytes"]
+    assert disk["total_bytes"] == disk["data_bytes"] + disk["app_bytes"] + disk["other_bytes"]

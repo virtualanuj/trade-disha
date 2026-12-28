@@ -2341,19 +2341,23 @@ database by hand is outside all three: it must be run on the day files too.
 
 ### 9.5 What is on disk
 
-`core:store/disk_use.py`, `GET /data/disk`, for the Storage pane (§11.2). It answers with the data
-folder's total, the app's data and the other files, which add up to it, and the disk's free space.
+`core:store/disk_use.py`, `GET /data/disk`, for the Storage pane (§11.2). It answers with the
+total, made of three groups, and the disk's free space: **your data** (what the owner would miss),
+**app files** (what the app runs from, downloads again or writes about itself) and **other files**.
 Every file is counted in exactly one line, at its own size, so the lines add up as well:
 
 | Line | Files |
 |---|---|
-| `books`, `recorded` | the database's two files, each with its WAL files; one line, `database`, while it is not divided (§9.1) |
-| `day_files` | the database's day files (§9.4) |
-| `backups`, `logs` | `backup_dir` and `log_dir` |
-| `broker_files` | the files each connector downloads into the data folder, by the name patterns it declares (`ConnectorDeclaration.data_files`) |
+| your data: `books`, `recorded` | the database's two files, each with its WAL files; one line, `database`, while it is not divided (§9.1) |
+| your data: `day_files` | the database's day files (§9.4) |
+| your data: `backups` | `backup_dir` |
+| app files: `program` | what the app runs from: its bundle, Python's libraries and the page included; run from source, its Python environment and the built page |
+| app files: `logs` | `log_dir` |
+| app files: `broker_files` | the files each connector downloads into the data folder, by the name patterns it declares (`ConnectorDeclaration.data_files`) |
 | other files | anything else directly in the data folder, a folder whole, by name: another database, a copy kept by hand, research. The largest ten are named and the rest are one line |
 
-A backup or log folder set outside the data folder counts with the files directly in it. A link is
+A backup or log folder set outside the data folder counts with the files directly in it; the program's
+folder counts whole, but for a data, backup or log folder inside it, which has its own line. A link is
 not followed, and a file that goes during the look is left out. It only looks at the files, in a
 worker thread, so it answers at once where `/data/usage` counts for seconds.
 
@@ -2429,7 +2433,7 @@ bullion its snapshot (§27.1); an app serves only its own packages' routes.
 | POST | `/parameters/versions/{n}/revert` | `{tag?, shared?}`: saves version n's values for the app's markets (and the shared sections with `shared`) as a new version; 422 if n is unknown or nothing would change |
 | PUT | `/parameters/factors/{scope}/{name}` | `{enabled}`: flips one factor switch as its own version (§7.2); 422 for an unknown scope or factor; no new version when already so |
 | GET | `/data/usage?until_date=&stores=` | the recorded tables' and the day files' size, the app's tick rows/days together and per store, and what pruning the chosen stores (all by default) up to `until_date` would delete and keep, and for whom (§9.2) |
-| GET | `/data/disk` | what is on disk: the total, the app's data by its parts, the other files in the data folder by name, and the disk's free space (§9.5) |
+| GET | `/data/disk` | what is on disk: the total, your data and the app's files by their parts, the other files in the data folder by name, and the disk's free space (§9.5) |
 | POST | `/data/prune-ticks` | body `{until_date, stores}` → deletes the chosen stores' ticks up to and including that date, a row another market still needs kept; returns the stores, rows removed, bytes freed and the instrument files removed |
 | GET | `/logs?level=&q=&pkg=&all_apps=&limit=` | this app's log's newest entries (§13.1), or every app's merged by time with `all_apps`, at `level` and up (default `WARNING`), of package `pkg` if given, containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); each with its `app` and `pkg`; `path` (this app's current file) and `more` (older entries also match). The files are read in a worker thread |
 | GET | `/logs/feed-events?problems=&all_apps=&limit=` | `feed_events` for the Logs drawer, newest first, each with its `label`, `source` and `app`: a gap's start and end as one `gap` row (market, `from_ms`, `duration_ms`, `ended`, `asleep`); this app's own (its packages' rows, and core's it wrote or from before the split), every app's with `all_apps`; with `problems` (the default) gaps and logouts only |
@@ -3282,9 +3286,9 @@ NIFTY tab                           Headlines minimised
 - **Storage drawer** (`StorageDrawer`): what is on disk, in three parts, read as it opens, on ↻ in its
   header and after a delete (no timer: counting ticks is not cheap). A part that cannot be read says
   so and leaves the others: dashes alone would read as an empty disk.
-  - **On disk** (`DiskUse`, from `/data/disk`, §9.5): the total = the app's data + the other files,
-    a bar of the two shares and the disk's free space; then the app's data by its parts, and the other
-    files by name, for information (nothing here deletes them), each table with its sum.
+  - **On disk** (`DiskUse`, from `/data/disk`, §9.5): the total = your data + app files + other files,
+    a bar of the shares and the disk's free space; then your data and the app's files by their parts,
+    and the other files by name, for information (nothing here deletes them), each table with its sum.
   - **Recorded ticks** (`StoredTicks`, from `/data/usage`): for each of the app's stores (§9.2) and
     together, the ticks, days, and oldest and newest day; "Counting…" until they are in.
   - **Delete old ticks** (`DeleteTicks`): **Delete old ticks…** lists the app's tick stores, each with

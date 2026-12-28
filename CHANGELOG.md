@@ -17,8 +17,8 @@ No release places a real order: there is no order code in TradeDisha.
   Ops what happened, what to do (make space on a full disk, for one) and when it is tried again. Ops also says when a move went well and what it
   moved.
 
-- Admin → Storage, a pane for everything on disk: the app's data by its parts and the other files in
-  the data folder, adding up to the total, the disk's free space, the ticks recorded, and deleting
+- Admin → Storage, a pane for everything on disk: your data, the app's own files (the app itself,
+  instrument files, logs) and the other files in the data folder, adding up to the total, the disk's free space, the ticks recorded, and deleting
   old ticks. The Data pane showed the recorded file and the earlier days alone.
 
 ### Changed

@@ -266,6 +266,8 @@ separately as information, so that they add up to the total.
 **Decided (by the owner):**
 - All of what is stored is a pane of its own, **Storage**, not a strip in the Data pane.
 - What is left of the Data pane, the prices as they arrive, is named **Live Feeds**.
+- The app's own files are a group apart from the data, with the app itself among them: the bundle it
+  runs from, its libraries and page.
 
 **The builder's calls:**
 - Sizes and tick counts are two reads: the sizes come at once, the count takes seconds.

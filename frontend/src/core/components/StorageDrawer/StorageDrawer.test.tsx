@@ -24,20 +24,24 @@ const MB = 1_048_576
 const onDisk: DiskOut = {
   folder: '/home/data',
   total_bytes: 4000 * MB,
-  app_bytes: 330 * MB,
-  other_bytes: 3670 * MB,
+  data_bytes: 308 * MB,
+  app_bytes: 122 * MB,
+  other_bytes: 3570 * MB,
   free_bytes: 900 * MB,
-  app: [
+  data: [
     { id: 'books', bytes: 11 * MB },
     { id: 'recorded', bytes: 51 * MB },
     { id: 'day_files', bytes: 224 * MB },
     { id: 'backups', bytes: 22 * MB },
+  ],
+  app: [
+    { id: 'program', bytes: 100 * MB },
     { id: 'broker_files', bytes: 20 * MB },
     { id: 'logs', bytes: 2 * MB },
   ],
   other: [
     { name: 'before-split', bytes: 3000 * MB, items: 1 },
-    { name: null, bytes: 670 * MB, items: 3 },
+    { name: null, bytes: 570 * MB, items: 3 },
   ],
 }
 
@@ -84,19 +88,25 @@ function api(over: Partial<StorageApi> = {}): StorageApi {
 }
 
 describe('StorageDrawer', () => {
-  it('shows the app’s data and the other files, which add up to what is on disk', async () => {
+  it('shows your data, the app’s files and the others, which add up to what is on disk', async () => {
     render(<StorageDrawer onClose={vi.fn()} api={api()} />)
     const disk = screen.getByTestId('disk')
-    const app = within(await within(disk).findByRole('table', { name: 'App data' }))
-    expect(disk).toHaveTextContent('Total3.91 GB=App data330 MB+Other files3.58 GB')
+    const mine = within(await within(disk).findByRole('table', { name: 'Your data' }))
+    const app = within(within(disk).getByRole('table', { name: 'App files' }))
+    expect(disk).toHaveTextContent(
+      'Total3.91 GB=Your data308 MB+App files122 MB+Other files3.49 GB',
+    )
     expect(disk).toHaveTextContent('Disk free 900 MB')
     expect(disk).toHaveTextContent('/home/data')
-    expect(app.getByText('Earlier days').closest('tr')).toHaveTextContent('224 MB')
-    expect(app.getByText('Total').closest('tr')).toHaveTextContent('330 MB')
+    expect(mine.getByText('Earlier days').closest('tr')).toHaveTextContent('224 MB')
+    expect(mine.getByText('Total').closest('tr')).toHaveTextContent('308 MB')
+    expect(app.getByText('The app itself').closest('tr')).toHaveTextContent('100 MB')
+    expect(app.getByText('Logs').closest('tr')).toHaveTextContent('2.0 MB')
+    expect(app.getByText('Total').closest('tr')).toHaveTextContent('122 MB')
     const other = within(within(disk).getByRole('table', { name: /Other files/ }))
     expect(other.getByText('before-split')).toBeInTheDocument()
     expect(other.getByText('3 smaller items')).toBeInTheDocument()
-    expect(other.getByText('Total').closest('tr')).toHaveTextContent('3.58 GB')
+    expect(other.getByText('Total').closest('tr')).toHaveTextContent('3.49 GB')
   })
 
   it('shows the ticks of each store and together, and reads everything again on ↻', async () => {

@@ -130,9 +130,9 @@ that read it. What follows is the full app.
   scanning a QR code.
 - **Backups:** the books (trades, the bank, signals, parameters, users) are kept in a small file
   of their own, apart from the recorded ticks, and backed up every hour to a file a day.
-- **Storage:** Admin → Storage shows everything on disk: the app's data by its parts (trades and
-  settings, recorded data, earlier days, backups, instrument files, logs) and the other files in the
-  data folder, adding up to the total, with the disk's free space. It counts the ticks recorded,
+- **Storage:** Admin → Storage shows everything on disk: your data (trades and settings, recorded
+  data, earlier days, backups), the app's files (the app itself, instrument files, logs) and the other
+  files in the data folder, adding up to the total, with the disk's free space. It counts the ticks recorded,
   deletes old ones store by store (each app only its own markets'; a tick two markets share goes when
   the last lets go) and gives the space back to the disk.
 - **Live feeds:** Admin → Live Feeds streams the raw data: every broker tick with the connection it
