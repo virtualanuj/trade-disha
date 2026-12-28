@@ -5,12 +5,13 @@ In two halves, so that nothing but the app writes its database while it runs: th
 a process of its own (`tradedisha.core.tools.move_market_data`), where a whole day in
 memory and a busy CPU hold nothing up; the **delete** (`delete_day`) is the app's, on its
 own connection, in the small batches a prune uses. A day is deleted only when its file
-holds it: a copy that fails leaves the day in SQLite, to be tried at the next start.
+holds it: a copy that fails leaves the day in SQLite, to be tried again by the app's next try.
 """
 
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import logging
 import sqlite3
@@ -20,6 +21,9 @@ from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
+from typing import Literal
+
+import duckdb
 
 from tradedisha.core.store.day_files import (
     MOVED,
@@ -46,6 +50,59 @@ class Copied:
     day: str  # ISO
     rows: int = 0
     error: str | None = None
+    reason: Reason | None = None  # with an error
+
+
+# what an admin can do something about, the most pressing first (spec §9.4)
+Reason = Literal["disk_full", "not_writable", "memory", "mismatch", "stopped", "other"]
+
+_ERRNOS: dict[int, Reason] = {
+    errno.ENOSPC: "disk_full",
+    errno.EDQUOT: "disk_full",
+    errno.EACCES: "not_writable",
+    errno.EPERM: "not_writable",
+    errno.EROFS: "not_writable",
+}
+_SQLITE_CODES: dict[int, Reason] = {
+    sqlite3.SQLITE_FULL: "disk_full",
+    sqlite3.SQLITE_READONLY: "not_writable",
+}
+# DuckDB gives the system's error in words alone
+_DUCKDB_WORDS: tuple[tuple[str, Reason], ...] = (
+    ("no space left", "disk_full"),
+    ("quota exceeded", "disk_full"),
+    ("permission denied", "not_writable"),
+    ("read-only file system", "not_writable"),
+)
+
+
+def reason_of(exc: BaseException) -> Reason:
+    """Why a day was not moved, as far as an admin can act on it."""
+    found: Reason | None = None
+    if isinstance(exc, DayFileError):
+        found = "mismatch"
+    elif isinstance(exc, sqlite3.Error):
+        # the low byte: an extended code (SQLITE_READONLY_DIRECTORY) is one of its kind
+        found = _SQLITE_CODES.get(getattr(exc, "sqlite_errorcode", 0) & 0xFF)
+    elif isinstance(exc, duckdb.Error):
+        said = str(exc).lower()
+        found = next((reason for words, reason in _DUCKDB_WORDS if words in said), None)
+        if found is None and isinstance(exc, duckdb.OutOfMemoryException):
+            found = "memory"
+    elif isinstance(exc, MemoryError):
+        found = "memory"
+    elif isinstance(exc, OSError) and exc.errno is not None:
+        found = _ERRNOS.get(exc.errno)
+    return found or "other"
+
+
+# a day's failure, which leaves the other days to go on
+FAILURES = (DayFileError, OSError, sqlite3.Error, duckdb.Error)
+
+
+def _failed(table: str, day: date, exc: Exception) -> Copied:
+    said = f"{type(exc).__name__}: {exc}"
+    return Copied(table, day.isoformat(), error=said, reason=reason_of(exc))
 
 
 def pending(conn: sqlite3.Connection, before: date) -> list[tuple[str, date]]:
@@ -71,13 +128,13 @@ def copy_days(src: sqlite3.Connection, before: date) -> Iterator[Copied]:
     for table, day in stale(src):
         try:
             DayFiles.of(src, table).upgrade(day)
-        except DayFileError as exc:
-            yield Copied(table, day.isoformat(), error=str(exc))
+        except FAILURES as exc:
+            yield _failed(table, day, exc)
     for table, day in pending(src, before):
         try:
             rows = DayFiles.of(src, table).write(src, day)
-        except (DayFileError, OSError, sqlite3.Error) as exc:
-            yield Copied(table, day.isoformat(), error=f"{type(exc).__name__}: {exc}")
+        except FAILURES as exc:
+            yield _failed(table, day, exc)
         else:
             yield Copied(table, day.isoformat(), rows)
 
@@ -164,14 +221,16 @@ async def move_days(
                     await delete_day(conn, done.table, day)
                     moved = True
                 else:
-                    done = Copied(done.table, done.day, error="the day's file does not hold it")
+                    said = "the day's file does not hold it"
+                    done = Copied(done.table, done.day, error=said, reason="mismatch")
             report(done)
     finally:
         if child.returncode is None:
             child.terminate()
         await child.wait()
     if child.returncode:
-        report(Copied("", before.isoformat(), error=f"the copy ended with {child.returncode}"))
+        said = f"the copy ended with {child.returncode}"
+        report(Copied("", before.isoformat(), error=said, reason="stopped"))
     if moved:
         await give_back_space(conn)
 

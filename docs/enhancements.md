@@ -233,6 +233,30 @@ and `core:api/data.py` (the prune and the usage), `core:main.py` (the daily task
 `nse:tools/score.py`, `testsupport:bench.py`; the Data drawer's "Earlier days" figure; spec
 §9.4; plan.md, Milestone E118. DuckDB is a library of core.
 
+### 119. A failed move is tried again, and says what to do (28/12/2026)
+
+**Asked:** the app looks for the day's move every 300 seconds instead of every 20; a move that did
+not succeed is tried again after 30 minutes; and a failed move raises an alert with what the admin
+should do, such as making space when the disk is full.
+
+**Decided (by the owner):**
+- The row-by-row comparison already in the move is its verification; there is no other.
+- The alert is a number on the Admin button, with the details in an Ops pane in its menu, not a band
+  on the page.
+- A file that did not match the database is information in the pane, not an alert, and so is a move
+  that went well.
+
+**The builder's calls:**
+- Information is not in the number. A move with nothing to move says nothing.
+- The number counts things to do, not days: a full disk that holds up four tables is one alert.
+- It is tried again every 30 minutes until it succeeds, with no daily limit.
+- An alert cannot be dismissed, and is held in memory, so a full disk cannot stop it.
+- An error of DuckDB's fails its own day alone, where it ended the whole copy and hid its reason.
+
+**Built:** `core:main.py` (`move_earlier_days`, `move_once`, `next_try`), `core:store/move.py`
+(`reason_of`), `core:ops_alerts.py`, `/health`'s `alerts`; `OpsDrawer`, `AdminMenu`; spec §9.4,
+§11.2; plan.md, Milestone E119.
+
 ## Open
 
 ### 98.1. Which world price the metals' view reads

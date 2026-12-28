@@ -60,6 +60,45 @@ export interface BannerOut {
 
 export type CtraderState = 'not_configured' | 'missing' | 'valid' | 'expired'
 
+/** why earlier days' market data was not moved (`core:store/move.py:Reason`) */
+export type MoveReason = 'disk_full' | 'not_writable' | 'memory' | 'mismatch' | 'stopped' | 'other'
+
+/** one day of one table still in the database; both null when the whole move failed */
+export interface NotMovedOut {
+  /** ISO */
+  day: string | null
+  table: string | null
+  error: string
+}
+
+/** one thing for the admin to do, or (`info`) only to know (`OpsAlertOut`): the Ops pane */
+export interface OpsAlertOut {
+  level: 'alert' | 'info'
+  reason: MoveReason
+  failed: NotMovedOut[]
+  /** where the day files go */
+  folder: string
+  /** on the folder's disk when the move ended */
+  free_bytes: number | null
+  at_ms: number
+  /** tried again within a few minutes of this */
+  retry_ms: number
+}
+
+/** one day of one table now in its day file */
+export interface MovedOut {
+  /** ISO */
+  day: string
+  table: string
+  rows: number
+}
+
+/** the last move of earlier days that went well, and what it moved */
+export interface MoveDoneOut {
+  at_ms: number
+  moved: MovedOut[]
+}
+
 export interface HealthResponse {
   status: string
   /** the app the server runs (`full`, `nse`, `nse,shares`): a page for another says so */
@@ -83,6 +122,10 @@ export interface HealthResponse {
   serves_frontend: boolean
   /** the app's markets in its order (`nse`, `shares`, `bullion`, `macro`); the first sets the status */
   modules: string[]
+  /** what the admin has to see to; empty when all is well */
+  alerts: OpsAlertOut[]
+  /** null: nothing moved since the app started */
+  move_done: MoveDoneOut | null
 }
 
 export interface HopOut {

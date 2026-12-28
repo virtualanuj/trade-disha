@@ -30,6 +30,7 @@ from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.events import (
+    AlertsChanged,
     AuthChanged,
     CandlesRepaired,
     CtraderChanged,
@@ -94,6 +95,7 @@ class WsHub:
         state.events.subscribe(FeedHealthChanged, self._on_health)
         state.events.subscribe(AuthChanged, self._on_health)
         state.events.subscribe(CtraderChanged, self._on_health)
+        state.events.subscribe(AlertsChanged, self._on_health)
         state.events.subscribe(ParametersChanged, self._on_params)
         state.events.subscribe(NewsChanged, self._on_news)
 
@@ -188,7 +190,9 @@ class WsHub:
             lambda: self.frame("signal", payload | {"gates": self._gates()}, t_src=t_src, t_in=None)
         )
 
-    def _on_health(self, _: FeedHealthChanged | AuthChanged | CtraderChanged) -> None:
+    def _on_health(
+        self, _: FeedHealthChanged | AuthChanged | CtraderChanged | AlertsChanged
+    ) -> None:
         self._health_dirty = True
 
     def _on_params(self, ev: ParametersChanged) -> None:

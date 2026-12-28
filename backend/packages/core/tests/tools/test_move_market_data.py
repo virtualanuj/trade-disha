@@ -71,8 +71,8 @@ def test_the_copy_alone_deletes_nothing_and_says_each_day_in_a_line(
 
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert lines == [
-        {"table": "ticks", "day": "2026-11-12", "rows": 300, "error": None},
-        {"table": "ticks", "day": "2026-11-13", "rows": 300, "error": None},
+        {"table": "ticks", "day": "2026-11-12", "rows": 300, "error": None, "reason": None},
+        {"table": "ticks", "day": "2026-11-13", "rows": 300, "error": None, "reason": None},
     ]
     assert _in_sqlite(db) == 600
 

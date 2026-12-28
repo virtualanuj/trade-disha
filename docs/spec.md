@@ -177,7 +177,7 @@ TradeDisha/
 │       │   └── components/      # one folder per shared component: TopBar, IndexTabs,
 │       │                        # BiasMeter, PriceChart, SignalCard, EvidenceTable,
 │       │                        # SignalHistory, AdminMenu, Drawer, ConfigDrawer,
-│       │                        # DataDrawer, StatusBanner, PanelFrame, SidePanel,
+│       │                        # DataDrawer, OpsDrawer, StatusBanner, PanelFrame, SidePanel,
 │       │                        # RightColumn, Headlines, Divider, DebugOverlay,
 │       │                        # FactorSwitch, ConfigVersionChip, Facts, RatesStrip,
 │       │                        # HoverCard, Live, …
@@ -2274,14 +2274,15 @@ A day found in both places (the app stopped between the two) is checked again an
 the next move; bias minutes written again are folded into the day's file, SQLite's replacing
 the file's. A day whose copy or check fails stays in SQLite, is logged, written to
 `feed_events` (`market_data_move_failed`; a day moved is `market_data_moved`) and tried again
-at the next move.
+(below); the other days go on.
 
 **When.** The app moves once in each IST day of the wall clock, at the move's time or as soon
 after it as the app is up and its session has started, with markets open or not: every day
 before today still in SQLite (`core:main.py:move_earlier_days`). An app started after the time
 moves at its start; waiting for the session keeps a move from running beside a start's own
 settlement of the days it missed (§8.10). A settlement that falls due on a day already moved
-reads the day's file and gets what SQLite gave. The time is in two places, and the
+reads the day's file and gets what SQLite gave. The app looks every 5 minutes (`MOVE_CHECK_S`), so
+a move starts up to 5 minutes after its time, or after a later start. The time is in two places, and the
 configuration's wins when it has one (`move_time`):
 
 | Where | Name | Value |
@@ -2292,12 +2293,35 @@ configuration's wins when it has one (`move_time`):
 Empty is how the configuration says it has none: an empty time is not stored in a version at
 all, so a version saved before the group and one saved with nothing set hold the same values,
 and the settings' time applies until one is saved in the Config drawer. A saved time applies at
-the next look (every 20 s), to a day not yet moved, and clearing it goes back to the settings'.
+the next look, to a day not yet moved, and clearing it goes back to the settings'.
 The editor shows such a value as a time box that may be left empty, with what applies then
 (`FieldSpec.optional`, `when_empty`), and sends an empty box as null. The app never moves in a
 replay, and not at all with `move_market_data` off, which is a setting alone. `make move-market-data` does both halves with the app
 stopped, every pending day at once, and compacts the recorded file after; it refuses while the
 app answers on its port.
+
+**A move that fails** is tried again at the first look 30 minutes or more after it ended
+(`MOVE_RETRY_S`), and so on until one succeeds; past midnight, from the new day's move time. The
+day is done only after a move in which nothing failed; the comparison of every row before a day is
+deleted is what proves it. Until then the failure is an **alert** (`core:ops_alerts.py`,
+`AppState.alerts`, in `/health` and the `health` frame), shown in the Ops pane (§11.2): one for
+each reason, whatever number of days it held up, as each is one thing to do. Alerts are held in
+memory alone, so a full disk cannot stop one; after a restart the next try raises it again.
+
+An alert has a `level`: `alert`, something to do, or `info`, only to know. A `mismatch` is `info`, as
+the next try most likely puts it right. A move that went well is information too
+(`AppState.move_done`, `/health`'s `move_done`): when it ended and each day, table and rows moved,
+the days of the day's earlier tries included. It stays until the next move that has something to
+move, a failure or a restart; a move with nothing to move leaves it as it is.
+
+| Reason (`core:store/move.py:reason_of`) | From | What the admin is asked to do |
+|---|---|---|
+| `disk_full` | no space or quota left, from the system, SQLite or DuckDB | Free space on the disk that holds the day files; what was free is shown |
+| `not_writable` | permission denied, or a read-only disk or file | Let the app write to the folder |
+| `memory` | DuckDB, or Python, out of memory | Raise `TRADEDISHA_DAY_FILES_MEMORY_MB` and restart |
+| `mismatch` | the comparison, or a day file that cannot be read as it is | Nothing at first; the log if it is still there after the next try (**information**) |
+| `stopped` | the copy's process ended badly | Check the machine's free memory, then the log |
+| `other` | anything else | The log |
 
 **A prune** (§9.2) counts a moved day's keys from its file and takes the pruned keys out by
 rewriting the file, or removing it when nothing is left. `GET /data/usage` gives the day
@@ -2354,7 +2378,7 @@ bullion its snapshot (§27.1); an app serves only its own packages' routes.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | `app` (the app it runs: `full`, `nse`, `shares`, `bullion` or a list), auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §14.4), cTrader's credential state (`ctrader`, §15.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` (§27.1) and `shares` (§32.2) statuses |
+| GET | `/health` | `app` (the app it runs: `full`, `nse`, `shares`, `bullion` or a list), auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §14.4), cTrader's credential state (`ctrader`, §15.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` (§27.1) and `shares` (§32.2) statuses, and the Ops pane's `alerts` and `move_done` (§9.4) |
 | POST | `/disclaimer/accept` | body `{accepted: true}` → the day's disclaimer, accepted (§10.5). Until then every other route that is not a GET answers 403, but `/session` and `/metrics/client` |
 | GET | `/session` | `sign_in`, whether people sign in here (§10.6), and `name`, whose browser this is |
 | POST | `/session` | `{name, code}` → 204 and the cookie; 401 for a wrong one, 429 with `Retry-After` while no code is taken; 404 with the sign-in off, as for DELETE |
@@ -2421,7 +2445,7 @@ their `hello` keys and frames out:
 | `paper_trade` | on change, and 1/s while open | trade with live P&L |
 | `share_book` | on change, and 1/s while shares are held | the shares held, on a loan or sold short, today's orders, what was sold today and the company events, as `GET /share-book` (§8.12 to §8.15) |
 | `bank` | after any paper-trade or share-order change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
-| `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
+| `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status, the Ops pane's alerts |
 | `disclaimer` | when the day changes, or it is accepted; where people sign in, to that user's pages only | `{day, title, intro, points: [{title, text}], accepted}` (§10.5) |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX, cTrader spot or world futures tick | the market-wide quotes (§19.3) |
@@ -3217,12 +3241,13 @@ NIFTY tab                           Headlines minimised
   With no ticks recorded it says so in place of the canvas; a failed load says why, with Try
   again.
 - **Admin menu** (`AdminMenu`, in the TopBar): a plain "Admin" button; its menu holds
-  **Config**, **Data**, **Logs**, **Upstox** and **cTrader**, each opening a drawer (the
+  **Config**, **Data**, **Logs**, **Ops**, **Upstox** and **cTrader**, each opening a drawer (the
   last two their connectors'), and **Latency**,
   which turns the latency overlay (§13) on or off and is ticked while it is on. It opens
   over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
   click outside it or Escape (which then leaves the drawer open). Config waits for the
-  parameters.
+  parameters. While there are Ops alerts their number is on the button and on **Ops**;
+  information is not counted.
 - **Drawers** (`Drawer`): a drawer opens **on the right** over a dimmed backdrop, about two
   thirds of the window wide (66vw, at least 600px, at most the page); the trade chart's is
   wider, about three quarters (76vw, `width="wide"`), and Data's nearly all of it (96vw,
@@ -3293,6 +3318,12 @@ NIFTY tab                           Headlines minimised
     detail. Problems (gaps and logouts)
     by default, All events for the rest; a status line counts the gaps shown, their total
     length and how many were while the app was not running.
+- **Ops drawer** (`OpsDrawer`): what needs the admin's attention, from the health frame's `alerts`,
+  so it follows them while it is open. One block for each: what happened, what to do, the days
+  and tables not moved with the error of each, when it failed and when it is tried again (§9.4).
+  An alert cannot be dismissed: it goes when a move succeeds. Information is marked "Info" in a
+  plain frame: a file that did not match, and the last move that went well, with what it moved.
+  "No alerts." when there is neither.
 - **Config drawer** (`ConfigDrawer`, from Admin → Config): its header reads "Config  in
   force: v7 higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save
   until that minute comes. Three tabs:

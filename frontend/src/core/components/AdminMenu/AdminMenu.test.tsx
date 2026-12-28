@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import type { CtraderState, ParametersOut } from '../../api/types'
+import type { CtraderState, OpsAlertOut, ParametersOut } from '../../api/types'
 import { APP } from '../../../apps/full'
-import { makeHealth } from '../../test/fixtures'
+import { makeAlert, makeHealth } from '../../test/fixtures'
 import { FakeSocket } from '../../test/socket'
 import { AdminMenu } from './AdminMenu'
 
@@ -94,14 +94,21 @@ describe('AdminMenu', () => {
     return screen.getByRole('button', { name: 'Admin' })
   }
 
-  it('is a plain Admin button whose menu holds Config, Data, Logs, Upstox, cTrader and Latency', () => {
+  it('is a plain Admin button whose menu holds Config, Data, Logs, Ops, Upstox, cTrader and Latency', () => {
     const button = setup()
     expect(button).toHaveTextContent(/^Admin$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const items = screen.getAllByRole('menuitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data', 'Logs', 'Upstox', 'cTrader'])
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Config',
+      'Data',
+      'Logs',
+      'Ops',
+      'Upstox',
+      'cTrader',
+    ])
     expect(screen.getByRole('menuitemcheckbox', { name: 'Latency' })).toHaveAttribute(
       'aria-checked',
       'false',
@@ -156,6 +163,32 @@ describe('AdminMenu', () => {
     expect(await screen.findByText('Nothing logged at this level.')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('counts the alerts on the button and on Ops, which lists them until they go', () => {
+    const menu = (alerts: OpsAlertOut[]) => (
+      <AdminMenu
+        parameters={params}
+        effectiveFrom={null}
+        onSaved={vi.fn()}
+        latency={false}
+        onToggleLatency={vi.fn()}
+        health={makeHealth({ alerts })}
+      />
+    )
+    const { rerender } = render(menu([makeAlert(), makeAlert({ reason: 'stopped' })]))
+    fireEvent.click(screen.getByRole('button', { name: /^Admin.*2 alerts$/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Ops.*2 alerts$/ }))
+    expect(screen.getAllByTestId('ops-alert')).toHaveLength(2)
+
+    // information is in the pane, not in the number
+    rerender(menu([makeAlert({ level: 'info', reason: 'mismatch' })]))
+    expect(screen.getByRole('button', { name: 'Admin' })).toHaveTextContent(/^Admin$/)
+    expect(screen.getByTestId('ops-info')).toBeInTheDocument()
+
+    rerender(menu([])) // a health frame after a move that succeeded
+    expect(screen.getByRole('button', { name: 'Admin' })).toHaveTextContent(/^Admin$/)
+    expect(screen.getByRole('dialog', { name: 'Ops' })).toHaveTextContent('No alerts.')
   })
 
   it('opens the cTrader drawer from the menu', async () => {

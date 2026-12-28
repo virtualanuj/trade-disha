@@ -20,6 +20,7 @@ from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
+from tradedisha.core.ops_alerts import MoveDone, OpsAlert
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.users import Users
 
@@ -65,6 +66,9 @@ class AppState:
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)
     # each market's own hours, by its name; `clock` is the first one's (`/up`, spec §2.4)
     market_clocks: dict[str, MarketClock] = field(default_factory=dict)
+    # what the admin has to see to (the Ops pane); replaced whole, with `AlertsChanged`
+    alerts: list[OpsAlert] = field(default_factory=list)
+    move_done: MoveDone | None = None  # the last move that went well, since the app started
     # when the holiday list is next asked for, on the process's own timer
     _days_due: float = field(default=0.0, init=False, repr=False)
     # one start or swap at a time: two logins together must not both replace the session

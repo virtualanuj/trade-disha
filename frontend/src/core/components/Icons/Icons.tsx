@@ -62,6 +62,16 @@ export function LogsIcon() {
   )
 }
 
+/** the Admin menu's Ops pane: a bell */
+export function OpsIcon() {
+  return (
+    <Svg>
+      <path d="M8 2a3.75 3.75 0 0 0-3.75 3.75V9L3 11.5h10L11.75 9V5.75A3.75 3.75 0 0 0 8 2z" />
+      <path d="M6.75 13.75h2.5" />
+    </Svg>
+  )
+}
+
 /** the Admin menu's Config drawer: sliders */
 export function ConfigIcon() {
   return (

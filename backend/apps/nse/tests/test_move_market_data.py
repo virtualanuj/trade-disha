@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Callable
 from datetime import date, time, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +19,8 @@ from tradedisha.core.main import create_app, moves_days
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.day_files import DayFiles, day_span
 from tradedisha.core.store.db import connect, read_only
+from tradedisha.core.store.feed_events import FeedEventLog
+from tradedisha.core.store.move import Copied, move_days
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.app import accept_disclaimer, wait_until
 
@@ -113,6 +118,131 @@ def test_nothing_moves_before_the_time_and_the_configurations_time_wins(
     src = read_only(settings.db_path)
     assert TickStore(src).read_day(yesterday) == before
     src.close()
+
+
+FULL = "OSError: [Errno 28] No space left on device"
+
+
+class Moves:
+    """`move_days` in the app, its first attempts failing as told; the later ones are real."""
+
+    def __init__(self, *failing: Callable[[Callable[[Copied], None]], None]) -> None:
+        self.failing = list(failing)
+        self.asked = 0
+
+    async def __call__(
+        self,
+        conn: sqlite3.Connection,
+        db_path: Path,
+        before: date,
+        *,
+        memory_mb: int,
+        report: Callable[[Copied], None],
+    ) -> None:
+        self.asked += 1
+        if self.failing:
+            self.failing.pop(0)(report)
+            return
+        await move_days(conn, db_path, before, memory_mb=memory_mb, report=report)
+
+
+def raises(report: Callable[[Copied], None]) -> None:
+    raise RuntimeError("the copy could not be started")
+
+
+def disk_full(report: Callable[[Copied], None]) -> None:
+    report(Copied("bias_minutes", "2026-11-12", error=FULL, reason="disk_full"))
+    report(Copied("ticks", "2026-11-12", error=FULL, reason="disk_full"))
+
+
+def one_table_moved(report: Callable[[Copied], None]) -> None:
+    report(Copied("bias_minutes", "2026-11-12", 7))
+    disk_full(report)
+
+
+def moving_at_once(
+    settings: CoreSettings, monkeypatch: pytest.MonkeyPatch, moves: Moves, *, retry_s: float
+) -> CoreSettings:
+    monkeypatch.setattr(main, "MOVE_CHECK_S", 0.05)
+    monkeypatch.setattr(main, "MOVE_RETRY_S", retry_s)
+    monkeypatch.setattr(main, "move_days", moves)
+    return settings.model_copy(
+        update={"move_market_data": True, "move_market_data_time": time(0, 0)}
+    )
+
+
+def a_few_more_looks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wait until the app has looked at the time five times more."""
+    looks = 0
+    real = main.move_time
+
+    def counted(cfg: CoreSettings, params: ParameterSet) -> time:
+        nonlocal looks
+        looks += 1
+        return real(cfg, params)
+
+    monkeypatch.setattr(main, "move_time", counted)
+    wait_until(lambda: looks >= 5, what="a few more looks")
+
+
+def alerts(client: TestClient) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = client.get("/api/health").json()["alerts"]
+    return found
+
+
+@pytest.mark.parametrize("failure", [raises, disk_full, one_table_moved])
+def test_a_move_that_fails_is_tried_again_and_then_not_that_day(
+    settings: CoreSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Callable[[Callable[[Copied], None]], None],
+) -> None:
+    yesterday, before = yesterdays_ticks(settings)
+    moves = Moves(failure)
+    with TestClient(
+        create_app(moving_at_once(settings, monkeypatch, moves, retry_s=0.1))
+    ) as client:
+        wait_until(lambda: left(settings, yesterday) == 0, what="the second try", timeout=30)
+        wait_until(lambda: alerts(client) == [], what="the alert to go")
+        a_few_more_looks(monkeypatch)
+        assert moves.asked == 2
+        done = client.get("/api/health").json()["move_done"]["moved"]
+        first = {"day": "2026-11-12", "table": "bias_minutes", "rows": 7}
+        assert (first in done) == (failure is one_table_moved)  # an earlier try's day counts
+        assert {"day": yesterday.isoformat(), "table": "ticks", "rows": 50} in done
+
+    src = read_only(settings.db_path)
+    assert TickStore(src).read_day(yesterday) == before
+    src.close()
+
+
+def test_a_full_disk_is_one_alert_that_says_what_failed_and_when_the_next_try_is(
+    settings: CoreSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    moves = Moves(disk_full)
+    write = FeedEventLog.write
+
+    def full(self: FeedEventLog, ts: int, kind: str, detail: str, *, source: str = "core") -> None:
+        if kind == "market_data_move_failed":
+            raise sqlite3.OperationalError("database or disk is full")
+        write(self, ts, kind, detail, source=source)
+
+    monkeypatch.setattr(FeedEventLog, "write", full)  # the event cannot be written either
+    with TestClient(
+        create_app(moving_at_once(settings, monkeypatch, moves, retry_s=3600))
+    ) as client:
+        wait_until(lambda: alerts(client) != [], what="the alert")
+        (alert,) = alerts(client)
+        a_few_more_looks(monkeypatch)
+
+    assert (alert["level"], alert["reason"]) == ("alert", "disk_full")
+    assert alert["failed"] == [
+        {"day": "2026-11-12", "table": "bias_minutes", "error": FULL},
+        {"day": "2026-11-12", "table": "ticks", "error": FULL},
+    ]
+    assert alert["folder"].endswith("test.days")
+    assert alert["free_bytes"] > 0
+    assert alert["retry_ms"] >= alert["at_ms"] + 3_600_000
+    assert moves.asked == 1  # not before the retry's time
 
 
 def test_no_day_is_moved_in_a_replay_or_when_the_setting_is_off(settings: CoreSettings) -> None:

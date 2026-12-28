@@ -11,6 +11,18 @@ No release places a real order: there is no order code in TradeDisha.
 
 ## [Unreleased]
 
+### Added
+
+- A failed move of earlier days raises an alert: a number on the Admin button, and in the new Admin →
+  Ops what happened, what to do (make space on a full disk, for one) and when it is tried again. Ops also says when a move went well and what it
+  moved.
+
+### Changed
+
+- A move that fails is tried again every 30 minutes until it succeeds, not the next day.
+- The app looks for the day's move every 5 minutes instead of every 20 seconds, so it starts up to 5
+  minutes after its time, or after the app's start.
+
 ## [2.1.1] - 2026-12-28
 
 Earlier days' market data kept in a tenth of the disk, the books in a file of their own and

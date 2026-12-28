@@ -48,25 +48,26 @@ from tradedisha.core.connections.connector import (
     installed_connectors,
 )
 from tradedisha.core.disclaimer import Disclaimer
-from tradedisha.core.events import EventBus
+from tradedisha.core.events import AlertsChanged, EventBus
 from tradedisha.core.logs import setup_logging
 from tradedisha.core.market.days import MarketDays
 from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
+from tradedisha.core.ops_alerts import move_alerts, move_done
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.backup import keep_backing_up
 from tradedisha.core.store.day_files import configure as configure_day_files
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
-from tradedisha.core.store.feed_events import FeedEventLog
-from tradedisha.core.store.move import Copied, move_days
+from tradedisha.core.store.move import Copied, move_days, reason_of
 from tradedisha.core.users import UserError, Users
 
 log = logging.getLogger(__name__)
 
-MOVE_CHECK_S = 20.0  # how often the app looks for finished days to move (`move_earlier_days`)
+MOVE_CHECK_S = 300.0  # how often the app looks for finished days to move (`move_earlier_days`)
+MOVE_RETRY_S = 1800.0  # how long after a move that failed it is tried again
 NEW_DAY_CHECK_S = 30.0  # how often the app looks for a new day to start (`watch_new_day`)
 
 
@@ -277,50 +278,93 @@ def move_time(cfg: CoreSettings, params: ParameterSet) -> time:
     return cfg.move_market_data_time if saved is None else saved
 
 
+def next_try(at_ms: int, move_at: time) -> int:
+    """When a move that failed at `at_ms` is tried again: `MOVE_RETRY_S` later, or, past
+    midnight, not before the new day's move time."""
+    retry_ms = at_ms + int(MOVE_RETRY_S * 1000)
+    retry = ms_to_ist(retry_ms)
+    due = datetime.combine(retry.date(), move_at, tzinfo=IST)
+    return max(retry_ms, int(due.timestamp() * 1000))
+
+
+async def move_once(state: AppState, today: date) -> list[Copied]:
+    """One try at moving every day before `today`: each day moved, and what failed (with an
+    `error`). Each is logged and in `feed_events`; an event that cannot be written (the
+    disk is full) is left at the log."""
+    cfg = state.settings
+    feed_log = state.session.feed_log
+    heard: list[Copied] = []
+
+    def report(done: Copied) -> None:
+        heard.append(done)
+        what = f"day={done.day} table={done.table}"
+        if done.error is None:
+            log.info("market data moved: %s rows=%d", what, done.rows)
+            kind, detail = "market_data_moved", f"{what} rows={done.rows}"
+        else:
+            log.error("market data not moved: %s: %s", what, done.error)
+            kind, detail = "market_data_move_failed", f"{what} {done.error}"
+        try:
+            feed_log.write(epoch_ms_now(), kind, detail)
+        except sqlite3.Error:
+            log.exception("the feed event was not written: %s", detail)
+
+    try:
+        await move_days(
+            state.conn,
+            cfg.db_path.resolve(),
+            today,
+            memory_mb=cfg.day_files_memory_mb,
+            report=report,
+        )
+    except Exception as exc:
+        log.exception("the move of earlier days' market data failed; they stay in SQLite")
+        said = f"{type(exc).__name__}: {exc}"
+        heard.append(Copied("", today.isoformat(), error=said, reason=reason_of(exc)))
+    return heard
+
+
 async def move_earlier_days(state: AppState) -> None:
     """Move each finished day's market data out of the database into its day file (spec
     §9.4): once an IST day of the wall clock, from `move_time` on, so an app started later
     moves at its start; and only once the session has started, so never beside a start's own
     settlement of the days it missed. The copy runs in a process of its own; a day that fails
-    stays where it is and is tried at the next move. Never in a replay, whose days are another
-    time's."""
+    stays where it is, is an alert in the Ops pane, and is tried again `MOVE_RETRY_S` later,
+    until a move succeeds. Never in a replay, whose days are another time's."""
     cfg = state.settings
     if not moves_days(cfg):
         return
     done_for: date | None = None
+    moved: list[Copied] = []  # by the day's tries so far
+    retry_ms = 0  # on the wall clock, which a sleeping computer does not stop
     while True:
         await asyncio.sleep(MOVE_CHECK_S)
-        session = state.session
-        now = ms_to_ist(epoch_ms_now())
+        now_ms = epoch_ms_now()
+        now = ms_to_ist(now_ms)
         today = now.date()
+        move_at = move_time(cfg, state.params.params)
         if (
-            not session.started
+            not state.session.started
             or done_for == today
-            or now.time() < move_time(cfg, state.params.params)
+            or now.time() < move_at
+            or now_ms < retry_ms
         ):
             continue
-        done_for = today
-        feed_log = session.feed_log
-
-        def report(done: Copied, feed_log: FeedEventLog = feed_log) -> None:
-            what = f"day={done.day} table={done.table}"
-            if done.error is None:
-                log.info("market data moved: %s rows=%d", what, done.rows)
-                feed_log.write(epoch_ms_now(), "market_data_moved", f"{what} rows={done.rows}")
-            else:
-                log.error("market data not moved: %s: %s", what, done.error)
-                feed_log.write(epoch_ms_now(), "market_data_move_failed", f"{what} {done.error}")
-
-        try:
-            await move_days(
-                state.conn,
-                cfg.db_path.resolve(),
-                today,
-                memory_mb=cfg.day_files_memory_mb,
-                report=report,
-            )
-        except Exception:
-            log.exception("the move of earlier days' market data failed; they stay in SQLite")
+        heard = await move_once(state, today)
+        failures = [c for c in heard if c.error is not None]
+        moved += [c for c in heard if c.error is None]
+        ended = epoch_ms_now()
+        if failures:
+            retry_ms = next_try(ended, move_at)
+            log.warning("the move is tried again from %s", f"{ms_to_ist(retry_ms):%d/%m %H:%M}")
+            state.move_done = None
+        else:
+            done_for = today
+            if moved:  # nothing to move is no news
+                state.move_done = move_done(moved, at_ms=ended)
+            moved = []
+        state.alerts = move_alerts(failures, cfg.db_path.resolve(), at_ms=ended, retry_ms=retry_ms)
+        await state.events.publish(AlertsChanged())
 
 
 async def watch_new_day(state: AppState) -> None:

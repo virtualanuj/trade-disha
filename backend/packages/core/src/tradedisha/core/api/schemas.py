@@ -66,6 +66,44 @@ class SharesStatusOut(BaseModel):
     session: str | None = None  # of the shares with a closing auction (spec §8.16)
 
 
+class NotMovedOut(BaseModel):
+    """One day (ISO) of one table still in the database; both None: the whole move failed."""
+
+    day: str | None
+    table: str | None
+    error: str
+
+
+class OpsAlertOut(BaseModel):
+    """One thing for the admin to do (`level` alert) or to know (info), in the Ops pane
+    (spec §9.4): `reason` is disk_full,
+    not_writable, memory, mismatch, stopped or other; `free_bytes` is the disk's when the
+    move ended, and the next try is at the first look from `retry_ms` on."""
+
+    level: str
+    reason: str
+    failed: list[NotMovedOut]
+    folder: str
+    free_bytes: int | None
+    at_ms: int
+    retry_ms: int
+
+
+class MovedOut(BaseModel):
+    """One day (ISO) of one table now in its day file."""
+
+    day: str
+    table: str
+    rows: int
+
+
+class MoveDoneOut(BaseModel):
+    """The last move of earlier days that went well, and what it moved."""
+
+    at_ms: int
+    moved: list[MovedOut]
+
+
 class HealthResponse(BaseModel):
     """`/health`, the `health` frame and `hello`'s health. `market_status` and `now_ms` are
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
@@ -91,6 +129,8 @@ class HealthResponse(BaseModel):
     shares: SharesStatusOut | None = None  # the shares market's, in an app that has it
     serves_frontend: bool = False
     modules: list[str] = []  # the app's markets, in its order
+    alerts: list[OpsAlertOut] = []  # what the admin has to see to; empty when all is well
+    move_done: MoveDoneOut | None = None  # None: nothing moved since the app started
 
 
 class InstrumentOut(BaseModel):

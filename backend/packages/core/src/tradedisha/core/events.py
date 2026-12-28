@@ -67,6 +67,12 @@ class CandlesRepaired:
     market: str  # nse, mcx or spot
 
 
+@dataclass(frozen=True)
+class AlertsChanged:
+    """What the Ops pane shows changed (`AppState.alerts`, `move_done`): the health frame
+    follows."""
+
+
 Event = (
     FeedHealthChanged
     | AuthChanged
@@ -76,6 +82,7 @@ Event = (
     | NewsChanged
     | SessionReplaced
     | CandlesRepaired
+    | AlertsChanged
 )
 E = TypeVar("E", bound=Event)
 Handler = Callable[[Any], Awaitable[None] | None]

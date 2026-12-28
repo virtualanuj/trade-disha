@@ -1,15 +1,17 @@
 """The move of earlier days out of SQLite: copied, checked, then deleted (spec §9.4)."""
 
+import errno
 import sqlite3
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store import day_files
 from tradedisha.core.store.day_files import DayFiles
-from tradedisha.core.store.db import connect
+from tradedisha.core.store.db import connect, read_only
 from tradedisha.core.store.move import (
     Copied,
     copy_days,
@@ -17,6 +19,7 @@ from tradedisha.core.store.move import (
     delete_day,
     move_days,
     pending,
+    reason_of,
 )
 from tradedisha.core.store.owners import delete_groups, read_groups
 from tradedisha.core.store.ticks import TickStore, TickTable
@@ -96,8 +99,70 @@ def test_a_day_that_cannot_be_copied_is_reported_and_the_others_go_on(
     done = {(c.table, c.day): c for c in copy_days(conn, D3)}
 
     assert done["ticks", "2026-11-12"].error == "DayFileError: the disk is full"
+    assert done["ticks", "2026-11-12"].reason == "mismatch"
     assert done["ticks", "2026-11-13"].rows == 4
     assert not DayFiles.of(conn, "ticks").has(D1)
+
+
+def test_a_day_duckdb_cannot_write_is_reported_and_the_others_go_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn = connect(tmp_path / "t.sqlite")
+    _fill(conn, "ticks", D1, D2)
+    write = DayFiles.write
+
+    def full_on_d1(self: DayFiles, src: sqlite3.Connection, day: date) -> int:
+        if day == D1:
+            raise duckdb.IOException("IO Error: Could not write file: No space left on device")
+        return write(self, src, day)
+
+    monkeypatch.setattr(DayFiles, "write", full_on_d1)
+
+    done = {(c.table, c.day): c for c in copy_days(conn, D3)}
+
+    assert done["ticks", "2026-11-12"].reason == "disk_full"
+    assert done["bias_minutes", "2026-11-12"].reason == "disk_full"
+    assert done["ticks", "2026-11-13"] == Copied("ticks", "2026-11-13", 4)
+
+
+@pytest.mark.parametrize(
+    ("exc", "reason"),
+    [
+        (OSError(errno.ENOSPC, "No space left on device"), "disk_full"),
+        (OSError(errno.EDQUOT, "Disc quota exceeded"), "disk_full"),
+        (PermissionError(errno.EACCES, "Permission denied"), "not_writable"),
+        (OSError(errno.EROFS, "Read-only file system"), "not_writable"),
+        (duckdb.IOException("IO Error: No space left on device"), "disk_full"),
+        (duckdb.IOException("IO Error: Cannot open file: Permission denied"), "not_writable"),
+        (duckdb.OutOfMemoryException("Out of Memory Error: could not allocate"), "memory"),
+        (duckdb.OutOfMemoryException("failed to offload: No space left on device"), "disk_full"),
+        (MemoryError(), "memory"),
+        (day_files.DayFileError("row 3 differs"), "mismatch"),
+        (OSError(errno.EIO, "Input/output error"), "other"),
+        (sqlite3.OperationalError("database is locked"), "other"),
+        (ValueError("no"), "other"),
+    ],
+)
+def test_the_reason_says_what_the_admin_can_do(exc: Exception, reason: str) -> None:
+    assert reason_of(exc) == reason
+
+
+def test_sqlites_own_full_and_read_only_errors_have_their_reasons(tmp_path: Path) -> None:
+    db = tmp_path / "t.sqlite"
+    connect(db).close()
+    small = sqlite3.connect(tmp_path / "small.sqlite")
+    small.execute("PRAGMA max_page_count = 2")
+    small.execute("CREATE TABLE t (x)")
+    with pytest.raises(sqlite3.OperationalError) as full:
+        small.execute("INSERT INTO t VALUES (zeroblob(100000))")
+    small.close()
+    assert reason_of(full.value) == "disk_full"
+
+    src = read_only(db)
+    with pytest.raises(sqlite3.OperationalError) as closed:
+        src.execute("CREATE TABLE t (x)")
+    src.close()
+    assert reason_of(closed.value) == "not_writable"
 
 
 async def test_a_day_is_deleted_in_batches_and_read_from_its_file_after(tmp_path: Path) -> None:
@@ -154,6 +219,16 @@ async def test_a_move_stopped_before_its_delete_is_finished_by_the_next(tmp_path
 
     assert [(c.table, c.error) for c in heard] == [("bias_minutes", None), ("ticks", None)]
     assert _rows(conn, "ticks") == 4
+
+
+async def test_a_copy_process_that_ends_badly_is_reported(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "t.sqlite")
+    heard: list[Copied] = []
+
+    await move_days(conn, tmp_path / "missing.sqlite", D3, memory_mb=128, report=heard.append)
+
+    (ended,) = heard
+    assert (ended.table, ended.reason) == ("", "stopped")
 
 
 async def test_a_prune_counts_and_deletes_a_moved_days_keys(tmp_path: Path) -> None:

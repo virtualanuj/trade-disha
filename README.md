@@ -107,7 +107,7 @@ that read it. What follows is the full app.
   and light themes; DD/MM/YYYY dates.
   - The top bar has the market and feed status, the open tab's prices (marked at the day's
     high or low and on a fast 5-minute move), Dashboard and Trade, the Admin menu (Config,
-    Data, Logs, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
+    Data, Logs, Ops, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
     rates runs under it, and a banner says why the screen isn't live.
   - The option chain shows the current or the next expiry, with open interest or the greeks.
     Its chart button draws the ten middle strikes over the expiry week, or one day of it,
@@ -413,7 +413,8 @@ Each finished day's ticks and bias minutes are moved out of the recorded file in
 size, read through DuckDB. The app does it by itself once a day at 08:00 IST, or at its start when that is later
 (`TRADEDISHA_MOVE_MARKET_DATA_TIME`, or `storage.move_time` in Admin → Config, which wins), each row
 compared before its day is deleted from SQLite, and reads earlier days from there (a trade's
-chart, a replay, the tools). `TRADEDISHA_MOVE_MARKET_DATA=false` keeps every day in SQLite. A
+chart, a replay, the tools). A move that fails is tried again every 30 minutes; meanwhile the Admin
+button shows a number, and Admin → Ops says what to do (free space on a full disk, for one). `TRADEDISHA_MOVE_MARKET_DATA=false` keeps every day in SQLite. A
 copy of a database is its two files and that folder.
 
 A database made before the two files runs as it is, without backups, until `make split`

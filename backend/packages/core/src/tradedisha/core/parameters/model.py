@@ -133,7 +133,7 @@ class Storage(BaseModel):
             "When the days before today are moved out of the database into day files, IST; "
             "an app started later moves them at its start. Empty, the time in the .env file "
             "(TRADEDISHA_MOVE_MARKET_DATA_TIME, 08:00 unless set) is used. A change applies "
-            "as soon as it is saved, to a day not yet moved."
+            "within five minutes of being saved, to a day not yet moved."
         ),
     )
 

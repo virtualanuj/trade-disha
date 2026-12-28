@@ -4209,6 +4209,28 @@ into a Parquet file a tenth of the size and read from there, through DuckDB, by 
 day moved, the Data drawer shows the database small and "Earlier days" beside it, a trade's chart
 of a moved day opens, and a replay of a moved day plays.
 
+## Milestone E119 — A failed move is tried again, and says what to do (28/12/2026, enhancement 119)
+
+**Goal:** a move of earlier days that fails does not wait for the next day, and the admin sees what
+to do about it without opening the log.
+
+- **The loop** (`core:main.py:move_earlier_days`): a look every 300 s (`MOVE_CHECK_S`); the day is
+  done only after a move in which nothing failed, else it is tried again 30 minutes on
+  (`MOVE_RETRY_S`, `next_try`). A feed event that cannot be written no longer ends the move.
+- **Reasons** (`core:store/move.py:reason_of`): disk_full, not_writable, memory, mismatch, stopped,
+  other; found in the copy's process and sent with the day. A DuckDB error fails its day alone.
+- **Alerts** (`core:ops_alerts.py`, `AppState.alerts`, `AlertsChanged`): one for each reason, in
+  `/health` and the `health` frame.
+- **Information** (`level` info, `AppState.move_done`): a file that did not match, and the last move
+  that went well with what it moved; in the pane, not in the number.
+- **Page:** the number on the Admin button and on Ops; the Ops drawer.
+- **Tests:** each reason from the errors of the system, SQLite and DuckDB; the second try after a
+  raise and after a failed day, and none after a success or before its time; a full disk that cannot
+  write its feed event either; the count and the pane following the health frame.
+
+**Demo:** with the disk full the Admin button shows 1 and Ops says to free space; with space made,
+the next try moves the day and the number goes.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

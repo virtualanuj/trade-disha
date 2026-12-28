@@ -12,6 +12,7 @@ import type {
   HelloPayload,
   LiveLevelsOut,
   NewsOut,
+  OpsAlertOut,
   OutcomeOut,
   OverlayOut,
   QuoteOut,
@@ -170,6 +171,21 @@ export function makeNews(items: HeadlineOut[] = [], over: Partial<NewsOut> = {})
   }
 }
 
+/** A full disk that kept one day's ticks in the database: failed at 08:05, 28/12/2026. */
+export function makeAlert(over: Partial<OpsAlertOut> = {}): OpsAlertOut {
+  const at = Date.UTC(2026, 11, 28, 2, 35)
+  return {
+    level: 'alert',
+    reason: 'disk_full',
+    failed: [{ day: '2026-12-26', table: 'ticks', error: 'OSError: No space left on device' }],
+    folder: '/home/data/live.days',
+    free_bytes: 1_048_576,
+    at_ms: at,
+    retry_ms: at + 30 * MIN,
+    ...over,
+  }
+}
+
 /** The backend's health on the synthetic feed, all well, running the full app's markets. */
 export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
   return {
@@ -194,6 +210,8 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
     replay_day: null,
     feed_live: true,
     banner: null,
+    alerts: [],
+    move_done: null,
     serves_frontend: false,
     modules: ['nse', 'shares', 'bullion', 'macro', 'trade'],
     ...over,

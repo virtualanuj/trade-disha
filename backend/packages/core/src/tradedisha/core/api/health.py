@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from fastapi import APIRouter
 
 from tradedisha.core import __version__
@@ -103,6 +105,8 @@ def build_health(state: AppState) -> HealthResponse:
         "banner": status_banner(state),
         "serves_frontend": serves_frontend(state.settings),
         "modules": [m.name for m in s.modules],
+        "alerts": [asdict(a) for a in state.alerts],
+        "move_done": asdict(state.move_done) if state.move_done else None,
     }
     return HealthResponse.model_validate(body | market_parts(state))
 
