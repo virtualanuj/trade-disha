@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The live app's updater as a launchd agent (deploy/mac/live.sh install fills in the @...@):
+     every five minutes, and at once when the page leaves a request, it carries out what was
+     asked and writes what the app is told of its updates. A job of its own, so the app's
+     restart does not end it. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>@LABEL@.updates</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>@HOME@/live</string>
+        <string>tick</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>TRADEDISHA_HOME</key><string>@HOME@</string>
+        <key>PATH</key><string>@PATH@</string>
+    </dict>
+    <key>WorkingDirectory</key><string>@HOME@</string>
+    <key>RunAtLoad</key><true/>
+    <key>StartInterval</key><integer>300</integer>
+    <key>QueueDirectories</key>
+    <array><string>@HOME@/requests</string></array>
+    <key>ThrottleInterval</key><integer>10</integer>
+    <key>StandardOutPath</key><string>@HOME@/data/logs/updates.log</string>
+    <key>StandardErrorPath</key><string>@HOME@/data/logs/updates.log</string>
+</dict>
+</plist>

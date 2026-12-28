@@ -1,4 +1,4 @@
-.PHONY: live-app live-install live-logs live-start live-status live-stop release releases rollback try accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev move-market-data setup split start test user-add user-list user-new user-remove user-reset
+.PHONY: live-check live-app live-install live-logs live-start live-status live-stop release releases rollback try accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev move-market-data setup split start test user-add user-list user-new user-remove user-reset
 
 # APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
@@ -48,6 +48,9 @@ rollback:       ## the live app back to the release before (TO=<release> a named
 
 releases:       ## the live app's releases, and which runs
 	@$(LIVE) list
+
+live-check:     ## do what the page asked for and look for updates now (the updater does it every 5 minutes)
+	@$(LIVE) tick
 
 live-status live-logs live-start live-stop live-install:  ## the live app: what runs, its console, start, stop, the service
 	@$(LIVE) $(subst live-,,$@)

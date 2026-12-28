@@ -9,7 +9,7 @@ import sqlite3
 from collections.abc import AsyncIterator, Coroutine, Mapping
 from datetime import date, datetime, time
 from importlib.metadata import PackageNotFoundError, version
-from typing import cast
+from typing import cast, get_args
 
 import uvicorn
 from fastapi import Depends, FastAPI
@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from tradedisha.core.api.analysis import router as analysis_router
+from tradedisha.core.api.app_info import router as app_info_router
 from tradedisha.core.api.data import router as data_router
 from tradedisha.core.api.deps import require_disclaimer
 from tradedisha.core.api.disclaimer import router as disclaimer_router
@@ -48,7 +49,7 @@ from tradedisha.core.connections.connector import (
     installed_connectors,
 )
 from tradedisha.core.disclaimer import Disclaimer
-from tradedisha.core.events import AlertsChanged, EventBus
+from tradedisha.core.events import AlertsChanged, EventBus, UpdatesChanged
 from tradedisha.core.logs import setup_logging
 from tradedisha.core.market.days import MarketDays
 from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
@@ -62,10 +63,12 @@ from tradedisha.core.store.backup import keep_backing_up
 from tradedisha.core.store.day_files import configure as configure_day_files
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
 from tradedisha.core.store.move import Copied, move_days, reason_of
+from tradedisha.core.updates import Kind, request_file
 from tradedisha.core.users import UserError, Users
 
 log = logging.getLogger(__name__)
 
+UPDATES_LOOK_S = 30.0  # how often the app looks at what its deployment wrote (`watch_updates`)
 MOVE_CHECK_S = 300.0  # how often the app looks for finished days to move (`move_earlier_days`)
 MOVE_RETRY_S = 1800.0  # how long after a move that failed it is tried again
 NEW_DAY_CHECK_S = 30.0  # how often the app looks for a new day to start (`watch_new_day`)
@@ -367,6 +370,29 @@ async def move_earlier_days(state: AppState) -> None:
         await state.events.publish(AlertsChanged())
 
 
+def updates_stamp(cfg: CoreSettings) -> tuple[int, ...]:
+    """When the deployment's file and the page's requests last changed; 0 for one not there."""
+    files = (cfg.updates_file, *(request_file(cfg.requests_dir, k) for k in get_args(Kind)))
+    stamps = []
+    for f in files:
+        try:
+            stamps.append(f.stat().st_mtime_ns)
+        except OSError:
+            stamps.append(0)
+    return tuple(stamps)
+
+
+async def watch_updates(state: AppState) -> None:
+    """Tell the pages when what is known of the app's updates changes (spec §2.6)."""
+    seen = updates_stamp(state.settings)
+    while True:
+        await asyncio.sleep(UPDATES_LOOK_S)
+        now = updates_stamp(state.settings)
+        if now != seen:
+            seen = now
+            await state.events.publish(UpdatesChanged())
+
+
 async def watch_new_day(state: AppState) -> None:
     """Keep the holiday list current (`AppState.refresh_market_days`) and, on a lasting token,
     start each new day (`AppState.renew_session`), trying again after a failure. The daily
@@ -489,6 +515,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
                 beside(watch_new_day(state), "new-day"),  # ends before the rest stops
                 beside(back_up_books(cfg), "backup"),
                 beside(move_earlier_days(state), "move-days"),
+                beside(watch_updates(state), "updates"),
             ):
                 yield
         finally:
@@ -525,6 +552,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         analysis_router,
         signals_router,
         data_router,
+        app_info_router,
         logs_router,
         quotes_router,
     )

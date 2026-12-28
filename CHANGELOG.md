@@ -28,6 +28,10 @@ No release places a real order: there is no order code in TradeDisha.
   app has a home of its own (`~/apps/tradedisha`) and a launchd service (docs/deploy.md, Part 5).
   `make try` runs a change from source on a recorded day, with nothing built.
 - An open page reloads itself after a release.
+- Admin → App says which app runs, its version and what the last five updates brought, with the
+  changelog. Where the app is set up for it (docs/deploy.md, Part 5), "Update" shows on the Admin
+  button when new commits are on GitHub, Upgrade installs them and Roll back returns to the release
+  before; both ask first while a market is open.
 
 ### Changed
 

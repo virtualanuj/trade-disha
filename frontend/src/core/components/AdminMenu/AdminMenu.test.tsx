@@ -2,8 +2,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { CtraderState, OpsAlertOut, ParametersOut } from '../../api/types'
 import { APP } from '../../../apps/full'
-import { makeAlert, makeHealth } from '../../test/fixtures'
+import { makeAlert, makeAppInfo, makeHealth } from '../../test/fixtures'
 import { FakeSocket } from '../../test/socket'
+import { fetchApp } from '../../api/client'
 import { AdminMenu } from './AdminMenu'
 
 vi.mock('../../api/client', async (importOriginal) => {
@@ -11,6 +12,7 @@ vi.mock('../../api/client', async (importOriginal) => {
   return {
     ...real,
     fetchParameterSchema: vi.fn().mockResolvedValue([]),
+    fetchApp: vi.fn(),
     fetchDisk: vi.fn().mockResolvedValue({
       folder: '/home/data',
       total_bytes: 1_048_576,
@@ -105,7 +107,7 @@ describe('AdminMenu', () => {
     return screen.getByRole('button', { name: 'Admin' })
   }
 
-  it('is a plain Admin button whose menu holds Config, Live Feeds, Storage, Logs, Ops, Upstox, cTrader and Latency', () => {
+  it('is a plain Admin button whose menu holds Config, Live Feeds, Storage, Logs, Ops, App, Upstox, cTrader and Latency', () => {
     const button = setup()
     expect(button).toHaveTextContent(/^Admin$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -118,6 +120,7 @@ describe('AdminMenu', () => {
       'Storage',
       'Logs',
       'Ops',
+      'App',
       'Upstox',
       'cTrader',
     ])
@@ -208,6 +211,30 @@ describe('AdminMenu', () => {
     rerender(menu([])) // a health frame after a move that succeeded
     expect(screen.getByRole('button', { name: 'Admin' })).toHaveTextContent(/^Admin$/)
     expect(screen.getByRole('dialog', { name: 'Ops' })).toHaveTextContent('No alerts.')
+  })
+
+  it('marks the button and App while an update waits, and App opens its pane', async () => {
+    vi.mocked(fetchApp).mockResolvedValue(makeAppInfo())
+    const menu = (update: 'none' | 'available' | 'failed') => (
+      <AdminMenu
+        parameters={params}
+        effectiveFrom={null}
+        onSaved={vi.fn()}
+        latency={false}
+        onToggleLatency={vi.fn()}
+        health={makeHealth({ update })}
+      />
+    )
+    const { rerender } = render(menu('available'))
+    fireEvent.click(screen.getByRole('button', { name: /^Admin.*Update$/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^App.*Update$/ }))
+    const pane = within(await screen.findByRole('dialog', { name: 'App' }))
+    expect(await pane.findByRole('button', { name: 'Upgrade to abc1234' })).toBeInTheDocument()
+
+    rerender(menu('failed'))
+    expect(screen.getByTestId('update-mark')).toHaveTextContent('Update failed')
+    rerender(menu('none'))
+    expect(screen.queryByTestId('update-mark')).not.toBeInTheDocument()
   })
 
   it('opens the cTrader drawer from the menu', async () => {

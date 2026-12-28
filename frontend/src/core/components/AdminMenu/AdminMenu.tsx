@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { HealthResponse, OpsAlertOut, ParametersOut } from '../../api/types'
+import type { HealthResponse, OpsAlertOut, ParametersOut, UpdateState } from '../../api/types'
 import type { ToolEntry } from '../../lib/modules'
 import { toolClass } from '../../lib/toolbar'
+import { AppDrawer } from '../AppDrawer/AppDrawer'
 import { ConfigDrawer } from '../ConfigDrawer/ConfigDrawer'
 import {
   AdminIcon,
+  AppIcon,
   ConfigIcon,
   LatencyIcon,
   LiveFeedsIcon,
@@ -27,6 +29,7 @@ const CORE_NAMES: Readonly<Record<string, string>> = {
   storage: 'Storage',
   logs: 'Logs',
   ops: 'Ops',
+  app: 'App',
 }
 
 interface Props {
@@ -54,9 +57,10 @@ const ITEM =
   'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-fg hover:bg-bg-row disabled:opacity-50 disabled:hover:bg-transparent'
 
 /**
- * The top bar's Admin menu: Config, Live Feeds, Storage, Logs, Ops and the connectors' entries (Upstox,
+ * The top bar's Admin menu: Config, Live Feeds, Storage, Logs, Ops, App and the connectors' entries (Upstox,
  * cTrader), each a right-hand drawer, and Latency, which turns the latency overlay on or off (ticked
- * while it is on). A plain button, with the number of Ops alerts while there are any; the version in force and when a save applies are in the
+ * while it is on). A plain button, with the number of Ops alerts while there are any and "Update"
+ * while one waits for the app (spec §2.6); the version in force and when a save applies are in the
  * Config drawer.
  */
 export function AdminMenu(props: Props) {
@@ -65,6 +69,7 @@ export function AdminMenu(props: Props) {
   const alerts = health?.alerts ?? NO_ALERTS
   /** what there is something to do about: information is in the pane alone */
   const toDo = alerts.filter((a) => a.level === 'alert').length
+  const update = health?.update ?? 'none'
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -128,6 +133,7 @@ export function AdminMenu(props: Props) {
         <AdminIcon />
         Admin
         <AlertCount n={toDo} />
+        <UpdateMark state={update} />
       </button>
       {menu ? (
         // above an open drawer and its backdrop (z-30, z-40), which it hangs over: with
@@ -194,6 +200,18 @@ export function AdminMenu(props: Props) {
             Ops
             <AlertCount n={toDo} />
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={ITEM}
+            onClick={() => {
+              choose('app')
+            }}
+          >
+            <AppIcon />
+            App
+            <UpdateMark state={update} />
+          </button>
           {tools.map((t) => (
             <button
               key={t.id}
@@ -242,8 +260,30 @@ export function AdminMenu(props: Props) {
       {open === 'ops' ? (
         <OpsDrawer alerts={alerts} done={health?.move_done ?? null} onClose={close} />
       ) : null}
+      {open === 'app' ? <AppDrawer update={update} onClose={close} /> : null}
       {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
     </div>
+  )
+}
+
+const MARKS: Readonly<Record<UpdateState, { text: string; tone: string } | null>> = {
+  none: null,
+  available: { text: 'Update', tone: 'bg-accent' },
+  upgrading: { text: 'Updating', tone: 'bg-accent' },
+  failed: { text: 'Update failed', tone: 'bg-bear' },
+}
+
+/** an update for the app waits, is being installed, or failed; nothing otherwise */
+function UpdateMark({ state }: { state: UpdateState }) {
+  const mark = MARKS[state]
+  if (mark === null) return null
+  return (
+    <span
+      className={`rounded-full px-1.5 text-[10px] leading-4 font-semibold text-bg ${mark.tone}`}
+      data-testid="update-mark"
+    >
+      {mark.text}
+    </span>
   )
 }
 

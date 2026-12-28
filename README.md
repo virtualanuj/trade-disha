@@ -108,7 +108,7 @@ that read it. What follows is the full app.
   and light themes; DD/MM/YYYY dates.
   - The top bar has the market and feed status, the open tab's prices (marked at the day's
     high or low and on a fast 5-minute move), Dashboard and Trade, the Admin menu (Config,
-    Live Feeds, Storage, Logs, Ops, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
+    Live Feeds, Storage, Logs, Ops, App, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
     rates runs under it, and a banner says why the screen isn't live.
   - The option chain shows the current or the next expiry, with open interest or the greeks.
     Its chart button draws the ten middle strikes over the expiry week, or one day of it,
@@ -287,6 +287,9 @@ make release               # the last commit onto the live app; it restarts in s
 make rollback              # back to the release before
 make try DAY=2026-12-24    # a change from source on a recorded day, with nothing built
 ```
+
+Or push the commit and upgrade from the page: Admin → App shows which app runs, its version and the
+last updates, marks the Admin button when GitHub has new commits, and has Upgrade and Roll back.
 
 The day's disclaimer can also be accepted without the page, by a script or when the page will not
 let you in, with the app running or stopped:

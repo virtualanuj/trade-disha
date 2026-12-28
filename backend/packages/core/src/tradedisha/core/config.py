@@ -71,6 +71,12 @@ class CoreSettings(BaseSettings):
     """Serve the built web app from the backend (`make start` sets this)."""
     reload: bool = True
     """Restart the dev server when backend code changes."""
+    updates_file: Path = Path("updates.json")
+    """Where whatever deploys the app writes what it knows of its updates: what runs, what is
+    available, the last ones. With no such file the app shows no updates."""
+    requests_dir: Path = Path("requests")
+    """Where the app leaves an upgrade or a rollback asked for from the page, for whatever
+    deploys it to carry out. The app itself replaces nothing."""
     build: str = ""
     """Which build of the app this is, set by a bundle's `run.sh`. An open page that was
     served by another build reloads itself. Empty when run from source."""

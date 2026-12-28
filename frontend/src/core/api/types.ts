@@ -128,6 +128,95 @@ export interface HealthResponse {
   alerts: OpsAlertOut[]
   /** null: nothing moved since the app started */
   move_done: MoveDoneOut | null
+  /** the app's updates (spec §2.6): `none` where no deployment tells of them */
+  update: UpdateState
+}
+
+export type UpdateState = 'none' | 'available' | 'upgrading' | 'failed'
+
+/** one commit of an update that is waiting */
+export interface CommitOut {
+  commit: string
+  title: string
+  author: string
+  at_ms: number
+}
+
+/** the release that runs; `version` is the last release's name and the commits past it */
+export interface RunningOut {
+  release: string
+  commit: string
+  at_ms: number
+  version: string
+}
+
+/** an update that went live, and the titles of the commits it brought */
+export interface UpdateOut {
+  release: string
+  commit: string
+  at_ms: number
+  titles: string[]
+}
+
+/** a section of the changelog: Unreleased, or a release with its date (ISO) */
+export interface ChangelogSectionOut {
+  name: string
+  date: string | null
+  text: string
+}
+
+/** the last upgrade or rollback asked for from the page: `running`, or `failed` and why */
+export interface UpdateActionOut {
+  kind: string
+  state: string
+  at_ms: number
+  message: string
+}
+
+export interface RollbackToOut {
+  release: string
+  commit: string
+}
+
+/** a request left and not yet taken up */
+export interface UpdateRequestOut {
+  kind: string
+  at_ms: number
+}
+
+/** what the app's deployment says of its updates */
+export interface UpdatesOut {
+  checked_ms: number
+  error: string | null
+  running: RunningOut | null
+  available: CommitOut[]
+  /** the commit an upgrade installs; null when none may be */
+  target: string | null
+  /** commits that run and the source lacks: no upgrade is offered */
+  ahead: number
+  /** the update changes the database and cannot be rolled back */
+  migrates: boolean
+  history: UpdateOut[]
+  changelog: ChangelogSectionOut[]
+  action: UpdateActionOut | null
+  rollback: RollbackToOut | null
+}
+
+/** Admin → App: which app this is, its build and its updates (null where nothing tells of them) */
+export interface AppInfoOut {
+  app: string
+  markets: string[]
+  features: string[]
+  connectors: string[]
+  version: string
+  build: string
+  /** the markets a restart would leave a gap in */
+  open_markets: string[]
+  updates: UpdatesOut | null
+  pending: UpdateRequestOut | null
+  /** why the button cannot be pressed now; null when it can */
+  upgrade_refusal: string | null
+  rollback_refusal: string | null
 }
 
 export interface HopOut {

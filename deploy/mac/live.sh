@@ -1,26 +1,36 @@
 #!/usr/bin/env bash
-# The live app on this Mac (docs/deploy.md, Part 5): its home, its releases and its service.
+# The live app on this Mac (docs/deploy.md, Part 5): its home, its releases and its services.
 #
-#   live.sh release [COMMIT] [APP]   build a commit (HEAD) as a new release and switch to it
+#   live.sh release [COMMIT] [APP]   build a commit of the working folder (HEAD), pushed or
+#                                    not, as a new release and switch to it
 #   live.sh app APP                  switch the app (full, nse, shares, bullion, nse,shares) at
 #                                    the commit that runs, building its bundle if it is not there
 #   live.sh rollback [RELEASE]       back to the release that ran before, or a named one
+#   live.sh tick                     what the page asked for (an upgrade to the source's main, a
+#                                    rollback), then look at the source and write updates.json
 #   live.sh list | status | logs | start | stop | restart
-#   live.sh install | uninstall      the launchd service that keeps it running
+#   live.sh install | uninstall      the two launchd agents: the app, and the updater (tick)
 #
 # The home is TRADEDISHA_HOME, else ~/apps/tradedisha: .env, config/, data/ (the machine's state),
 # releases/<time>-<commit>/<app>/ (a bundle of scripts/build.sh each), current -> the one that
-# runs, build/ (a git worktree the releases are built in, so uncommitted work never goes live).
+# runs, build/ (a clone of the source, GitHub's, that the releases are built in, so uncommitted
+# work never goes live), updates.json and requests/ (what the app reads and writes, spec §2.6).
 # YES=1 answers the questions (a restart while a market is open).
 set -euo pipefail
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 home="${TRADEDISHA_HOME:-$HOME/apps/tradedisha}"
 label="${TRADEDISHA_SERVICE:-com.tradedisha.live}"
-plist="$HOME/Library/LaunchAgents/$label.plist"
-keep="${KEEP:-5}"
-mkdir -p "$home/releases" "$home/data/logs"
+agents="$HOME/Library/LaunchAgents"
+plist="$agents/$label.plist"
+updater="$agents/$label.updates.plist"
+keep="${KEEP:-6}"
+stale_s=600 # a request older than this is not acted on (a Mac that slept)
+mkdir -p "$home/releases" "$home/data/logs" "$home/requests"
 home="$(cd "$home" && pwd)"
+# the working folder, when this is its copy of the script (a release's own copy has none)
+work="${TRADEDISHA_WORK:-}"
+if [[ -z "$work" && -e "$here/../../.git" ]]; then work="$(cd "$here/../.." && pwd)"; fi
 
 setting() { # a key of the home's .env, else the default given
     local v=""
@@ -32,6 +42,7 @@ db="$home/$(setting DB_PATH data/tradedisha.sqlite)"
 up() { curl -sf --max-time 3 "http://127.0.0.1:$port/api/up"; }
 say() { echo "-- $*"; }
 die() { echo "$*" >&2; exit 1; }
+told() { python3 "$here/updates.py" "$@"; }
 
 current() { [[ -L "$home/current" ]] && readlink "$home/current" || true; } # releases/<id>/<file>
 release_of() { echo "$1" | cut -d/ -f2; }
@@ -41,6 +52,23 @@ schema() { # each package's schema version, as the database has them
     sqlite3 -readonly "$db" "SELECT group_concat(module || ':' || version, ',') FROM
         (SELECT module, version FROM schema_versions ORDER BY module)" 2>/dev/null || true
 }
+
+locked=""
+lock() { # one build or switch at a time, the terminal's and the page's alike
+    [[ -n "$locked" || -n "${TRADEDISHA_LOCKED:-}" ]] && return 0 # held by the tick that called
+    if ! mkdir "$home/.lock" 2>/dev/null; then
+        local pid
+        pid="$(cat "$home/.lock/pid" 2>/dev/null || true)"
+        if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+            return 1
+        fi
+        rm -rf "$home/.lock" && mkdir "$home/.lock" # its holder is gone
+    fi
+    echo $$ >"$home/.lock/pid"
+    locked=1
+    trap 'rm -rf "$home/.lock"' EXIT
+}
+must_lock() { lock || die "another release or switch is under way (process $(cat "$home/.lock/pid"))"; }
 
 # -- the process: launchd's when the service is installed, else one started here ----------
 service() { launchctl print "gui/$UID/$label" >/dev/null 2>&1; }
@@ -101,10 +129,13 @@ switch() { # to the bundle releases/<id>/<file>: back the books up, restart, and
     if ! came_up; then
         echo "$to did not come up" >&2
         stop || true
+        # a release that never ran is no release: not listed, not kept, not gone back to
+        grep -q '^switched: ' "$home/releases/$(release_of "$to")/RELEASE" 2>/dev/null ||
+            rm -rf "${home:?}/releases/$(release_of "$to")"
         if [[ -n "$from" ]]; then
             ln -sfn "$from" "$home/current"
             start
-            came_up && die "back on $from, which runs. See $home/data/logs/console.log"
+            came_up && die "the new release did not start; the one before runs again"
         fi
         die "nothing runs. See $home/data/logs/console.log"
     fi
@@ -117,13 +148,29 @@ switch() { # to the bundle releases/<id>/<file>: back the books up, restart, and
     say "running $to ($(app_of "$to"), port $port)"
 }
 
-build() { # the commit's bundle of an app into releases/<id>/; prints nothing but progress
-    local commit="$1" id="$2" app="$3" stamp
-    if [[ -d "$home/build/.git" || -f "$home/build/.git" ]]; then
-        git -C "$home/build" checkout --quiet --detach "$commit"
-    else
-        git -C "$repo" worktree add --quiet --detach "$home/build" "$commit"
+# -- the source: a clone of GitHub's, in which each release is built ----------------------
+git_quiet() { GIT_TERMINAL_PROMPT=0 git "$@"; }
+clone() {
+    if [[ -f "$home/build/.git" ]]; then # the worktree of the working folder it once was
+        [[ -n "$work" ]] && git -C "$work" worktree remove --force "$home/build" 2>/dev/null
+        rm -rf "$home/build"
+        [[ -n "$work" ]] && git -C "$work" worktree prune
     fi
+    [[ -d "$home/build/.git" ]] && return 0
+    local url="${TRADEDISHA_ORIGIN:-}"
+    [[ -z "$url" && -n "$work" ]] && url="$(git -C "$work" remote get-url origin)"
+    [[ -n "$url" ]] || die "no source to clone: TRADEDISHA_ORIGIN=<its address>"
+    say "cloning the source (once)"
+    # the working folder's objects are borrowed for speed, then made the clone's own
+    git_quiet clone --quiet ${work:+--reference-if-able "$work" --dissociate} "$url" "$home/build"
+}
+from_work() { # the working folder's commits, pushed or not, into the clone
+    [[ -n "$work" ]] || die "releasing a commit by hand is done from the working folder"
+    git_quiet -C "$home/build" fetch --quiet "$work" '+refs/heads/*:refs/remotes/work/*'
+}
+build() { # the commit's bundle of an app into releases/<id>/
+    local commit="$1" id="$2" app="$3" stamp
+    git -C "$home/build" checkout --quiet --detach "$commit"
     stamp="$(cat "$home/build/backend/uv.lock" "$home/build/frontend/package-lock.json" | shasum | cut -c1-40)"
     if [[ "$(cat "$home/build/.libraries" 2>/dev/null)" != "$stamp" ]]; then
         say "libraries (only when they change)"
@@ -156,30 +203,107 @@ prune() { # the newest $keep releases, and always the one that runs and the one 
     done
 }
 
-case "${1:-}" in
-release)
-    commit="$(git -C "$repo" rev-parse --verify --quiet "${2:-HEAD}^{commit}")" || die "no commit ${2:-HEAD}"
-    git -C "$repo" diff --quiet HEAD -- || say "uncommitted changes in $repo are not part of a release"
-    cur="$(current)"
-    app="${3:-$([[ -n "$cur" ]] && app_of "$cur" || echo full)}"
-    id="$(date +%Y%m%d-%H%M%S)-$(git -C "$repo" rev-parse --short "$commit")"
+wrapper() { # ~/apps/tradedisha/live: the running release's own copy of this script, which no
+    # checkout or build replaces while it runs; the agents and the page's requests go through it
+    cat >"$home/live" <<'WRAP'
+#!/usr/bin/env bash
+home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script="$home/releases/$(readlink "$home/current" | cut -d/ -f2)/deploy/live.sh"
+[[ -x "$script" ]] || script="$(ls -1d "$home"/releases/*/deploy/live.sh 2>/dev/null | sort | tail -1)"
+[[ -x "$script" ]] || { echo "no release holds its script" >&2; exit 1; }
+TRADEDISHA_HOME="$home" exec "$script" "$@"
+WRAP
+    chmod +x "$home/live"
+}
+
+release() { # a commit the clone has, as a new release of an app, and switch to it
+    local commit="$1" app="$2" id file
+    id="$(date +%Y%m%d-%H%M%S)-$(git -C "$home/build" rev-parse --short "$commit")"
     build "$commit" "$id" "$app"
     app="$(canonical "$app")"
     file="$(bundle_of "$id" "$app")"
     say "its libraries"
     (cd "$home/releases/$id/$file" && unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT && uv sync --quiet)
-    echo "commit: $commit" >"$home/releases/$id/RELEASE"
+    echo "commit: $(git -C "$home/build" rev-parse "$commit")" >"$home/releases/$id/RELEASE"
+    cp -R "$home/build/deploy/mac" "$home/releases/$id/deploy"
     switch "releases/$id/$file"
+    wrapper
     prune
+}
+running_app() { local cur; cur="$(current)"; [[ -n "$cur" ]] && app_of "$cur" || echo full; }
+
+rollback() { # to releases/<id>/<file>, unless the database was upgraded since it ran
+    local to="$1" now was
+    [[ -n "$to" && -d "$home/$to" ]] || die "no earlier release to go back to (live.sh list)"
+    now="$(schema)"
+    was="$(sed -n 's/^schema-after: //p' "$home/releases/$(release_of "$to")/RELEASE" 2>/dev/null | tail -1)"
+    if [[ -n "$was" && "$was" != "$now" ]]; then
+        die "the database was upgraded since $to ran: an earlier build cannot open it"
+    fi
+    switch "$to"
+}
+
+check() { # what the app is told of its updates
+    [[ -L "$home/current" && -d "$home/build/.git" ]] || return 0
+    told check --home "$home" --build "$home/build" --db "$db" || true
+}
+
+asked() { # carry out requests/<kind>.json, left by the page: `upgrade` or `rollback`
+    local kind="$1" file="$home/requests/$1.json" what at log="$home/data/logs/updates.log" why
+    [[ -f "$file" ]] || return 0
+    if ! read -r what at < <(told request "$file"); then
+        rm -f "$file"
+        return 0
+    fi
+    if (($(date +%s) - at / 1000 > stale_s)); then
+        told mark --home "$home" --kind "$kind" --state failed \
+            --message "it was asked for too long ago to act on now: ask again"
+        rm -f "$file"
+        return 0
+    fi
+    told mark --home "$home" --kind "$kind" --state running
+    say "$kind to $what, asked from the page" >>"$log"
+    # as a command of its own: inside an `if`, a step that fails would not stop the rest
+    if YES=1 TRADEDISHA_LOCKED=1 "${BASH_SOURCE[0]}" "_$kind" "$what" >>"$log" 2>&1; then
+        told clear --home "$home"
+    else
+        why="$(grep -v '^--' "$log" | grep -v '^[[:space:]]*$' | tail -1)"
+        told mark --home "$home" --kind "$kind" --state failed --message "${why:-it failed}"
+    fi
+    rm -f "$file"
+}
+
+path_for_agents() { # where uv, node and git are, for a launchd job, which has no shell's PATH
+    local dirs="" t d
+    for t in uv npm git python3 sqlite3; do
+        d="$(dirname "$(command -v "$t")")"
+        [[ ":$dirs:" == *":$d:"* ]] || dirs="${dirs:+$dirs:}$d"
+    done
+    echo "$dirs:/usr/local/bin:/usr/bin:/bin"
+}
+
+case "${1:-}" in
+release)
+    [[ -n "$work" ]] || die "releasing a commit by hand is done from the working folder"
+    commit="$(git -C "$work" rev-parse --verify --quiet "${2:-HEAD}^{commit}")" || die "no commit ${2:-HEAD}"
+    git -C "$work" diff --quiet HEAD -- || say "uncommitted changes in $work are not part of a release"
+    must_lock
+    clone
+    from_work
+    release "$commit" "${3:-$(running_app)}"
+    told clear --home "$home" # what the page last asked for is over
+    check
     ;;
 app)
     [[ -n "${2:-}" ]] || die "live.sh app APP"
     cur="$(current)"
     [[ -n "$cur" ]] || die "no release yet: live.sh release"
+    must_lock
+    clone
     id="$(release_of "$cur")"
-    commit="$(sed -n 's/^commit: //p' "$home/releases/$id/RELEASE" | head -1)"
+    commit="$(sed -n 's/^commit: //p' "$home/releases/$id/RELEASE" 2>/dev/null | head -1)"
     [[ -n "$commit" ]] || commit="$(sed -n 's/^commit: //p' "$home/$cur/MANIFEST")"
-    if [[ ! -d "$home/build" ]]; then build "$commit" "$id" "$2"; fi
+    git -C "$home/build" cat-file -e "$commit^{commit}" 2>/dev/null || from_work
     app="$(canonical "$2")"
     if ! file="$(bundle_of "$id" "$app")"; then
         build "$commit" "$id" "$app"
@@ -187,24 +311,37 @@ app)
         (cd "$home/releases/$id/$file" && unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT && uv sync --quiet)
     fi
     switch "releases/$id/$file"
+    check
     ;;
 rollback)
     cur="$(current)"
     [[ -n "$cur" ]] || die "nothing runs"
-    record="$home/releases/$(release_of "$cur")/RELEASE"
+    must_lock
     if [[ -n "${2:-}" ]]; then
         to="releases/$2/$(basename "$cur")"
     else
-        to="$(sed -n 's/^previous: //p' "$record" | tail -1)"
+        to="$(sed -n 's/^previous: //p' "$home/releases/$(release_of "$cur")/RELEASE" 2>/dev/null | tail -1)"
     fi
-    [[ -n "$to" && -d "$home/$to" ]] || die "no earlier release to go back to (live.sh list)"
-    now="$(schema)"
-    was="$(sed -n 's/^schema-after: //p' "$home/releases/$(release_of "$to")/RELEASE" 2>/dev/null | tail -1)"
-    if [[ -n "$was" && "$was" != "$now" ]]; then
-        die "the database was upgraded since $to ran ($was, now $now): an earlier build cannot
-open it. Fix it in a new release instead."
-    fi
-    switch "$to"
+    rollback "$to"
+    told clear --home "$home"
+    check
+    ;;
+_upgrade) # the page's: to a commit of the source's main, forwards only
+    what="$2"
+    git_quiet -C "$home/build" fetch --quiet --tags origin main
+    cur="$(sed -n 's/^commit: //p' "$home/releases/$(release_of "$(current)")/RELEASE" | head -1)"
+    git -C "$home/build" merge-base --is-ancestor "$what" origin/main ||
+        die "the source's main no longer holds that commit"
+    git -C "$home/build" merge-base --is-ancestor "$cur" "$what" ||
+        die "the app runs commits that commit does not have"
+    release "$what" "$(running_app)"
+    ;;
+_rollback) rollback "releases/$2/$(basename "$(current)")" ;;
+tick)
+    lock || exit 0 # a release is under way: the next tick looks again
+    asked upgrade
+    asked rollback
+    check
     ;;
 list)
     cur="$(current)"
@@ -222,6 +359,7 @@ status)
     echo "runs:    $(current) ($(service && echo "the service $label" || { by_hand && echo "started by hand"; } || echo "not running"))"
     echo "answers: $(up || echo "nothing on port $port")"
     echo "schema:  $(schema)"
+    echo "updater: $(launchctl print "gui/$UID/$label.updates" >/dev/null 2>&1 && echo "the service $label.updates" || echo "not installed: live.sh tick by hand")"
     ;;
 logs) exec tail -n 40 -F "$home/data/logs/console.log" ;;
 start) start && came_up && say "running on port $port" ;;
@@ -229,21 +367,28 @@ stop) may_restart && stop && say "stopped" ;;
 restart) may_restart && stop && start && came_up && say "running on port $port" ;;
 install)
     [[ -L "$home/current" ]] || die "no release yet: live.sh release"
-    uv_dir="$(dirname "$(command -v uv)")"
-    may_restart
-    stop
-    mkdir -p "$(dirname "$plist")"
-    sed "s|@LABEL@|$label|g; s|@HOME@|$home|g; s|@PATH@|$uv_dir:/usr/local/bin:/usr/bin:/bin|g" \
-        "$repo/deploy/mac/service.plist.template" >"$plist"
-    start
-    came_up || die "the service did not come up. See $home/data/logs/console.log"
-    say "$label runs $home/current, starts at login and after a crash"
+    [[ -x "$home/live" ]] || wrapper
+    path="$(path_for_agents)"
+    fill() { sed "s|@LABEL@|$label|g; s|@HOME@|$home|g; s|@PATH@|$path|g" "$here/$1"; }
+    mkdir -p "$agents"
+    if [[ ! -f "$plist" ]] || ! service; then # the app's: a restart only where it is not yet one
+        may_restart
+        stop
+        fill service.plist.template >"$plist"
+        start
+        came_up || die "the service did not come up. See $home/data/logs/console.log"
+    fi
+    launchctl bootout "gui/$UID/$label.updates" 2>/dev/null || true
+    fill updates.plist.template >"$updater"
+    launchctl bootstrap "gui/$UID" "$updater"
+    say "$label runs $home/current, from login on and after a crash; $label.updates looks for updates"
     ;;
 uninstall)
     may_restart
+    launchctl bootout "gui/$UID/$label.updates" 2>/dev/null || true
     stop
-    rm -f "$plist"
-    say "the service is gone; live.sh start runs the app by hand"
+    rm -f "$plist" "$updater"
+    say "the services are gone; live.sh start runs the app by hand"
     ;;
-*) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ; exit 1 ;;
+*) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ; exit 1 ;;
 esac

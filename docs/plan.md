@@ -4291,6 +4291,33 @@ how the day opened, and are plain again at 09:45.
 
 **Demo:** `make release` after a commit; `make releases`; `make try DAY=2026-12-24 APP=nse`.
 
+## Milestone E123 — Admin → App: what runs, its updates, and an Upgrade button (28/12/2026, enhancement 123)
+
+**Goal:** the owner sees in the app what runs and what a push brought, and installs it with a click.
+
+- **The seam** (spec §2.6): `updates.json`, written by the deployment and read by the app
+  (`core:updates.py`, tolerant of any file), and `requests/`, where the app leaves an upgrade or a
+  rollback (`core:api/app_info.py`: `GET /app`, `POST /app/upgrade`, `POST /app/rollback`). The
+  `update` state in `/health` and the `health` frame, followed by `watch_updates`.
+- **The page:** `AppDrawer` (App, Update, Last updates, Changelog), the question while a market is
+  open, and the mark on the Admin button and on App.
+- **The updater** (`deploy/mac/updates.py`, `live.sh tick`, `updates.plist.template`): fetches
+  GitHub's `main`, writes the file, carries out a request. `build/` is a clone of GitHub; one lock
+  for every build and switch; each release keeps its own copy of the scripts, run through `live`.
+- **Tests:** the reader and the refusals; the routes; the updater's writer against a throwaway
+  repository standing in for GitHub (what waits, forwards only, a migration, the history, the way
+  back, the source not reached), read back through the app's own reader; the pane and the mark.
+- **Rehearsed** in a throwaway home on port 8002 with a bare repository as GitHub: a release of an
+  unpushed commit (nothing offered, one commit ahead); the push (nothing to do); a second pushed
+  commit (offered with its title); Upgrade through the API (the updater built and switched in
+  about 25 s); an update that does not start (the one before ran again, the pane said why); Roll
+  back; a stale request (dropped); a second command under the lock (refused). It found two faults:
+  a release that never ran was listed among the updates and kept, and a failed step inside the
+  upgrade did not stop it.
+- **Not rehearsed:** the updater as a launchd agent (enhancements.md, Open).
+
+**Demo:** Admin → App; push a commit, wait for the mark, press Upgrade.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

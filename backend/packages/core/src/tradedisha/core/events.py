@@ -73,6 +73,11 @@ class AlertsChanged:
     follows."""
 
 
+@dataclass(frozen=True)
+class UpdatesChanged:
+    """What is known of the app's updates changed (spec §2.6): the health frame follows."""
+
+
 Event = (
     FeedHealthChanged
     | AuthChanged
@@ -83,6 +88,7 @@ Event = (
     | SessionReplaced
     | CandlesRepaired
     | AlertsChanged
+    | UpdatesChanged
 )
 E = TypeVar("E", bound=Event)
 Handler = Callable[[Any], Awaitable[None] | None]

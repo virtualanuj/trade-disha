@@ -4,6 +4,7 @@
  * `undefined` from a partial cast. A test overrides only what it is about.
  */
 import type {
+  AppInfoOut,
   BiasOut,
   CandleOut,
   DisclaimerOut,
@@ -17,6 +18,7 @@ import type {
   OverlayOut,
   QuoteOut,
   SignalOut,
+  UpdatesOut,
 } from '../api/types'
 
 /** 14/11/2023 22:13:20 UTC: the moment the fixtures are set around. */
@@ -215,6 +217,55 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
     serves_frontend: false,
     build: '',
     modules: ['nse', 'shares', 'bullion', 'macro', 'trade'],
+    update: 'none',
+    ...over,
+  }
+}
+
+/** What a deployment says of the app's updates: one waits, one release ran before. */
+export function makeUpdates(over: Partial<UpdatesOut> = {}): UpdatesOut {
+  return {
+    checked_ms: T0,
+    error: null,
+    running: {
+      release: '20261228-112700-4c48c1e',
+      commit: '4c48c1e',
+      at_ms: T0,
+      version: '2.1.1 + 5 commits',
+    },
+    available: [{ commit: 'abc1234', title: 'A new thing', author: 'Dev', at_ms: T0 }],
+    target: 'abc1234def',
+    ahead: 0,
+    migrates: false,
+    history: [
+      {
+        release: '20261228-112700-4c48c1e',
+        commit: '4c48c1e',
+        at_ms: T0,
+        titles: ['Quick releases'],
+      },
+    ],
+    changelog: [{ name: 'Unreleased', date: null, text: '### Added\n\n- An App pane.' }],
+    action: null,
+    rollback: { release: '20261228-103208-42807a8', commit: '42807a8' },
+    ...over,
+  }
+}
+
+/** Admin → App's answer: the full app, with an update waiting. */
+export function makeAppInfo(over: Partial<AppInfoOut> = {}): AppInfoOut {
+  return {
+    app: 'full',
+    markets: ['nse', 'shares', 'bullion', 'macro'],
+    features: ['trade'],
+    connectors: ['upstox', 'ctrader', 'coinbase'],
+    version: '0.1.0',
+    build: '4c48c1e-2026-12-28T05:57:48Z',
+    open_markets: [],
+    updates: makeUpdates(),
+    pending: null,
+    upgrade_refusal: null,
+    rollback_refusal: null,
     ...over,
   }
 }

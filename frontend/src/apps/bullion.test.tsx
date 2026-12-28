@@ -63,6 +63,7 @@ describe('the bullion app’s page', () => {
       'Storage',
       'Logs',
       'Ops',
+      'App',
       'Upstox',
       'cTrader',
     ])

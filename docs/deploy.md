@@ -375,20 +375,62 @@ since then the repository is for development alone.
                                    backups, logs, instrument files
   releases/<time>-<commit>/<app>/  a bundle of scripts/build.sh each, with its own .venv
   current -> releases/.../<app>    the one that runs
-  build/                           a git worktree the releases are built in
+  build/                           a clone of GitHub's repository the releases are built in
+  updates.json, requests/          what the app is told of its updates, and what it asks for (spec §2.6)
+  live                             runs the running release's own copy of live.sh (releases/<id>/deploy/)
 ```
 
 Everything here is `deploy/mac/live.sh`, reached through `make` (`LIVE_HOME` names another home):
 
 | Command | What it does |
 |---|---|
-| `make release` | Builds `HEAD` (`COMMIT=` another) in the worktree, so uncommitted work is never in it; installs its libraries; backs the books up; switches `current`; restarts; waits for `/api/up`. If the new one does not answer, the one before runs again. Keeps the newest five. |
+| `make release` | Builds `HEAD` (`COMMIT=` another), pushed or not, in the clone, which fetches it from the working folder, so uncommitted work is never in it; installs its libraries; backs the books up; switches `current`; restarts; waits for `/api/up`. If the new one does not answer, the one before runs again and the new one is removed. Keeps the newest six. |
 | `make release APP=nse` | The same, and the live app becomes that app. Without `APP` a release keeps the app that runs. |
 | `make live-app APP=bullion` | Switches the app at the commit that runs, building that bundle in the same release if it is not there. |
 | `make rollback` | Back to what ran before (`TO=<release>` a named one). Refused when the database was upgraded since that release ran: fix it in a new release. |
 | `make releases`, `make live-status`, `make live-logs` | The releases and which runs; what answers; the console. |
 | `make live-stop`, `make live-start` | By hand. |
-| `make live-install` | Makes the app a launchd agent (`com.tradedisha.live`, from `service.plist.template`): from login on, again after a crash, the Mac kept awake. Until then `live.sh` runs it itself and keeps its process id in the home. |
+| `make live-install` | Makes the app a launchd agent (`com.tradedisha.live`, from `service.plist.template`): from login on, again after a crash, the Mac kept awake. Until then `live.sh` runs it itself and keeps its process id in the home. Also installs the updater (below); an app that is already a service is not restarted. |
+| `make live-check` | What the updater does, once, by hand: carries out a request from the page, then looks at GitHub and writes `updates.json`. |
+
+**Two ways to release:**
+
+1. **From development, pushed or not:** `make release`, as above. It needs no GitHub.
+2. **From the page, after a push** (Admin → App, spec §2.6): the updater, a second launchd agent
+   (`com.tradedisha.live.updates`, from `updates.plist.template`), runs `live tick` every 5 minutes
+   and whenever a file appears in `requests/`. It fetches GitHub's `main` into `build/` and writes
+   `updates.json` (`deploy/mac/updates.py`): the commits GitHub has and the live app lacks show
+   as an update, with a mark on the Admin button. **Upgrade** leaves `requests/upgrade.json`; the
+   updater releases exactly that commit, keeping the app that runs, and the open page reloads
+   itself. **Roll back** leaves `requests/rollback.json`.
+
+How the two meet: after `make release` of a commit not pushed, GitHub is behind the live app and
+nothing shows; once it is pushed, GitHub equals what runs. The page upgrades forwards only: while
+the live app runs commits GitHub's `main` lacks, no upgrade is offered even if GitHub has others.
+
+- **One at a time:** every command that builds or switches takes the home's lock (`.lock/`); a
+  second says which process holds it and stops, and a tick waits for the next.
+- **A request older than 10 minutes** is discarded and said to be so (a Mac that slept does not
+  upgrade hours later); the app refuses the buttons when the updater has not looked for 15 minutes.
+- **What went wrong** is in the pane, and in full in `data/logs/updates.log`: a build that fails
+  changes nothing; a release that does not start is removed and the one before runs again.
+- **GitHub not reached** (offline, or it would ask for a password, which the updater never
+  answers): the pane says so and keeps what it knew, with its time.
+- **Each release has its own copy of the scripts** (`releases/<id>/deploy/`), which the agents run
+  through `live`, so no script is replaced while it runs.
+
+**Accepted risks** (the owner, 28/12/2026: what is pushed is trusted, with no gate of its own):
+
+- Whoever can push to the GitHub repository can run code on this Mac, with its Upstox and cTrader
+  credentials, once Upgrade is pressed. Nothing upgrades by itself, and the pane lists the commits
+  and their authors first. The GitHub account's own protection is the guard.
+- GitHub's `main` is not checked by `make check` before the page installs it: the gates run on
+  the developer's machine. A release that starts and misbehaves is taken back with Roll back or
+  `make rollback`, though not past a change to the database, which the pane warns of.
+- A fault in a released `live.sh` can break the page's upgrade. `make release` runs the working
+  folder's copy and is the way out.
+- With the sign-in on, every signed-in user may press Upgrade.
+- The Mac must be awake and online for the updater to look.
 
 - **One app at a time** (spec §2.3): one home, one port, one database. Each app's own settings are in
   the home's `.env.<app>`, its log in `data/logs/tradedisha-<app>.log`.

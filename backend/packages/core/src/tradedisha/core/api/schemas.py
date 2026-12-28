@@ -129,6 +129,7 @@ class HealthResponse(BaseModel):
     shares: SharesStatusOut | None = None  # the shares market's, in an app that has it
     serves_frontend: bool = False
     build: str = ""  # the bundle's build; a page of another reloads itself (spec §2.5)
+    update: str = "none"  # none, available, upgrading or failed (spec §2.6)
     modules: list[str] = []  # the app's markets, in its order
     alerts: list[OpsAlertOut] = []  # what the admin has to see to; empty when all is well
     move_done: MoveDoneOut | None = None  # None: nothing moved since the app started
@@ -358,6 +359,109 @@ class SessionOut(BaseModel):
 class SignInIn(BaseModel):
     name: str = Field(max_length=100)
     code: str = Field(max_length=32)
+
+
+class CommitOut(BaseModel):
+    """One commit of an update that is waiting."""
+
+    commit: str
+    title: str
+    author: str
+    at_ms: int
+
+
+class RunningOut(BaseModel):
+    """The release that runs: `version` is the last release's name and the commits past it."""
+
+    release: str
+    commit: str
+    at_ms: int
+    version: str
+
+
+class UpdateOut(BaseModel):
+    """An update that went live, and the titles of the commits it brought."""
+
+    release: str
+    commit: str
+    at_ms: int
+    titles: list[str]
+
+
+class ChangelogSectionOut(BaseModel):
+    """A section of the changelog: Unreleased, or a release with its date (ISO)."""
+
+    name: str
+    date: str | None
+    text: str
+
+
+class UpdateActionOut(BaseModel):
+    """The last upgrade or rollback asked for from the page: running, or failed and why."""
+
+    kind: str
+    state: str
+    at_ms: int
+    message: str
+
+
+class RollbackToOut(BaseModel):
+    release: str
+    commit: str
+
+
+class UpdateRequestOut(BaseModel):
+    """A request left and not yet taken up."""
+
+    kind: str
+    at_ms: int
+
+
+class UpdatesOut(BaseModel):
+    """What the app's deployment says of its updates (spec §2.6). `ahead`: commits that run
+    and the source lacks, so no upgrade is offered; `migrates`: the update changes the
+    database and cannot be rolled back."""
+
+    checked_ms: int
+    error: str | None
+    running: RunningOut | None
+    available: list[CommitOut]
+    target: str | None
+    ahead: int
+    migrates: bool
+    history: list[UpdateOut]
+    changelog: list[ChangelogSectionOut]
+    action: UpdateActionOut | None
+    rollback: RollbackToOut | None
+
+
+class AppInfoOut(BaseModel):
+    """The App pane: which app this is, its build, and its updates where a deployment tells
+    of them (`updates` None otherwise). `upgrade_refusal` and `rollback_refusal` say why the
+    button cannot be pressed now; None when it can. `open_markets`: those a restart would
+    leave a gap in, for the question the page asks first."""
+
+    app: str
+    markets: list[str]
+    features: list[str]
+    connectors: list[str]
+    version: str
+    build: str
+    open_markets: list[str]
+    updates: UpdatesOut | None
+    pending: UpdateRequestOut | None
+    upgrade_refusal: str | None
+    rollback_refusal: str | None
+
+
+class UpgradeIn(BaseModel):
+    """The commit the pane showed: only that one is installed."""
+
+    commit: str = Field(min_length=7, max_length=64, pattern=r"^[0-9a-f]+$")
+
+
+class RollbackIn(BaseModel):
+    release: str = Field(min_length=1, max_length=64, pattern=r"^[0-9A-Za-z._-]+$")
 
 
 class UpOut(BaseModel):

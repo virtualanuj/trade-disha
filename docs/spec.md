@@ -177,7 +177,7 @@ TradeDisha/
 │       │   └── components/      # one folder per shared component: TopBar, IndexTabs,
 │       │                        # BiasMeter, PriceChart, SignalCard, EvidenceTable,
 │       │                        # SignalHistory, AdminMenu, Drawer, ConfigDrawer,
-│       │                        # LiveFeeds, StorageDrawer, OpsDrawer, StatusBanner, PanelFrame, SidePanel,
+│       │                        # LiveFeeds, StorageDrawer, OpsDrawer, AppDrawer, StatusBanner, PanelFrame, SidePanel,
 │       │                        # RightColumn, Headlines, Divider, DebugOverlay,
 │       │                        # FactorSwitch, ConfigVersionChip, Facts, RatesStrip,
 │       │                        # HoverCard, Live, …
@@ -344,6 +344,40 @@ deployment three things to do it safely, and names none:
 The home's `.env` and config files are never part of a release: `dist/<app>/run.sh` copies a default config
 file only where the home lacks it.
 
+### 2.6 Updates from the page
+
+*Package:* `core` (`core:updates.py`, `core:api/app_info.py`, the page's `AppDrawer`); the updater is
+a deployment's own ([deploy.md](deploy.md), Part 5).
+
+The app shows which app it is, its version and its updates, and takes the request for an upgrade or
+a rollback. It replaces nothing itself and runs no command (§2.4): the app and its deployment meet
+in two places in the home folder, and either side works without the other.
+
+| In the home | Written by | Read by | Holds |
+|---|---|---|---|
+| updates.json (`updates_file`) | the deployment's updater | the app | when it last looked (`checked_ms`) and an `error` if the source was not reached; `running` (the release, its commit, when it went live, and `version`: the last release's name and the commits past it); `available` (the commits of the source's main that the running one lacks: commit, title, author, time) and `target`, the commit an upgrade installs; `ahead`, the commits that run and the source lacks; `migrates`, the update changes a migration; `history`, the last five releases that ran with the commit titles each brought; `changelog`, the Unreleased section and the last release's of the running commit's `CHANGELOG.md`; `rollback`, the release that ran before, while the database is as it left it; `action`, the last request's state (`running`, or `failed` with why) |
+| upgrade.json and rollback.json in the requests folder (`requests_dir`) | the app | the updater | what is asked for (the `commit`, or the `release`), when (`at_ms`) and by whom |
+
+- **Reading** (`read_updates`): a file that is missing, half written or of another shape is "nothing
+  known", never an error: the pane then shows the app and its build alone, with no button. Both
+  sides write a file beside its place and rename it.
+- **The state** in `/health` and the `health` frame (`update`): `upgrading` while a request waits or
+  runs, else `failed`, else `available` when `target` is set, else `none`. `core:main.py:watch_updates`
+  looks at the file's time every 30 seconds and publishes `UpdatesChanged`, so the frame follows.
+- **A request is refused** (409, with the reason, which `GET /app` also gives as `upgrade_refusal`
+  and `rollback_refusal`): where nothing tells of updates; when the last look is older than 15
+  minutes (the updater is not running); while a request waits or runs; with nothing to install, or
+  no earlier release; and when the body names another commit or release than the file's (the
+  update moved on since the pane was read).
+- **Forwards only.** With `ahead` above zero there is no `target`: an upgrade to the source's main
+  would take the running commits away.
+- **The updater's part**, which the app relies on and does not check: a request older than 10
+  minutes is discarded; an upgrade installs exactly the commit asked for, and only while the
+  source's main holds it; a release that does not start leaves the one before running and
+  `action` failed.
+- A page that asked shows "Upgrading…" until the new build answers, when it reloads itself (§2.5);
+  a request not taken up within 2 minutes is said to be so.
+
 ---
 
 ## 3. Configuration
@@ -409,6 +443,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `open_bind` | core | false | start on an address other machines can reach with `sign_in` off, which is otherwise refused (§10.7); for a container whose port only its own machine reaches (the benchmark's, §13.6) |
 | `serve_frontend`, `frontend_dist`, `frontend_url`, `reload`, `cors_origins` | core | false, `frontend/dist`, `http://localhost:5173`, true, Vite's origins | how the app is served (`make start` vs `make backend`) |
 | `build` | core | empty | the bundle's build, set by its `dist/<app>/run.sh` (§2.5) |
+| `updates_file`, `requests_dir` | core | updates.json, requests | in the home: what a deployment says of the app's updates, and where the app leaves its requests (§2.6) |
 | `indices` | nse | `NIFTY` | NSE covers NIFTY only |
 | `sector_indices` | nse | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§19.3) |
 | `market_open`, `market_close`, `pre_open_start` | nse | 09:15, 15:30, 09:00 | NSE, IST |
@@ -2457,6 +2492,9 @@ bullion its snapshot (§27.1); an app serves only its own packages' routes.
 | POST | `/parameters/versions/{n}/revert` | `{tag?, shared?}`: saves version n's values for the app's markets (and the shared sections with `shared`) as a new version; 422 if n is unknown or nothing would change |
 | PUT | `/parameters/factors/{scope}/{name}` | `{enabled}`: flips one factor switch as its own version (§7.2); 422 for an unknown scope or factor; no new version when already so |
 | GET | `/data/usage?until_date=&stores=` | the recorded tables' and the day files' size, the app's tick rows/days together and per store, and what pruning the chosen stores (all by default) up to `until_date` would delete and keep, and for whom (§9.2) |
+| GET | `/app` | the App pane (§2.6): `app`, its `markets`, `features` and `connectors`, `version`, `build`, `open_markets`, `updates` (the deployment's file, null without one), `pending` (a request not yet taken up), and `upgrade_refusal` / `rollback_refusal` (why the button cannot be pressed; null when it can) |
+| POST | `/app/upgrade` | `{commit}`: leaves the request for an upgrade to that commit, which must be the file's `target`; 202 with the pane's answer, 409 with the reason when it may not be left (§2.6) |
+| POST | `/app/rollback` | `{release}`: the same for a rollback to the release that ran before |
 | GET | `/data/disk` | what is on disk: the total, your data and the app's files by their parts, the other files in the data folder by name, and the disk's free space (§9.5) |
 | POST | `/data/prune-ticks` | body `{until_date, stores}` → deletes the chosen stores' ticks up to and including that date, a row another market still needs kept; returns the stores, rows removed, bytes freed and the instrument files removed |
 | GET | `/logs?level=&q=&pkg=&all_apps=&limit=` | this app's log's newest entries (§13.1), or every app's merged by time with `all_apps`, at `level` and up (default `WARNING`), of package `pkg` if given, containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); each with its `app` and `pkg`; `path` (this app's current file) and `more` (older entries also match). The files are read in a worker thread |
@@ -2492,7 +2530,7 @@ their `hello` keys and frames out:
 | `paper_trade` | on change, and 1/s while open | trade with live P&L |
 | `share_book` | on change, and 1/s while shares are held | the shares held, on a loan or sold short, today's orders, what was sold today and the company events, as `GET /share-book` (§8.12 to §8.15) |
 | `bank` | after any paper-trade or share-order change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
-| `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status, the Ops pane's alerts |
+| `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status, the Ops pane's alerts, the app's `update` state (§2.6) |
 | `disclaimer` | when the day changes, or it is accepted; where people sign in, to that user's pages only | `{day, title, intro, points: [{title, text}], accepted}` (§10.5) |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX, cTrader spot or world futures tick | the market-wide quotes (§19.3) |
@@ -3288,13 +3326,15 @@ NIFTY tab                           Headlines minimised
   With no ticks recorded it says so in place of the canvas; a failed load says why, with Try
   again.
 - **Admin menu** (`AdminMenu`, in the TopBar): a plain "Admin" button; its menu holds
-  **Config**, **Live Feeds**, **Storage**, **Logs**, **Ops**, **Upstox** and **cTrader**, each opening a drawer (the
+  **Config**, **Live Feeds**, **Storage**, **Logs**, **Ops**, **App**, **Upstox** and **cTrader**, each opening a drawer (the
   last two their connectors'), and **Latency**,
   which turns the latency overlay (§13) on or off and is ticked while it is on. It opens
   over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
   click outside it or Escape (which then leaves the drawer open). Config waits for the
   parameters. While there are Ops alerts their number is on the button and on **Ops**;
-  information is not counted.
+  information is not counted. Beside it, on the button and on **App**, a mark follows the health
+  frame's `update` (§2.6): "Update" while one waits, "Updating" while it is installed, "Update
+  failed" in red.
 - **Drawers** (`Drawer`): a drawer opens **on the right** over a dimmed backdrop, about two
   thirds of the window wide (66vw, at least 600px, at most the page); the trade chart's is
   wider, about three quarters (76vw, `width="wide"`), and Live Feeds' nearly all of it (96vw,
@@ -3371,6 +3411,24 @@ NIFTY tab                           Headlines minimised
     detail. Problems (gaps and logouts)
     by default, All events for the rest; a status line counts the gaps shown, their total
     length and how many were while the app was not running.
+- **App drawer** (`AppDrawer`, §2.6): read from `/app` as it opens, on ↻ and when the frame's
+  `update` changes. Four parts:
+  - **App**: the flavour, its markets, features and connectors, the version (`2.1.1 + 5 commits`;
+    the packages' own where no deployment tells), the build's commit and time ("run from source"
+    without one) and since when it runs.
+  - **Update**: when the updater last looked; the commits that wait with their titles, authors and
+    times, and **Upgrade to &lt;commit&gt;**; "Up to date." with none. While a market is open the
+    button first asks, naming the open markets and what the restart costs (about 5 seconds of
+    ticks; a paper trade whose target or stop is touched meanwhile fills after the gap). It says
+    when the update changes the database and cannot be rolled back, when the app runs commits its
+    source lacks (no button), why a button cannot be pressed, that the source was not reached, and
+    how the last request failed. After a press: "Upgrading…" until the page reloads itself, or
+    that nothing picked the request up.
+  - **Last updates**: up to five, the one that runs first, each with its commit, when it went live
+    and the titles it brought; **Roll back to &lt;commit&gt;** with the same question, or that
+    there is no way back once the database has changed.
+  - **Changelog**: the Unreleased section, open, and the last release's.
+  With nothing telling of updates the pane has the first part and one line.
 - **Ops drawer** (`OpsDrawer`): what needs the admin's attention, from the health frame's `alerts`,
   so it follows them while it is open. One block for each: what happened, what to do, the days
   and tables not moved with the error of each, when it failed and when it is tried again (§9.4).

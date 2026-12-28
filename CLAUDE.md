@@ -34,7 +34,8 @@ make try        # see a change in the browser: the app from source in a throwawa
                 # (uncommitted code runs with try, dev and start; only a release needs a commit)
 make release    # put HEAD on the owner's live app (COMMIT=, APP= to change the app): built from the
                 # commit in a worktree, backed up, switched, restarted; rollback, releases,
-                # live-app APP=, live-status, live-logs, live-stop, live-start (deploy.md, Part 5)
+                # live-app APP=, live-status, live-logs, live-stop, live-start, live-check
+                # (deploy.md, Part 5); a pushed commit can also go live from Admin → App
 make start      # build the working folder's bundle (dist/<app>/) and run it on the .env's port, the repo as home
 make start APP=nse      # the NSE-only app; APP=shares, APP=bullion the other lean ones (also on
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
@@ -364,6 +365,11 @@ Things that are easy to get wrong, by package.
   `scripts/build.sh` (a test scans); a difference is a setting, and a deployment's own files go in a
   deploy folder at the root. `/api/up` lists every open
   market, so a deploy asks the app and keeps no hours of its own.
+- **Updates from the page** (spec §2.6, Admin → App): the app runs no command. It reads
+  updates.json in the home (`core:updates.py`; any broken file is "nothing known") and leaves a
+  request in the home's requests folder; the deployment's updater (`deploy/mac/updates.py`, `live.sh tick`) writes
+  the one and acts on the other. Change the file's shape on both sides together
+  (`core:tests/test_deploy_updates.py` reads the updater's file through the app's reader).
 - **The day's disclaimer** (`core:disclaimer.py`, spec §10.5). `create_app` puts
   `require_disclaimer` on every `/api` router: until it is accepted for the IST day (wall clock, in
   a replay too), anything but a GET answers 403. Never cache whether it is accepted, as

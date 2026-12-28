@@ -16,6 +16,7 @@ from tradedisha.core.api.schemas import (
 )
 from tradedisha.core.app_state import AppState
 from tradedisha.core.config import CoreSettings
+from tradedisha.core.updates import pending, read_updates
 
 router = APIRouter()
 
@@ -86,6 +87,14 @@ def market_parts(state: AppState) -> dict[str, object]:
     return out
 
 
+def update_state(settings: CoreSettings) -> str:
+    """What the Admin button says of the app's updates (spec §2.6)."""
+    if pending(settings.requests_dir) is not None:
+        return "upgrading"
+    updates = read_updates(settings.updates_file)
+    return "none" if updates is None else updates.state()
+
+
 def build_health(state: AppState) -> HealthResponse:
     """`/health`, the `health` frame and `hello`'s health: one body for all three."""
     s = state.session
@@ -105,6 +114,7 @@ def build_health(state: AppState) -> HealthResponse:
         "banner": status_banner(state),
         "serves_frontend": serves_frontend(state.settings),
         "build": state.settings.build,
+        "update": update_state(state.settings),
         "modules": [m.name for m in s.modules],
         "alerts": [asdict(a) for a in state.alerts],
         "move_done": asdict(state.move_done) if state.move_done else None,

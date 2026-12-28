@@ -70,6 +70,8 @@ def settings_defaults(tmp_path: Path) -> dict[str, Any]:
         "_env_file": None,  # the developer's own .env must not change what the tests see
         "db_path": tmp_path / "test.sqlite",
         "data_dir": tmp_path / "data",  # downloads; never the repo's
+        "updates_file": tmp_path / "updates.json",  # nor a deployment's word of updates
+        "requests_dir": tmp_path / "requests",
         "log_dir": tmp_path / "logs",  # the Logs drawer reads here; never the repo's
         "backup_dir": tmp_path / "backups",
         "backup_keep_days": 0,  # no backups, but for the tests of them

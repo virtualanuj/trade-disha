@@ -38,6 +38,7 @@ from tradedisha.core.events import (
     NewsChanged,
     ParametersChanged,
     SessionReplaced,
+    UpdatesChanged,
 )
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.chart_bars import ChartBar
@@ -96,6 +97,7 @@ class WsHub:
         state.events.subscribe(AuthChanged, self._on_health)
         state.events.subscribe(CtraderChanged, self._on_health)
         state.events.subscribe(AlertsChanged, self._on_health)
+        state.events.subscribe(UpdatesChanged, self._on_health)
         state.events.subscribe(ParametersChanged, self._on_params)
         state.events.subscribe(NewsChanged, self._on_news)
 
@@ -191,7 +193,8 @@ class WsHub:
         )
 
     def _on_health(
-        self, _: FeedHealthChanged | AuthChanged | CtraderChanged | AlertsChanged
+        self,
+        _: FeedHealthChanged | AuthChanged | CtraderChanged | AlertsChanged | UpdatesChanged,
     ) -> None:
         self._health_dirty = True
 

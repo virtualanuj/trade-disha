@@ -25,7 +25,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the three "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **123**.
+plan.md or a commit) still names one request. The next is **124**.
 
 ## Requests
 
@@ -326,6 +326,41 @@ whole app built in a temporary folder.
 **Built:** `deploy/mac/` (`live.sh`, `service.plist.template`, `move-home.sh`), `scripts/try.sh`;
 the `build` setting; spec §2.5; deploy.md, Part 5; plan.md, Milestone E122.
 
+### 123. Admin → App: what runs, its updates, and an Upgrade button (28/12/2026)
+
+**Asked:** an App pane under Admin with the application's details (its flavour, the current version
+and the changelog of the last 5 updates), an Upgrade button, and a mark on Admin when a new update
+is available; a click on Upgrade brings the app to the latest version.
+
+**Decided (by the owner, 28/12/2026):**
+- An update is any new commit on `main` on GitHub: only pushed commits count.
+- The changelog is the commit titles of each of the last 5 updates, with `CHANGELOG.md`'s
+  Unreleased section and its last release.
+- Upgrade asks first while a market is open.
+- Two ways to release: from development with `make release`, pushed or not; and from the page
+  after a push, when the app sees that GitHub has commits it lacks. The page upgrades forwards
+  only: nothing is offered while the live app runs commits GitHub does not have.
+- A Roll back button, to the release that ran before.
+- What is pushed is trusted: no further gate before the page installs it. The risks accepted with
+  that are in deploy.md, Part 5.
+
+**The builder's calls:**
+- The app runs no command and does not know its deployment (spec §2.4): a second launchd agent does
+  the work, and the two meet in a file and a folder in the home (updates.json, requests).
+- A request names the commit the pane showed and only that one is installed; one older than 10
+  minutes is dropped; the buttons are refused when the updater has not looked for 15 minutes.
+- The releases are built in a clone of GitHub, no longer a worktree of the working folder, so the
+  live side writes nothing into the development repository.
+- A release that does not start is removed, so it is neither listed nor gone back to.
+- The version shown is the last release's name and the commits past it (`2.1.1 + 5 commits`).
+- The question before a restart names the open markets and says what an open paper trade risks,
+  without their number: core cannot count a feature's trades.
+
+**Built:** `core:updates.py`, `core:api/app_info.py`, the `updates_file` and `requests_dir`
+settings, `update` in `/health`; the page's `AppDrawer` and the Admin menu's mark;
+`deploy/mac/updates.py`, `updates.plist.template`, `live.sh` (`tick`, the lock, the clone); spec
+§2.6; deploy.md, Part 5; plan.md, Milestone E123.
+
 ## Open
 
 ### 98.1. Which world price the metals' view reads
@@ -402,7 +437,9 @@ Built and tested, but not yet watched in the running app on a live market:
 - the disclaimer's wording read by a lawyer, before anyone else relies on the app (item 107);
 - the hourly backup on the live database, once it is divided (item 115);
 - GIFT Nifty's move in the spot card before 09:15, which a replay cannot show (item 121);
-- the service after a crash and after a login to the Mac, and a release in market hours (item 122).
+- the service after a crash and after a login to the Mac, and a release in market hours (item 122);
+- the updater as a launchd agent: that a request left in the home wakes it, and that it can fetch
+  from GitHub there, where the login keychain may not answer (item 123).
 
 ## Deferred
 

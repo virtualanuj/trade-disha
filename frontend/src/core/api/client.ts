@@ -1,5 +1,6 @@
 import { recheckSession } from '../lib/session'
 import type {
+  AppInfoOut,
   ChartInterval,
   ClientLatencyIn,
   ChartOut,
@@ -176,6 +177,21 @@ export function fetchChart(
 ): Promise<ChartOut> {
   const q = `?interval=${encodeURIComponent(interval)}`
   return getJson<ChartOut>(`/api/chart/${encodeURIComponent(name)}${q}`, signal)
+}
+
+/** Admin → App: which app runs, its build and what its deployment says of its updates */
+export function fetchApp(signal?: AbortSignal): Promise<AppInfoOut> {
+  return getJson<AppInfoOut>('/api/app', signal)
+}
+
+/** ask for the upgrade to the commit the pane showed; the restart follows by itself */
+export function upgradeApp(commit: string): Promise<AppInfoOut> {
+  return postJson<AppInfoOut>('/api/app/upgrade', { commit })
+}
+
+/** ask to go back to the release that ran before */
+export function rollbackApp(release: string): Promise<AppInfoOut> {
+  return postJson<AppInfoOut>('/api/app/rollback', { release })
 }
 
 /** the size of the owner's data, the app's files, and what else is in the data folder */

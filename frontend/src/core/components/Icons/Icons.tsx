@@ -81,6 +81,16 @@ export function OpsIcon() {
   )
 }
 
+/** the Admin menu's App pane: a box with an arrow up, the app and its updates */
+export function AppIcon() {
+  return (
+    <Svg>
+      <path d="M3 8.5v4.25h10V8.5" />
+      <path d="M8 10V2.75M5.25 5.5 8 2.75l2.75 2.75" />
+    </Svg>
+  )
+}
+
 /** the Admin menu's Config drawer: sliders */
 export function ConfigIcon() {
   return (
