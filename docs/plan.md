@@ -4334,6 +4334,24 @@ how the day opened, and are plain again at 09:45.
 
 **Demo:** Admin → Latency; switch to the last 15 minutes.
 
+## Milestone E125 — Performance: the first quick wins (28/12/2026, enhancement 125)
+
+**Goal:** the page loads less and wakes less, after measuring where the time goes.
+
+- **The page's files** (`core:api/page.py`, spec §13.3): sent compressed with the larger answers
+  (from 1 kB), a file named by its content kept by the browser for good, the others checked at
+  each load.
+- **The store:** a write that changes nothing gives back the state itself, so no reader is woken
+  (the tabs at every `bullion` frame, a live level for no active signal, a fetch overtaken).
+- **The chart:** the net volume pane takes its last bar, and the whole set only for other data.
+- **Loaded when first opened:** core's Admin panes, the connectors' and the option week's chart;
+  the app's own code at the first load 431 kB to 355 kB (101 kB compressed).
+- **Tests:** the files' headers and compression; the store's readers; the volume pane's calls;
+  the menu's and the page's wait for a pane.
+
+**Demo:** `make try`, the browser's Network tab: the files compressed, none asked for at a
+reload but `index.html`; Admin → Logs fetches its own file.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

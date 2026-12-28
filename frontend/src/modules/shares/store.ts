@@ -94,7 +94,7 @@ export const useSharesStore = create<SharesStore>((set) => ({
   },
   applyDetail: (detail) => {
     set((s) => {
-      if (detail.symbol !== s.watching) return {}
+      if (detail.symbol !== s.watching) return s
       return {
         detail,
         unavailable: null,

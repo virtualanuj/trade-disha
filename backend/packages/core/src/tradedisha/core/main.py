@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.gzip import GZipMiddleware
 
 from tradedisha.core.api.analysis import router as analysis_router
 from tradedisha.core.api.app_info import router as app_info_router
@@ -27,6 +27,7 @@ from tradedisha.core.api.health import serves_frontend
 from tradedisha.core.api.invalid import invalid_request
 from tradedisha.core.api.logs import router as logs_router
 from tradedisha.core.api.metrics import router as metrics_router
+from tradedisha.core.api.page import PageFiles
 from tradedisha.core.api.quotes import router as quotes_router
 from tradedisha.core.api.raw import RawTap
 from tradedisha.core.api.raw import router as raw_router
@@ -475,6 +476,25 @@ def put_checks_in_front(
     app.add_middleware(OwnSite, origins=cfg.cors_origins, local=local)
 
 
+COMPRESS_FROM = 1024
+"""bytes: an answer smaller than this is sent as it is (compressing it saves nothing)"""
+COMPRESS_LEVEL = 4
+"""gzip's effort, of 9: compressing runs on the event loop, and at 4 the page's code takes half
+the time of 9 for a twentieth more bytes, which a server's slower core feels and a link does not"""
+
+
+def answer_browsers(app: FastAPI, cfg: CoreSettings) -> None:
+    """The development page's origin may call the API, and the page's files and the larger
+    answers go compressed (spec §13.3); a socket's frames are not this one's concern."""
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.add_middleware(GZipMiddleware, minimum_size=COMPRESS_FROM, compresslevel=COMPRESS_LEVEL)
+
+
 def create_app(settings: CoreSettings | None = None) -> FastAPI:
     """Build the application. CoreSettings can be injected for tests.
 
@@ -535,12 +555,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         exception_handlers={RequestValidationError: invalid_request},
     )
     put_checks_in_front(app, cfg, connectors)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=cfg.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    answer_browsers(app, cfg)
     modules = app_modules(declared)
     # each connector's own routes (its login, its settings drawer)
     connector_routers = [r for d in connectors.values() for r in d.routers]
@@ -566,7 +581,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         app.include_router(r)
     if serves_frontend(cfg):
         # Last, so /api and /ws win. The web app uses hash routes, so no fallback is needed.
-        app.mount("/", StaticFiles(directory=cfg.frontend_dist, html=True), name="web")
+        app.mount("/", PageFiles(directory=cfg.frontend_dist, html=True), name="web")
     return app
 
 

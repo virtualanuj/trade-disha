@@ -25,7 +25,7 @@ import { extendsSeries } from '../../lib/chartSeries'
 import { fromTime, toTime } from '../../lib/chartTime'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { biasHoverText, fmtCount, labelColour } from '../../lib/format'
-import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
+import { netVolumeAt, netVolumeBars, type NetVolumeBar } from '../../lib/netVolume'
 import { BiasBar, type Bar } from '../BiasBar/BiasBar'
 import { ChartSide } from '../ChartSide/ChartSide'
 import { SESSION_COLOUR_VAR, sessionTimesText } from '../../lib/sessions'
@@ -40,6 +40,14 @@ interface Drawn {
   key: string
 }
 const NOTHING_DRAWN: Drawn = { candles: 0, overlays: 0, candleT: null, overlayT: null, key: '' }
+
+/** the net volume drawn now: how many bars, the last one's time and whose data */
+interface VolumeDrawn {
+  bars: number
+  lastT: number | null
+  key: string
+}
+const NO_VOLUME_DRAWN: VolumeDrawn = { bars: 0, lastT: null, key: '' }
 
 const DAY_MS = 86_400_000
 
@@ -169,6 +177,9 @@ export function PriceChart({
   const series = useRef<Series | null>(null)
   /** what the series hold now: their lengths, their last bars' times and whose data */
   const lastCount = useRef<Drawn>(NOTHING_DRAWN)
+  const volumeDrawn = useRef<VolumeDrawn>(NO_VOLUME_DRAWN)
+  /** the net volume's two colours, read when the chart is built */
+  const volumeColours = useRef({ up: '', down: '' })
   const withVolume = netVolume !== undefined
   const bars = useMemo(() => netVolumeBars(netVolume ?? []), [netVolume])
   /** the crosshair over a bar; null = off the chart (the legend shows the latest) */
@@ -315,6 +326,8 @@ export function PriceChart({
     chart.current = c
     series.current = s
     lastCount.current = NOTHING_DRAWN
+    volumeDrawn.current = NO_VOLUME_DRAWN
+    volumeColours.current = { up: bull, down: bear }
     return () => {
       cancelAnimationFrame(frame.current)
       c.timeScale().unsubscribeVisibleLogicalRangeChange(replace)
@@ -395,19 +408,31 @@ export function PriceChart({
   }, [barTimes, barMs, sessions, theme, withVolume])
   const lastT = candles[candles.length - 1]?.t
 
-  // net volume: a few hundred bars at most, so the whole set is simply replaced
+  // net volume, as the candles above: the whole set when the series was replaced, otherwise
+  // only the last bar (an open share's moves many times a second) and the one it followed
   useEffect(() => {
     const s = series.current?.netVolume
     if (!s) return
-    const up = cssVar('--bull')
-    const down = cssVar('--bear')
-    const data: HistogramData[] = bars.map((b) => ({
+    const { up, down } = volumeColours.current
+    const point = (b: NetVolumeBar): HistogramData => ({
       time: toTime(b.time),
       value: b.value,
       color: b.value >= 0 ? up : down,
-    }))
-    s.setData(data)
-  }, [bars, theme, withVolume, barMs])
+    })
+    const prev = volumeDrawn.current
+    const n = bars.length
+    const last = bars[n - 1]
+    const before = bars[n - 2]
+    const replaced = n === prev.bars && last?.time === prev.lastT
+    const added = n === prev.bars + 1 && before?.time === prev.lastT
+    if (prev.key !== dataKey || prev.lastT === null || !(replaced || added)) {
+      s.setData(bars.map(point))
+    } else {
+      if (added) s.update(point(before), true)
+      if (last) s.update(point(last))
+    }
+    volumeDrawn.current = { bars: n, lastT: last?.time ?? null, key: dataKey }
+  }, [bars, dataKey, theme, withVolume, barMs])
 
   return (
     <div className="flex w-full shrink-0" style={{ height }}>

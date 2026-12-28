@@ -1,7 +1,13 @@
+import { lazy } from 'react'
+
 import { KeyIcon } from '../../core/components/Icons/Icons'
 import type { FrontendConnector } from '../../core/lib/modules'
 import { LiveUpstoxAccount } from './components/UpstoxAccount/UpstoxAccount'
-import { UpstoxDrawer } from './components/UpstoxDrawer/UpstoxDrawer'
+
+// loaded when its drawer is first opened
+const UpstoxDrawer = lazy(() =>
+  import('./components/UpstoxDrawer/UpstoxDrawer').then((m) => ({ default: m.UpstoxDrawer })),
+)
 
 /**
  * Upstox: the daily login's control in the top bar, and its drawer in Admin, where the

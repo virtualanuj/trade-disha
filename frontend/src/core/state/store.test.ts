@@ -249,3 +249,32 @@ describe('forming bars', () => {
     expect(forming()).toEqual({})
   })
 })
+
+describe('a write that changes nothing', () => {
+  beforeEach(() => {
+    resetStores()
+  })
+
+  it('wakes no reader: the same tabs, a tab still offered, a live level for no active signal', () => {
+    const s = useMarketStore.getState()
+    s.setTabs('bullion', ['GOLD', 'SILVER'])
+    s.selectIndex('GOLD')
+    const woken = vi.fn()
+    const stop = useMarketStore.subscribe(woken)
+    s.setTabs('bullion', ['GOLD', 'SILVER'])
+    s.settleTab()
+    s.applySignalLive([sig({ id: 'gone', index: 'NIFTY' })])
+    stop()
+    expect(woken).not.toHaveBeenCalled()
+  })
+
+  it('wakes them when the tabs do change', () => {
+    const s = useMarketStore.getState()
+    s.setTabs('bullion', ['GOLD'])
+    const woken = vi.fn()
+    const stop = useMarketStore.subscribe(woken)
+    s.setTabs('bullion', ['GOLD', 'SILVER'])
+    stop()
+    expect(woken).toHaveBeenCalled()
+  })
+})

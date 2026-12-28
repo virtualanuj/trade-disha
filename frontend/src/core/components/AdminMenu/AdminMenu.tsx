@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import type { HealthResponse, OpsAlertOut, ParametersOut, UpdateState } from '../../api/types'
 import type { ToolEntry } from '../../lib/modules'
 import { toolClass } from '../../lib/toolbar'
-import { AppDrawer } from '../AppDrawer/AppDrawer'
-import { ConfigDrawer } from '../ConfigDrawer/ConfigDrawer'
 import {
   AdminIcon,
   AppIcon,
@@ -15,11 +13,29 @@ import {
   OpsIcon,
   StorageIcon,
 } from '../Icons/Icons'
-import { LatencyDrawer } from '../LatencyDrawer/LatencyDrawer'
-import { LiveFeedsDrawer } from '../LiveFeeds/LiveFeedsDrawer'
-import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
-import { OpsDrawer } from '../OpsDrawer/OpsDrawer'
-import { StorageDrawer } from '../StorageDrawer/StorageDrawer'
+
+// Each drawer is loaded when it is first opened, so the page's first load carries none of them
+const AppDrawer = lazy(() =>
+  import('../AppDrawer/AppDrawer').then((m) => ({ default: m.AppDrawer })),
+)
+const ConfigDrawer = lazy(() =>
+  import('../ConfigDrawer/ConfigDrawer').then((m) => ({ default: m.ConfigDrawer })),
+)
+const LatencyDrawer = lazy(() =>
+  import('../LatencyDrawer/LatencyDrawer').then((m) => ({ default: m.LatencyDrawer })),
+)
+const LiveFeedsDrawer = lazy(() =>
+  import('../LiveFeeds/LiveFeedsDrawer').then((m) => ({ default: m.LiveFeedsDrawer })),
+)
+const LogsDrawer = lazy(() =>
+  import('../LogsDrawer/LogsDrawer').then((m) => ({ default: m.LogsDrawer })),
+)
+const OpsDrawer = lazy(() =>
+  import('../OpsDrawer/OpsDrawer').then((m) => ({ default: m.OpsDrawer })),
+)
+const StorageDrawer = lazy(() =>
+  import('../StorageDrawer/StorageDrawer').then((m) => ({ default: m.StorageDrawer })),
+)
 
 /** core's drawers, or a connector's entry by its id */
 type Open = string | null
@@ -98,7 +114,11 @@ export function AdminMenu(props: Props) {
 
   const choose = (which: string) => {
     setMenu(false)
-    setOpen(which)
+    // as a transition: the page stays as it is until the pane's file is here, then the pane
+    // shows at once (shown in place of a fallback, React would hold it back some 300 ms)
+    startTransition(() => {
+      setOpen(which)
+    })
   }
 
   return (
@@ -237,23 +257,27 @@ export function AdminMenu(props: Props) {
           ))}
         </div>
       ) : null}
-      {open === 'config' && parameters ? (
-        <ConfigDrawer
-          parameters={parameters}
-          effectiveFrom={effectiveFrom}
-          onSaved={onSaved}
-          onClose={close}
-        />
-      ) : null}
-      {open === 'feeds' ? <LiveFeedsDrawer onClose={close} /> : null}
-      {open === 'storage' ? <StorageDrawer onClose={close} /> : null}
-      {open === 'logs' ? <LogsDrawer onClose={close} {...(packages ? { packages } : {})} /> : null}
-      {open === 'latency' ? <LatencyDrawer onClose={close} /> : null}
-      {open === 'ops' ? (
-        <OpsDrawer alerts={alerts} done={health?.move_done ?? null} onClose={close} />
-      ) : null}
-      {open === 'app' ? <AppDrawer update={update} onClose={close} /> : null}
-      {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
+      <Suspense fallback={null}>
+        {open === 'config' && parameters ? (
+          <ConfigDrawer
+            parameters={parameters}
+            effectiveFrom={effectiveFrom}
+            onSaved={onSaved}
+            onClose={close}
+          />
+        ) : null}
+        {open === 'feeds' ? <LiveFeedsDrawer onClose={close} /> : null}
+        {open === 'storage' ? <StorageDrawer onClose={close} /> : null}
+        {open === 'logs' ? (
+          <LogsDrawer onClose={close} {...(packages ? { packages } : {})} />
+        ) : null}
+        {open === 'latency' ? <LatencyDrawer onClose={close} /> : null}
+        {open === 'ops' ? (
+          <OpsDrawer alerts={alerts} done={health?.move_done ?? null} onClose={close} />
+        ) : null}
+        {open === 'app' ? <AppDrawer update={update} onClose={close} /> : null}
+        {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
+      </Suspense>
     </div>
   )
 }

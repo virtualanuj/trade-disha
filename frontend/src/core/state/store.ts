@@ -237,7 +237,7 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
   },
   endChart: (key, token) => {
     set((s) => {
-      if (s.chartLoading[key]?.token !== token) return {}
+      if (s.chartLoading[key]?.token !== token) return s
       return { chartLoading: without(s.chartLoading, key) }
     })
   },
@@ -246,7 +246,7 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
       const key = chartKey(c.name, c.interval)
       const load = s.chartLoading[key]
       // overtaken: by a newer fetch, or by a hello (its bars may be from before it)
-      if (token !== undefined && load?.token !== token) return {}
+      if (token !== undefined && load?.token !== token) return s
       let series: ChartSeries = {
         candles: c.candles.slice(-MAX_CHART_BARS),
         overlays: c.overlays.slice(-MAX_CHART_BARS),
@@ -322,7 +322,7 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
       for (const sig of incoming) {
         if (signals[sig.index]?.id === sig.id) signals = { ...signals, [sig.index]: sig }
       }
-      return signals === s.signals ? {} : { signals }
+      return signals === s.signals ? s : { signals }
     })
   },
   applyParameters: (parameters, parametersEffectiveFrom) => {
@@ -332,7 +332,8 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
     set((s) => {
       const held = s.tabs[module]
       const same = held?.length === tabs.length && held.every((t, i) => t === tabs[i])
-      return same ? {} : { tabs: { ...s.tabs, [module]: tabs } }
+      // nothing changed: the state itself, so that no reader is woken (an empty change wakes all)
+      return same ? s : { tabs: { ...s.tabs, [module]: tabs } }
     })
     if (settle) get().settleTab()
   },
@@ -340,7 +341,7 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
     set((s) => {
       const offered = Object.values(s.tabs).flat()
       const first = offered[0]
-      if (first === undefined || offered.includes(s.selectedIndex)) return {}
+      if (first === undefined || offered.includes(s.selectedIndex)) return s
       return { selectedIndex: first }
     })
   },

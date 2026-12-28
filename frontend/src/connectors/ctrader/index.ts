@@ -1,6 +1,12 @@
+import { lazy } from 'react'
+
 import { KeyIcon } from '../../core/components/Icons/Icons'
 import type { FrontendConnector } from '../../core/lib/modules'
-import { CtraderDrawer } from './components/CtraderDrawer/CtraderDrawer'
+
+// loaded when its drawer is first opened
+const CtraderDrawer = lazy(() =>
+  import('./components/CtraderDrawer/CtraderDrawer').then((m) => ({ default: m.CtraderDrawer })),
+)
 
 /** cTrader: its drawer in Admin, and a chip beside Admin while its token has lapsed. */
 export const CTRADER: FrontendConnector = {

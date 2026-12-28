@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { lazy, startTransition, Suspense, useCallback, useMemo, useState } from 'react'
 
 import type { SocketFactory } from '../../nextChainFeed'
 import { useMarketNow } from '../../../../core/lib/marketClock'
@@ -22,12 +22,16 @@ import { ExpirySelect, type ExpiryChoice } from '../ExpirySelect/ExpirySelect'
 import { FlowLine } from '../FlowLine/FlowLine'
 import { IndexTiles } from '../IndexTiles/IndexTiles'
 import { OptionChain } from '../OptionChain/OptionChain'
-import { OptionWeek } from '../OptionWeek/OptionWeek'
 import { ChartIcon } from '../../../../core/components/Icons/Icons'
 import { PanelFrame } from '../../../../core/components/PanelFrame/PanelFrame'
 import { RateItems } from '../../../../core/components/RatesStrip/RatesStrip'
 import { TabTickers } from '../../../../core/components/TabTickers/TabTickers'
 import { LiveIntervalChart, LiveMinuteChart } from '../../../../core/components/Live/Live'
+
+// the week's chart is loaded when a week is first opened
+const OptionWeek = lazy(() =>
+  import('../OptionWeek/OptionWeek').then((m) => ({ default: m.OptionWeek })),
+)
 
 /*
  * The NSE module's live pieces (`modules/nse/module.ts`): what an index tab shows, each
@@ -170,7 +174,11 @@ export function ChainPanel({
         aria-label="Chart of the middle strikes"
         title="Chart of the ten middle strikes over the expiry week"
         onClick={() => {
-          setWeek({ index, expiry: onNext ? (chain.next_expiry ?? chain.expiry) : chain.expiry })
+          const expiry = onNext ? (chain.next_expiry ?? chain.expiry) : chain.expiry
+          // as a transition: the week shows at once when its file is here, with no fallback
+          startTransition(() => {
+            setWeek({ index, expiry })
+          })
         }}
       >
         <ChartIcon />
@@ -200,9 +208,11 @@ export function ChainPanel({
           </p>
         </div>
       )}
-      {week?.index === index ? (
-        <OptionWeek index={index} expiry={week.expiry} theme={theme} onClose={closeWeek} />
-      ) : null}
+      <Suspense fallback={null}>
+        {week?.index === index ? (
+          <OptionWeek index={index} expiry={week.expiry} theme={theme} onClose={closeWeek} />
+        ) : null}
+      </Suspense>
       {ticket && trading ? (
         <trading.Ticket target={ticket} ltp={ltp} ltpGone={row === undefined} onClose={close} />
       ) : null}

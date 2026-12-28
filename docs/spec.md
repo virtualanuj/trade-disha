@@ -3738,6 +3738,13 @@ detection delay is not measured.
   and the dev overlay.
 - Replay at `speed=0` is used as the load test: a full day must process in under 60 s on
   the development Mac.
+- The page's files and any answer of 1 kB or more are sent compressed (gzip at level 4, where
+  the browser takes it: the work is on the event loop, and 4 halves it for a twentieth more
+  bytes); a socket's frames are compressed by the socket itself. A file in the build's
+  assets folder, named by its content's hash, is sent with `Cache-Control: immutable` and a year to
+  keep it; every other file (`index.html`, which names them) with `no-cache`, so a new release
+  shows at the next load and nothing else is asked for again (`core:api/page.py`). The app does
+  this itself, so it holds wherever it runs (§2.4).
 
 ### 13.4 Frontend techniques
 
@@ -3766,6 +3773,16 @@ See §11.3 Performance. Additionally:
   `charts` (`lightweight-charts`), `vendor` (React, Zustand) and the app, so no file
   passes Vite's 500 kB warning and the library files stay cached when only the app
   changes.
+- What is seldom opened is loaded when it first is: each of core's Admin panes, each
+  connector's and the option week's chart are files of their own (`React.lazy`). Each is opened
+  as a transition (`startTransition`), so the page stays as it is until the file is here and
+  the pane then shows at once: shown in place of a fallback, React would hold it back some
+  300 ms.
+- A write to a store that changes nothing returns the state itself: Zustand wakes every reader
+  for a new object, an empty one included.
+- The net volume pane, as the candles: its last bar (and the one a new bar followed) by
+  `series.update()`, the whole set only when the data is another's, shorter, or the chart is
+  built anew. Its colours are read when the chart is built.
 
 ### 13.5 Measurement
 

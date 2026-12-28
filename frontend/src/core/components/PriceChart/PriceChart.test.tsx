@@ -345,6 +345,34 @@ describe('PriceChart: what it gives the chart', () => {
     expect(built.markers[1]?.mock.lastCall?.[0]).toHaveLength(1)
   })
 
+  it('gives the volume pane only its last bar as that bar moves, and all when the data is another’s', () => {
+    const vol = (t: number, bv: number) => makeCandle({ t: t * M, v: 10, bv, sv: 1 })
+    const draw = (netVolume: CandleOut[], dataKey = 'INFY') => (
+      <PriceChart
+        candles={two}
+        overlays={[]}
+        signals={[]}
+        dataKey={dataKey}
+        theme="dark"
+        netVolume={netVolume}
+      />
+    )
+    const { rerender } = render(draw([vol(10, 2), vol(11, 3)]))
+    expect(calls(now().volume)).toEqual({ whole: 1, bar: 0 })
+    forget()
+    rerender(draw([vol(10, 2), vol(11, 5)])) // the open minute moved
+    expect(calls(now().volume)).toEqual({ whole: 0, bar: 1 })
+    forget()
+    rerender(draw([vol(10, 2), vol(11, 6), vol(12, 1)])) // one added: the one before gets its last
+    expect(calls(now().volume)).toEqual({ whole: 0, bar: 2 })
+    forget()
+    rerender(draw([vol(10, 2), vol(11, 6), vol(12, 1)], 'TCS')) // another share's
+    expect(calls(now().volume)).toEqual({ whole: 1, bar: 0 })
+    forget()
+    rerender(draw([vol(12, 1)], 'TCS')) // shorter: replaced
+    expect(calls(now().volume)).toEqual({ whole: 1, bar: 0 })
+  })
+
   it('places no bias bar, bar after bar, on a chart without one', () => {
     const frames = vi.spyOn(window, 'requestAnimationFrame')
     const { rerender } = render(chart(two, []))

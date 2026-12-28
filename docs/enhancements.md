@@ -380,7 +380,77 @@ Admin menu.
 **Built:** the page's `LatencyDrawer` and `core/lib/latencyHops.ts`; the Admin menu; spec §11.2
 and §13.5; plan.md, Milestone E124.
 
+### 125. Performance: what was measured, and the first quick wins (28/12/2026)
+
+**Asked:** the app feels degraded (its start, moving about the page, its general feel): analyse it
+and recommend what would improve its performance and what it uses, on this Mac and on a server.
+
+**Measured** on the live app (read only, late on 28/12/2026, MCX alone open) and by reading the code:
+- A price from the app taking its tick in to the page painting it is within the budget (the app's
+  own part 16 ms p95, the page's paint 8 ms, the event loop's lag 3 ms). The steady path is not
+  the cause.
+- The start takes 14 to 22 s, about 13 s of it the day's recorded ticks read back one by one on
+  the event loop (the charts' bars, the bullion book, the bullion options), so a later start is a
+  slower one; some 20 calls to the broker are made one after another.
+- The page's first frame is 1.4 MB, 1.18 MB of it the four MCX contracts' minutes; its code was
+  868 kB in files all loaded at once, sent as they are and asked for again at every load.
+- On the page each frame is drawn by itself (up to about 60 a second in market hours), a row's
+  memory of its last drawing is lost with each frame's new objects, a change of market builds the
+  chart anew, and a write that changes nothing still woke every reader of core's store.
+- The link to the brokers dropped many times that day (about 900 failed connections): not the
+  app's doing, and each one ends in the whole first frame sent again.
+
+**Decided with the owner:** the work in four stages, each a milestone: the quick wins (this item),
+the start, the page's feel, and what still runs on the event loop (item 125.1 in Open).
+
+**The builder's calls, in this stage:**
+- The app sends the page's files and its larger answers compressed, and tells the browser to keep
+  a file named by its content for good and to check the others at each load. In the app, not in
+  what stands in front of it, so every deployment has it.
+- A write that changes nothing wakes no reader.
+- The net volume under a chart is given its last bar as that bar moves, as the candles are.
+- Each Admin pane, each connector's and the option week's chart is loaded when first opened.
+- Left as it is: the broker calls in the log (one a minute, and they are what showed the start's
+  order), and the Storage pane's count of the day's ticks (seconds, off the event loop, in a pane
+  seldom opened).
+
+**Built:** `core:api/page.py` and `core:main.py`; the page's `core/state/store.ts`, `PriceChart`,
+`AdminMenu`, the connectors' entries and `NseLive`; spec §13.3 and §13.4; plan.md, Milestone E125.
+
 ## Open
+
+### 125.1. Performance: the stages still to build
+
+From item 125 (28/12/2026). **The owner's rule (29/12/2026): each change is judged for both
+places the app runs, this Mac and a cloud server,** and is built to serve both: nothing that helps
+one at the other's cost, and no branch on where it runs (spec §2.4).
+
+| What | On this Mac | On a server (2 slower cores, 2 GB, a network disk, a real link) |
+|---|---|---|
+| Compressed, kept files (built, item 125) | little: no link to cross | most of the first load: 868 kB to about 250 kB, and nothing at a reload |
+| The start | 14 to 22 s to under 6 s | more: the same reading is slower there, and every deploy is a start |
+| One drawing per screen refresh, rows that keep their object | the main gain in feel | the same gain (the browser's work), and frames come in bursts over a link |
+| A smaller first frame | 1.4 MB to parse | more: sent again at every reconnect, which a link has more of |
+| Work off the event loop | rare stalls | each stall is longer, and holds every user's page at once |
+| Frames that send what changed | no gain | about 24 kB a second per page, compressed per page by the server |
+
+The order: the start, then the page's feel, then the event loop, for this Mac; a server going
+live moves the event loop to second. What a thread reads must come a piece at a time, never a
+day at once: the server has 2 GB. Each stage is measured in both: `make bench` and the page here,
+`make bench-docker` for the smallest server that still passes.
+- **The start, under 6 s:** the day's ticks read back in one narrow read per key, off the event
+  loop; each market's calls to the broker made together; each instrument file read once; a line
+  in the log for each step with its time.
+- **The page's feel:** frames applied once per screen refresh; a row that did not change keeps its
+  object; the bias bar drawn on a canvas; the Trade page loaded when opened; the chart kept across
+  markets and what was fetched kept until a frame changes it; the first frame with the open tab's
+  minutes alone; long lists drawn only where they show.
+- **The event loop:** the signals' history in pages; the 10 s chart bounded; the bank statement
+  and a trade's path in a thread; the delete after a move kept out of market hours; the live
+  signal's frame without its evidence each second; the chart's lines for the new bar alone; the
+  log's flood of errors while the link is down.
+- **For a server:** the frames that send everything each time (`bullion`, the chains) sending
+  what changed, once what each page costs the server is measured (`make bench-docker`).
 
 ### 98.1. Which world price the metals' view reads
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { HealthResponse } from '../core/api/types'
@@ -106,7 +106,7 @@ describe('App', () => {
     vi.unstubAllGlobals()
   })
 
-  it('names the browser’s tab after the view: the tab, the Trade page’s view, an Admin drawer', () => {
+  it('names the browser’s tab after the view: the tab, the Trade page’s view, an Admin drawer', async () => {
     load({
       parameters: { version: 1, tag: 'x', created_ts: 0, params: {}, sections: [] },
       bullion: { metals: [makeMetal({ metal: 'SILVER' })], ratio: null },
@@ -134,7 +134,10 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Admin' }))
     expect(document.title).toBe('TradeDisha · Trade · Bank statement') // the menu is no view
     fireEvent.click(screen.getByRole('menuitem', { name: 'Logs' }))
-    expect(document.title).toBe('TradeDisha · Admin · Logs')
+    await screen.findByRole('dialog', { name: 'Logs' }) // a drawer is loaded when first opened
+    await waitFor(() => {
+      expect(document.title).toBe('TradeDisha · Admin · Logs')
+    })
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(document.title).toBe('TradeDisha · Trade · Bank statement')
     go('')

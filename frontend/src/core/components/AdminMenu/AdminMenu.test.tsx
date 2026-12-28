@@ -173,7 +173,7 @@ describe('AdminMenu', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('counts the alerts on the button and on Ops, which lists them until they go', () => {
+  it('counts the alerts on the button and on Ops, which lists them until they go', async () => {
     const menu = (alerts: OpsAlertOut[]) => (
       <AdminMenu
         parameters={params}
@@ -185,7 +185,7 @@ describe('AdminMenu', () => {
     const { rerender } = render(menu([makeAlert(), makeAlert({ reason: 'stopped' })]))
     fireEvent.click(screen.getByRole('button', { name: /^Admin.*2 alerts$/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: /^Ops.*2 alerts$/ }))
-    expect(screen.getAllByTestId('ops-alert')).toHaveLength(2)
+    expect(await screen.findAllByTestId('ops-alert')).toHaveLength(2)
 
     // information is in the pane, not in the number
     rerender(menu([makeAlert({ level: 'info', reason: 'mismatch' })]))
