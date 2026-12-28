@@ -9,7 +9,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tradedisha.core.engine.bias_common import compute_overlays
-from tradedisha.core.indicators.chart import aggregate, overlay_series
+from tradedisha.core.indicators.chart import LineRun, aggregate, overlay_series
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.parameters.model import Trend
 from tradedisha.testsupport.clock import M
@@ -128,3 +128,68 @@ def test_the_last_point_is_what_the_bias_engine_draws_on_the_same_minutes(
         (last.supertrend, want.supertrend),
     ]:
         assert got == pytest.approx(exp) if exp is not None else got is None
+
+
+# -- the lines a bar at a time ----------------------------------------------------------------
+
+SMALL = Trend(ema_fast=3, ema_slow=5, supertrend_period=4, supertrend_mult=2.0)
+
+
+def _bars(key: str, prices: list[tuple[float, float, float, int]]) -> list[Candle]:
+    out = []
+    for i, (mid, up, down, vol) in enumerate(prices):
+        out.append(Candle(key, T0 + i * M, mid, mid + up, mid - down, mid + (up - down) / 2, vol))
+    return out
+
+
+_price = st.tuples(
+    st.floats(50, 500, allow_nan=False),
+    st.floats(0, 5, allow_nan=False),
+    st.floats(0, 5, allow_nan=False),
+    st.integers(0, 1_000),
+)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    prices=st.lists(_price, min_size=1, max_size=60),
+    volumes=st.lists(_price, min_size=0, max_size=60),
+    steps=st.lists(st.integers(1, 7), min_size=1, max_size=60),
+    lag=st.integers(0, 2),
+)
+def test_a_run_gives_each_new_bar_the_whole_series_point(
+    prices: list[tuple[float, float, float, int]],
+    volumes: list[tuple[float, float, float, int]],
+    steps: list[int],
+    lag: int,
+) -> None:
+    """Taken a few bars at a time, the volume bars up to `lag` behind the price bars, each
+    new bar's point is `overlay_series`'s over the same bars, exactly."""
+    price, volume = _bars("P", prices), _bars("V", volumes)
+    run = LineRun(SMALL)
+    n = 0
+    for step in steps:
+        before, n = n, min(n + step, len(price))
+        seen_vol = volume[: max(n - lag, 0)]
+        assert run.follows(price[:n], seen_vol, SMALL)
+        new = run.extend(price[:n], seen_vol)
+        assert list(new.values()) == overlay_series(price[:n], seen_vol, SMALL)[before:]
+
+
+def test_a_run_over_a_metal_reads_its_own_volume() -> None:
+    bars = _bars("K", [(100 + i, 1, 1, 10 * i) for i in range(12)])
+    run = LineRun(SMALL)
+    assert list(run.extend(bars, bars).values()) == overlay_series(bars, bars, SMALL)
+
+
+def test_a_run_does_not_follow_changed_bars_or_settings() -> None:
+    bars = _bars("K", [(100 + i, 1, 1, 10) for i in range(8)])
+    run = LineRun(SMALL)
+    run.extend(bars[:6], bars[:6])
+    assert run.follows(bars, bars, SMALL)
+    assert not run.follows(bars[:5], bars[:5], SMALL)  # fewer than it took in
+    assert not run.follows(bars[1:], bars, SMALL)  # the oldest dropped
+    changed = [replace(bars[2], close=1.0) if i == 2 else b for i, b in enumerate(bars)]
+    assert not run.follows(changed, bars, SMALL)  # an earlier bar read in again
+    assert not run.follows(bars, changed, SMALL)
+    assert not run.follows(bars, bars, SMALL.model_copy(update={"ema_fast": 4}))

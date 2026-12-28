@@ -3761,6 +3761,23 @@ detection delay is not measured.
     candles; each macro contract's candles.
   - Each step of the start is in the log with its time (`start: bullion: the book from recorded
     ticks took 640 ms`; `core:logs.py:timed`), so a slow start says where its time went.
+- **What a tick sets off stays small and does not grow with the day.** Every tick passes
+  through every market's parts on the event loop, a few hundred a second in NSE's hours, so
+  nothing in that path is worked out again from the day so far:
+  - The chart's lines at a closed bar are carried on from the bars before
+    (`core:indicators/chart.py:LineRun`, one per chart and interval in `ChartBars`): the EMAs,
+    the supertrend and the VWAP each take one step, and the point is the one
+    `overlay_series` gives for the bar over the same bars, to the last digit. A chart whose
+    bars are not the ones carried on from (read in again at a start, an earlier one changed,
+    the oldest dropped, other settings) starts again from its first bar. While nobody takes
+    the bars the lines wait, and catch up when somebody does.
+  - A set of keys asked for at every tick is kept until what it is made of changes: the
+    metals' option window (`MetalChain.keys`, `BullionChains.keys`).
+  - `MarketClock.status` and `in_session` read the hours of the day last asked about, kept
+    until the moment is another day's or the calendar another list; the calendar is found by
+    its exchange and file name.
+  - `/chart` puts its answer together in a thread, from its own copies of the bars: the lines
+    over a day at 10 s and a model for each bar take a tenth of a second.
 - The page's files and any answer of 1 kB or more are sent compressed (gzip at level 4, where
   the browser takes it: the work is on the event loop, and 4 halves it for a twentieth more
   bytes); a socket's frames are compressed by the socket itself. A file in the build's

@@ -41,7 +41,7 @@ class MarketDays:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
-        self._calendars: dict[tuple[str, Path], MarketCalendar] = {}
+        self._calendars: dict[tuple[str, str], MarketCalendar] = {}  # by exchange and file
 
     def save(self, days: Sequence[MarketDay], now_ms: int) -> bool:
         """Keep a fetched list in place of what was kept for its years. True when that
@@ -81,8 +81,9 @@ class MarketDays:
         """The exchange's calendar, for a clock that reads it each time: a save counts at
         once."""
 
+        key = (exchange, str(file))  # a clock asks at every tick: a path is slow to compare
+
         def calendar() -> MarketCalendar:
-            key = (exchange, file)
             cal = self._calendars.get(key)
             if cal is None:
                 cal = self._calendars[key] = self._merged(exchange, file)

@@ -4410,6 +4410,24 @@ refresh, and in the chain only the strikes that moved.
 **Demo:** `make build`, then the files under the bundle's `assets`: `TradePage`, `TradeChart` and
 `TradeTicket` beside `index`.
 
+## Milestone E129 — Performance: the work each tick sets off (29/12/2026, enhancement 129)
+
+**Goal:** the event loop back inside its budget in NSE's hours, with the shares streamed.
+
+- **The chart's lines a bar at a time** (`core:indicators/chart.py:LineRun`,
+  `ChartBars._new_lines`; spec §13.3): a third of the feed's time on the day profiled.
+- **Kept between ticks:** the metals' option keys (`bullion:market/chain.py`); the day's hours
+  in the clock (`MarketClock._day`), the calendar found by a string (`core:market/days.py`).
+- **`/chart` beside the loop** (`core:api/analysis.py`, `ChartBars.series`).
+- The recorded 28/12/2026 replayed flat out to 12:00: 135 s of processor time to 72 s.
+- **Tests:** a run's points equal the whole series' on random bars, taken a few at a time with
+  the volume bars behind; changed bars or settings are not followed; every bar sent has the
+  line a reload gives it, at each interval, and after the bars are read in again; one clock
+  through a change of day and of calendar.
+
+**Demo:** after a release, Admin → Latency in NSE's hours: the loop's lag (p95) against 10 to
+24 ms on 28/12/2026.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

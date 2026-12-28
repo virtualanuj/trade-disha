@@ -3,6 +3,7 @@ parameters. A market's own candle and bias routes are its own (`nse:api/candles.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any, Literal
@@ -14,7 +15,7 @@ from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bias_common import BiasComputed, BiasMinute, OverlayPoint
 from tradedisha.core.events import ParametersChanged
-from tradedisha.core.indicators.chart import ChartPoint
+from tradedisha.core.indicators.chart import ChartPoint, overlay_series
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.parameters import ParameterValidationError
 from tradedisha.core.parameters.schema import describe
@@ -299,16 +300,22 @@ async def chart(
     if interval in ("10s", "30s"):  # built from ticks: just after a start, still being read in
         await state.session.chart_seeded()
     try:
-        price, vol, lines = state.session.chart.bars(name.upper(), interval)
+        price, vol, trend = state.session.chart.series(name.upper(), interval)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no chart for {name}") from None
-    return ChartOut(
-        name=name.upper(),
-        interval=interval,
-        candles=[candle_out(c) for c in price],
-        overlays=[overlay_out(o) for o in lines],
-        vol_candles=[candle_out(c) for c in vol],
-    )
+
+    def answer() -> ChartOut:
+        """The lines over the day and a model for each bar: a tenth of a second for a day at
+        10 s, so beside the loop (spec §13.3). The bars are copies, the loop's own untouched."""
+        return ChartOut(
+            name=name.upper(),
+            interval=interval,
+            candles=[candle_out(c) for c in price],
+            overlays=[overlay_out(o) for o in overlay_series(price, vol, trend)],
+            vol_candles=[candle_out(c) for c in vol],
+        )
+
+    return await asyncio.to_thread(answer)
 
 
 @router.get("/parameters", response_model=ParametersOut)

@@ -23,7 +23,7 @@ from typing import Literal
 
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.indicators.chart import ChartPoint, aggregate, overlay_series
+from tradedisha.core.indicators.chart import ChartPoint, LineRun, aggregate, overlay_series
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder, SessionTest
 from tradedisha.core.parameters.model import Trend
 
@@ -90,6 +90,8 @@ class ChartBars:
         self._roles: dict[str, list[tuple[str, Role]]] = {}
         self._minute_keys: set[str] = set()  # keys whose 1 m closes are sent as bars
         self._builders = self._new_builders()
+        # each chart's lines so far, by interval: the next bar's come from them (spec §13.3)
+        self._runs: dict[tuple[str, str], LineRun] = {}
         # keys whose day is being read in apart (`hold`), and their ticks meanwhile, as they came
         self._held: set[str] = set()
         self._waiting: list[StampedTick] = []
@@ -124,6 +126,8 @@ class ChartBars:
         """Take a chart off again: the market that added it did not load."""
         if self._charts.pop(name, None) is None:
             return
+        for held in [k for k in self._runs if k[0] == name]:
+            del self._runs[held]
         for key in list(self._roles):
             self._roles[key] = [(n, role) for n, role in self._roles[key] if n != name]
             if not self._roles[key]:
@@ -204,10 +208,31 @@ class ChartBars:
 
     def bars(self, name: str, interval: str) -> tuple[list[Candle], list[Candle], list[ChartPoint]]:
         """Closed price bars, closed volume bars and the lines at each price bar."""
+        price, vol, trend = self.series(name, interval)
+        return price, vol, overlay_series(price, vol, trend)
+
+    def series(self, name: str, interval: str) -> tuple[list[Candle], list[Candle], Trend]:
+        """A chart's closed price and volume bars, as lists of the caller's own, and the
+        settings its lines are drawn with: for a caller that works the lines out elsewhere."""
         chart = self._charts[name]
         price = self._series(chart.price_key, interval)
         vol = price if chart.vol_key == chart.price_key else self._series(chart.vol_key, interval)
-        return price, vol, overlay_series(price, vol, chart.trend())
+        return price, vol, chart.trend()
+
+    def _new_lines(self, name: str, interval: str) -> dict[int, ChartPoint]:
+        """The lines at the chart's bars since they were last asked for, by bar: carried on
+        from the bars before (`LineRun`), so a bar's close costs one bar's working out, not
+        the day's. A chart whose bars are not the ones carried on from (read in again at a
+        start, an earlier one changed, the oldest dropped, other settings) starts again from
+        its first bar, and gets what `bars` would give."""
+        chart = self._charts[name]
+        price = self._series(chart.price_key, interval)
+        vol = price if chart.vol_key == chart.price_key else self._series(chart.vol_key, interval)
+        trend = chart.trend()
+        run = self._runs.get((name, interval))
+        if run is None or not run.follows(price, vol, trend):
+            run = self._runs[name, interval] = LineRun(trend)
+        return run.extend(price, vol)
 
     def _series(self, key: str, interval: str) -> list[Candle]:
         """A key's closed bars at `interval`; the 5 m ones are aggregated anew on each call."""
@@ -256,17 +281,17 @@ class ChartBars:
     def _send(self, interval: Interval, bars: list[Candle]) -> None:
         """Send bars that closed together, each once per (chart, role) reading its key: a
         metal's key is its price and volume both, so twice. A price bar carries the lines at
-        that bar, if any. They run over all the chart's bars, so they are worked out once for
-        the batch: after a long silence it is every bar carried over it."""
+        that bar, if any: worked out once for the batch, from where the chart's lines had got
+        to (after a long silence it is every bar carried over it)."""
         if not bars or (self._wanted is not None and not self._wanted()):
-            return  # the lines run over the whole day: not worked out for nobody
+            return  # nobody takes them: the lines catch up when somebody does
         lines: dict[str, dict[int, ChartPoint]] = {}
         for c in bars:
             for name, role in self._roles.get(c.key, []):
                 overlay = None
                 if role == "price":
                     if name not in lines:
-                        lines[name] = {p.minute_ts: p for p in self.bars(name, interval)[2]}
+                        lines[name] = self._new_lines(name, interval)
                     overlay = lines[name].get(c.minute_ts)
                 self._emit(ChartBar(name, interval, role, c, overlay))
 

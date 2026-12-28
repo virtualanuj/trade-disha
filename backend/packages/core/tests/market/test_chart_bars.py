@@ -194,8 +194,9 @@ def test_flush_closes_a_quiet_bar() -> None:
 def test_the_bars_after_a_long_silence_are_worked_out_together(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The lines run over the whole day's bars, so doing them again for each bar carried over
-    hours of silence (a Mac asleep) would stop the app for as long as it took."""
+    """The lines at a bar come from where the chart's had got to, never from the whole day's
+    bars again: done for each bar carried over hours of silence (a Mac asleep), that would
+    stop the app for as long as it took."""
     r = Rig()
     for i in range(20):
         r.tick(GOLD, T0 + i * 10_000, 100.0 + i % 3, vol=100 * i)
@@ -211,7 +212,7 @@ def test_the_bars_after_a_long_silence_are_worked_out_together(
     monkeypatch.setattr("tradedisha.core.market.chart_bars.overlay_series", counted)
     t = Tick(key=GOLD, ts=T0 + 60 * M, ltp=105.0, volume=5_000)
     r.chart.on_tick(StampedTick(t, t.ts))
-    assert len(runs) == 2  # once at 10 s, once at 30 s
+    assert runs == []  # nothing ran over the day again, at 10 s or at 30 s
     # the bar open when it went quiet (at 190 s), then one for each step of the hour
     for interval, bars in (("10s", 341), ("30s", 114)):
         sent = [b for b in r.seen if b.interval == interval]
@@ -360,3 +361,64 @@ def test_no_bar_and_no_line_is_worked_out_while_nobody_takes_them() -> None:
     assert tens[0].overlay is not None
     assert asked
     assert len(chart.bars("NIFTY", "10s")[0]) == 3  # the bars kept meanwhile are all there
+
+
+def test_each_bar_as_it_closes_has_the_line_a_reload_would_give_it() -> None:
+    """The lines are carried on from bar to bar (spec §13.3); at every close, at every interval,
+    the bar sent has the point the whole series gives it at that moment."""
+    checked: list[ChartBar] = []
+
+    def check(b: ChartBar) -> None:
+        """As the bar is sent: a reload at this moment has the same bar and line last."""
+        if b.role == "price":
+            closed, _, lines = chart.bars(b.name, b.interval)
+            assert (closed[-1], lines[-1]) == (b.candle, b.overlay)
+            checked.append(b)
+
+    minutes = CandleBuilder()
+    chart = ChartBars(minutes.closed, check, current=minutes.current)
+    chart.add("NIFTY", SPOT, FUT, trend=Trend)
+    chart.add("GOLD", GOLD, GOLD, trend=Trend)
+    chart.add(
+        "QUICK",
+        GOLD,
+        GOLD,
+        trend=lambda: Trend(ema_fast=2, ema_slow=3, supertrend_period=3),
+        minute_frames=True,
+    )
+    minutes.on_close(chart.on_minute_close)
+
+    def tick(key: str, ts: int, ltp: float, vol: int | None = None) -> None:
+        t = Tick(key=key, ts=ts, ltp=ltp, volume=vol)
+        minutes.apply(t)
+        chart.on_tick(StampedTick(t, ts))
+
+    for i in range(140):  # 23 minutes of a tick each ten seconds
+        tick(GOLD, T0 + i * 10_000 + 1, 100.0 + (i * 7) % 11, vol=100 * i)
+        # an index's VWAP is its future's, whose bar closes after the spot's: the line at the
+        # spot's bar is from the future's bars closed by then
+        tick(SPOT, T0 + i * 10_000 + 2, 200.0 + (i * 5) % 7)
+        tick(FUT, T0 + i * 10_000 + 4_000, 201.0 + (i * 3) % 5, vol=50 * i)
+    assert len(checked) > 600  # three charts at 10 s, 30 s and 5 m, QUICK at 1 m too
+    assert {b.name for b in checked} == {"NIFTY", "GOLD", "QUICK"}
+    assert any(b.overlay and b.overlay.supertrend is not None for b in checked)
+    assert any(b.name == "NIFTY" and b.overlay and b.overlay.vwap is not None for b in checked)
+
+
+def test_bars_read_in_again_start_the_lines_again() -> None:
+    """A day read in apart replaces the bars the lines were carried on from: the next bar's
+    line is the whole new series', not the old one's with a bar added."""
+    r = Rig()
+    for i in range(30):
+        r.tick(GOLD, T0 + 600_000 + i * 10_000, 100.0 + i % 4, vol=100 * i)
+    earlier = [
+        Tick(key=GOLD, ts=T0 + i * 10_000, ltp=90.0 + i % 5, volume=10 * i) for i in range(60)
+    ]
+    r.chart.hold([GOLD])
+    r.chart.release([GOLD], r.chart.seeded(earlier))
+    r.seen.clear()
+    r.tick(GOLD, T0 + 600_000 + 30 * 10_000, 104.0, vol=9_000)
+    sent = [b for b in r.seen if (b.interval, b.role) == ("10s", "price")]
+    closed, _, lines = r.chart.bars("GOLD", "10s")
+    assert sent
+    assert (sent[-1].candle, sent[-1].overlay) == (closed[-1], lines[-1])

@@ -522,6 +522,55 @@ paint though none of them shows on the dashboard.
 `modules/trade/components/TradeLive/` (`hooks.ts`), `TradePage/TradePageLive.tsx`; spec §13.4;
 plan.md, Milestone E128.
 
+### 129. Performance: the work each tick sets off (29/12/2026)
+
+**Asked:** go ahead with the fourth stage of item 125: what runs on the event loop.
+
+**Measured first**, on the live home, read only. The event loop's lag, a minute at a time
+(`latency_samples`), by hour: before the shares were recorded (22 to 24/12/2026) its p95 in NSE's
+hours was 5 to 7 ms; on 28/12/2026, the first day with them, it rose through the day from 10 ms
+at 09:00 to 24 ms from 13:00, past its 20 ms budget, with a p99 of 26 to 57 ms. In the evening,
+MCX alone, it was 2 ms. Item 125's figures were taken in the evening and missed this. The stalls
+of seconds that day were its thirteen starts (item 126).
+
+The whole of 28/12 (7.1 million ticks, the shares' among them) was then replayed flat out
+through the app under a profiler, in a throwaway home:
+
+| Where the time went | Share | What it was |
+|---|---|---|
+| The chart's lines at each closed bar | 33 % | worked out over the whole day again for every 10 s, 30 s and 5 m bar of every chart: longer with each bar, and many charts' bars close in the same instant |
+| The metals' option keys | 11 % | the set of them built again at every tick, twice |
+| Whether a market is open | about 13 % | asked several times a tick, each time from the calendar and the date |
+
+**The builder's calls:**
+- A bar's lines come from where the chart's lines had got to (the EMAs, the supertrend and the
+  VWAP are each carried on from the bar before), and equal the whole series' to the last digit
+  (tested on random series). Bars read in again, or an earlier one changed, start them again.
+- The option keys are worked out when the series or the window changes; the clock keeps the
+  hours of the day it was last asked about, until the day or the calendar is another.
+- A chart asked for over the API (a tenth of a second for a day at 10 s) is put together
+  beside the loop.
+- **Measured after:** the same replay to 12:00 takes 72 s of processor time in place of 135 s.
+  What it does to the live app's lag in NSE's hours can only be read after a release, in Admin →
+  Latency.
+- **Tried in the app** (24/12 replayed, a throwaway home): some 9,000 bars as they were sent,
+  on NIFTY, the four MCX contracts and the world's prices at 10 s, 30 s, 1 m and 5 m, each
+  carried the EMAs and the supertrend a reload gave it. NIFTY's VWAP differs from a later
+  reload on most bars, as it did before: the index bar is sent before the future's bar of the
+  same stretch closes, so its VWAP is the one known then (a test holds the bar to what a reload
+  gives at that moment). Left as it is.
+- **For both places it runs** (item 125.1): the same work saved on either; on a server's
+  slower cores the loop was further past its budget, and it holds every user's page.
+- Looked at and left: the first frame's minutes (33 ms at a page's connect, now the smallest
+  of these); the signals' history, the bank statement and the trades (8 to 10 ms each); the
+  storage counts (seconds, but already beside the loop: the app answered in 1 ms meanwhile);
+  the delete after a move (already a batch at a time, the loop free between); the log's
+  errors while the link is down (some 300 lines on such a day, no time).
+
+**Built:** `core:indicators/chart.py` (`LineRun`), `core:market/chart_bars.py`, `core:clock.py`,
+`core:market/days.py`, `core:api/analysis.py`, `bullion:market/chain.py`; spec §13.3; plan.md,
+Milestone E129.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build
@@ -558,11 +607,11 @@ day at once: the server has 2 GB. Each stage is measured in both: `make bench` a
     closes, with no change to what a page is sent.
   - *What a page fetched kept, long lists drawn only where they show:* the Trade page and its
     views open in 4 to 17 ms; to look at again when a book has thousands of trades.
-- **The event loop:** the first frame's minutes kept ready between minute closes (33 ms of the
-  loop at each page's connect); the signals' history in pages; the 10 s chart bounded; the bank statement
-  and a trade's path in a thread; the delete after a move kept out of market hours; the live
-  signal's frame without its evidence each second; the chart's lines for the new bar alone; the
-  log's flood of errors while the link is down.
+- **The event loop** is built as far as measuring called for (item 129): the work a tick sets
+  off is about half what it was. To read after the next release, in NSE's hours: the loop's lag
+  in Admin → Latency, against 10 to 24 ms (p95) on 28/12/2026. Left, each measured small: the
+  first frame's minutes kept ready (33 ms at a page's connect), the signals' history in pages,
+  the live signal's frame without its evidence, the log's errors while the link is down.
 - **For a server:** the frames that send everything each time (`bullion`, the chains) sending
   what changed, once what each page costs the server is measured (`make bench-docker`).
 

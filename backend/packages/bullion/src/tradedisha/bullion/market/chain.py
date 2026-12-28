@@ -129,18 +129,25 @@ class MetalChain:
         self._history: deque[ChainMinute] = deque(maxlen=HISTORY)
         self.last_tick_ts: int | None = None  # the last option tick, for the evidence info
         self._reported: frozenset[str] = frozenset()  # the keys the session was last told of
+        # `keys` as last worked out, and the series and window they are of: every tick asks
+        self._keys: frozenset[str] = frozenset()
+        self._keys_of: tuple[OptionSeries | None, list[StrikePair] | None] = (None, None)
 
     # -- what is read --------------------------------------------------------------
 
     @property
     def keys(self) -> frozenset[str]:
-        """The window's calls and puts, and the future the series is written on."""
+        """The window's calls and puts, and the future the series is written on. Worked out
+        when the series or the window is another (each is replaced, never changed in place)."""
         if self.series is None:
             return frozenset()
-        out = {self.series.underlying_key}
-        for p in self.window:
-            out.update((p.ce.instrument_key, p.pe.instrument_key))
-        return frozenset(out)
+        series, window = self._keys_of
+        if series is not self.series or window is not self.window:
+            out = {self.series.underlying_key}
+            for p in self.window:
+                out.update((p.ce.instrument_key, p.pe.instrument_key))
+            self._keys, self._keys_of = frozenset(out), (self.series, self.window)
+        return self._keys
 
     @property
     def series_keys(self) -> frozenset[str]:
@@ -323,13 +330,18 @@ class BullionChains:
 
     def __init__(self, chains: dict[str, MetalChain]) -> None:
         self.chains = chains
+        self._keys: frozenset[str] = frozenset()
+        self._keys_of: tuple[frozenset[str], ...] = ()  # each chain's keys they are the union of
 
     @property
     def keys(self) -> frozenset[str]:
-        out: set[str] = set()
-        for c in self.chains.values():
-            out |= c.keys
-        return frozenset(out)
+        """Every chain's keys; joined again only when a chain's are another set."""
+        each = tuple(c.keys for c in self.chains.values())
+        if len(each) != len(self._keys_of) or any(
+            a is not b for a, b in zip(each, self._keys_of, strict=True)
+        ):
+            self._keys, self._keys_of = frozenset().union(*each), each
+        return self._keys
 
     @property
     def series_keys(self) -> frozenset[str]:

@@ -79,6 +79,19 @@ def _always(calendar: MarketCalendar) -> Callable[[], MarketCalendar]:
     return lambda: calendar
 
 
+@dataclass(frozen=True, slots=True)
+class _DayHours:
+    """One IST day's hours on one calendar, in epoch ms: what `status` and `in_session` read."""
+
+    calendar: MarketCalendar
+    midnight: int
+    next_day: int
+    trading: bool
+    pre_open: int | None  # None: the day has no pre-open
+    start: int
+    end: int
+
+
 class MarketClock:
     """Answers "what time is it" and "what is the market doing" from one time source."""
 
@@ -100,6 +113,28 @@ class MarketClock:
             _always(calendar) if isinstance(calendar, MarketCalendar) else calendar
         )
         self._source = source or (lambda: datetime.now(tz=IST))
+        self._hours: _DayHours | None = None  # the last day asked about, as `_day` left it
+
+    def _day(self, ts_ms: int) -> _DayHours:
+        """The hours of the IST day `ts_ms` falls on. Every tick asks whether its market is
+        open, so the day last asked about is kept: until the moment is another day's, or the
+        calendar another list (a save counts at once)."""
+        kept, cal = self._hours, self._calendar()
+        if kept is not None and kept.calendar is cal and kept.midnight <= ts_ms < kept.next_day:
+            return kept
+        day = ms_to_ist(ts_ms).date()
+        midnight = ist_to_ms(datetime.combine(day, time(0, 0), tzinfo=IST))
+        start, end = self.session_bounds(day)
+        self._hours = _DayHours(
+            calendar=cal,
+            midnight=midnight,
+            next_day=midnight + 86_400_000,
+            trading=self.is_trading_day(day),
+            pre_open=self.pre_open_ms(day),
+            start=start,
+            end=end,
+        )
+        return self._hours
 
     def with_hours(
         self,
@@ -176,14 +211,13 @@ class MarketClock:
 
     def status(self) -> MarketStatus:
         """The market's state now; a weekend with no special session counts as "holiday"."""
-        now = self.now()
-        if not self.is_trading_day(now.date()):
+        now = self.now_ms()
+        day = self._day(now)
+        if not day.trading:
             return "holiday"
-        t = now.time()
-        opens = self.open_time(now.date())
-        if self._has_pre_open(now.date()) and self._pre_open <= t < opens:
+        if day.pre_open is not None and day.pre_open <= now < day.start:
             return "pre_open"
-        if opens <= t < (self.other_close(now.date()) or self._close):
+        if day.start <= now < day.end:
             return "live"
         return "closed"
 
@@ -216,11 +250,8 @@ class MarketClock:
 
     def in_session(self, ts_ms: int) -> bool:
         """Whether a moment falls inside its day's trading session (not the pre-open)."""
-        day = ms_to_ist(ts_ms).date()
-        if not self.is_trading_day(day):
-            return False
-        start, end = self.session_bounds(day)
-        return start <= ts_ms < end
+        day = self._day(ts_ms)
+        return day.trading and day.start <= ts_ms < day.end
 
 
 class DrivenClock:

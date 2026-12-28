@@ -205,3 +205,38 @@ def test_the_clock_reads_its_calendar_afresh() -> None:
     assert c.status() == "live"
     cal[0] = MarketCalendar(closes={NEW_YEAR: time(17, 0)})
     assert c.status() == "closed"
+
+
+def test_one_clock_follows_the_day_and_the_calendar_as_they_change() -> None:
+    """A clock keeps the hours of the day it was last asked about (every tick asks): another
+    day's moment, and a calendar saved meanwhile, are read afresh."""
+    thu, sat = date(2026, 11, 12), date(2026, 11, 14)
+    at = [datetime.combine(thu, time(10, 0), tzinfo=IST)]
+    calendar = [MarketCalendar()]
+    clock = MarketClock(
+        market_open=time(9, 15),
+        market_close=time(15, 30),
+        pre_open_start=time(9, 0),
+        calendar=lambda: calendar[0],
+        source=lambda: at[0],
+    )
+    ten_thu = int(at[0].timestamp() * 1000)
+    ten_sat = int(datetime.combine(sat, time(10, 0), tzinfo=IST).timestamp() * 1000)
+    assert clock.status() == "live"
+    assert clock.in_session(ten_thu)
+    assert not clock.in_session(ten_sat)  # another day's moment, asked of the same clock
+    assert clock.in_session(ten_thu)
+    at[0] = datetime.combine(thu, time(9, 5), tzinfo=IST)
+    assert clock.status() == "pre_open"
+    at[0] = datetime.combine(sat, time(10, 0), tzinfo=IST)
+    assert clock.status() == "holiday"
+
+    at[0] = datetime.combine(thu, time(10, 0), tzinfo=IST)
+    calendar[0] = MarketCalendar(frozenset({thu}))  # the day is declared a holiday
+    assert clock.status() == "holiday"
+    assert not clock.in_session(ten_thu)
+    calendar[0] = MarketCalendar(opens={thu: time(11, 0)})  # then a late open: no pre-open
+    assert clock.status() == "closed"
+    assert not clock.in_session(ten_thu)
+    calendar[0] = MarketCalendar(opens={sat: time(9, 15)})  # a special Saturday session
+    assert clock.in_session(ten_sat)
