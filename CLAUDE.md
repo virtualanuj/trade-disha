@@ -402,6 +402,11 @@ Things that are easy to get wrong, by package.
   `release`s them on the loop. A thread never touches the shared connection or a live builder, and
   reads a few thousand ticks at a time (`TickStore.iter_key`). What a bias reads back at a start
   (the bullion book, the options) stays before the start goes on.
+- **A tick's work does not grow with the day** (spec §13.3). A closed chart bar's lines carry on
+  from the bar before (`core:indicators/chart.py:LineRun`); change `overlay_series` and it
+  together (a property test holds them equal). The clock keeps a day's hours and the bullion
+  chains their keys until they change: nothing at every tick walks the day or builds a list anew.
+  A large answer (`/api/chart`) is put together in `asyncio.to_thread`.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
   `Session.feed_live()`, each part's `track_gaps()` and spec §4. The app's first market
@@ -545,6 +550,15 @@ Things that are easy to get wrong, by package.
   `core/components/StorageDrawer/`): sizes from `/data/disk` (`core:store/disk_use.py`: each file in
   one line, so the lines add up to the total; a connector names the files it downloads in
   `ConnectorDeclaration.data_files`), tick counts from `/data/usage`.
+- **Frames are applied once per screen refresh** (spec §13.4): a socket puts each frame in a
+  `FrameBatch` (`core/lib/frameBatch.ts`), applied in order at the next animation frame. In a
+  test `FakeSocket.message` applies at once and `arrive` leaves the frame waiting. A store takes
+  a frame through `keepSame` / `keptIn` (`core/lib/keep.ts`) so an unchanged row keeps its object
+  (the rows' `memo` depends on it), and its `set` returns the state itself when nothing changed.
+- **Later parts.** The drawers are `lazy`; the Trade page, the ticket and a trade's chart are
+  `later(...)` parts (`core/lib/later.tsx`), in files of their own. Keep what the dashboard draws
+  from importing them (`modules/trade/components/TradeLive/hooks.ts` and
+  `modules/trade/components/TradePage/TradePageLive.tsx` hold what both need).
 - Read a store slice that changes with the frames (prices, chains, bullion, flow, stats,
   the live signal or trades) in the component that shows it (`core/components/Live/Live.tsx`,
   `modules/trade/components/TradeLive/TradeLive.tsx`),

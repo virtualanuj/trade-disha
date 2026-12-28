@@ -136,6 +136,12 @@ tick bus, and reports health per connection. Replay and synthetic are one `Stand
 3. A page connects to `/ws` and gets a `hello` built from core's state and each market's
    frame source, then the frames as they happen.
 
+A start is kept short (spec §13.3): each part fetches its backfills together and wires
+afterwards, the day's chart bars are read in a thread on a read-only connection of its own
+(`Session.seed_chart`, `TickStore.iter_key`) while the feed runs, and each step logs its
+milliseconds (`core:logs.py:timed`), so a slow step shows in the log's lines after
+`starting app=...`.
+
 ### Bundles
 
 `scripts/build.sh <app>` (`make build APP=…`) writes `dist/<app>/`: the app's wheels and
@@ -181,6 +187,27 @@ app's markets, features and connectors, checked against `backend/apps` by `apps/
 `main.tsx` imports `@app/modules`, which `vite.config.ts` points at the app's file, so each
 app builds its own page; `appGuard` fails a build that holds a module or connector its
 app leaves out, and ESLint's `boundaries/folders` rule keeps core from importing a module.
+
+What keeps the page quick (spec §13.4):
+
+- **One drawing per screen refresh.** A socket does not apply a frame as it arrives: it puts
+  it in a `FrameBatch` (`core/lib/frameBatch.ts`), which applies all that wait, in order, at
+  the next animation frame (after 100 ms when nothing paints, at once in a hidden tab). In a
+  test `FakeSocket.message` applies at once; `arrive` leaves the frame waiting.
+- **A value that did not change keeps its object.** The stores take a frame through
+  `keepSame` / `keptIn` (`core/lib/keep.ts`), so an unchanged row is the same object and a
+  memoised row is not drawn again; a store's `set` returns the state itself when nothing
+  changed, which wakes no selector.
+- **Later parts.** The drawers are `lazy`; the Trade page, the ticket and a trade's chart are
+  `later(...)` parts (`core/lib/later.tsx`): files of their own, fetched two seconds after
+  the dashboard shows or at first use, and drawn without a flash once loaded.
+- **Served to be kept.** The app compresses what it sends (`core:main.py`) and serves
+  `/assets` as unchanging, `index.html` as always asked for again (`core:api/page.py`).
+
+On the backend the same rule is that a tick's work does not grow with the day (spec §13.3): a
+closed chart bar's lines carry on from the bar before (`core:indicators/chart.py:LineRun`,
+equal to `overlay_series` over the whole day; a test holds them together), and what is asked
+at every tick (the clock's hours, the bullion option keys) is kept until it changes.
 
 ---
 
@@ -647,7 +674,8 @@ Tests: `backend/packages/nse/tests/test_signals.py`,
    option's price now, with the target and stop recomputed from it
    (`SignalEngine.live` → `levels_at` → `rescale_levels`).
 3. The browser side:
-   - `frontend/src/core/api/ws.ts:MarketSocket` dispatches the frames into
+   - `frontend/src/core/api/ws.ts:MarketSocket` dispatches the frames, those of one screen
+     refresh together (`frontend/src/core/lib/frameBatch.ts`), into
      `frontend/src/core/state/store.ts` (`applySignal`, `applySignalLive`);
    - `frontend/src/core/components/SignalCard/SignalCard.tsx` shows the signal;
    - `frontend/src/core/components/EvidenceTable/EvidenceTable.tsx` shows the votes, from the

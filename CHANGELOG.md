@@ -46,6 +46,20 @@ No release places a real order: there is no order code in TradeDisha.
 - The app looks for the day's move every 5 minutes instead of every 20 seconds, so it starts up to 5
   minutes after its time, or after the app's start.
 
+**Speed**
+
+- The app starts sooner after a busy day: the day's chart bars are read beside the feed instead of
+  before it, each market's earlier candles are fetched together, and the log says how long each
+  step of a start took.
+- The page loads less before it shows: it is sent compressed, the browser keeps its files between
+  visits, and the drawers, the Trade page, the ticket and a trade's chart are fetched after the
+  dashboard or at their first use (the dashboard's own code went from 356 kB to 247 kB).
+- Prices that arrive between two screen refreshes are drawn together, and a row whose values did
+  not change is not drawn again.
+- The app does less at each tick, which matters most in NSE's hours with the shares on: a chart
+  bar's lines carry on from the bar before instead of being worked out over the whole day. A
+  recorded morning replayed flat out takes 72 s of processor time in place of 135 s.
+
 ## [2.1.1] - 2026-12-28
 
 Earlier days' market data kept in a tenth of the disk, the books in a file of their own and

@@ -145,6 +145,11 @@ that read it. What follows is the full app.
   the page painting it, per market: the three budgeted hops added up against 250 ms, then each hop
   with its samples, p50, p95, p99 and worst, and a bar against its budget, over the last minute or
   the last 15.
+- **Speed:** the page is sent compressed and its files are kept by the browser; the dashboard
+  loads first, and the drawers, the Trade page, the ticket and a trade's chart are fetched just
+  after it or at their first use. Prices that arrive between two screen refreshes are drawn
+  together, and a row that did not change is not drawn again. A start reads the day's chart bars
+  beside the feed and logs how long each step took.
 - **Live feeds:** Admin → Live Feeds streams the raw data: every broker tick with the connection it
   came on, and every frame the page was sent; in a browser tab of its own for more room.
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating, one file per app;
