@@ -48,6 +48,12 @@ No release places a real order: there is no order code in TradeDisha.
 - The app looks for the day's move every 5 minutes instead of every 20 seconds, so it starts up to 5
   minutes after its time, or after the app's start.
 
+- A backup of the books put back without the recorded file beside it (a lost disk) starts the app: the
+  recorded tables are made again, empty. It stopped at "no such table" before.
+- `make try` takes `FROM=11:00` (the hours before are replayed flat out) and `BOOKS=1` (your trades,
+  bank, signals and parameters, without a login). A change to the Python code during a replay plays
+  the day again from a clean start; its signals and trades were there twice before.
+
 **Speed**
 
 - The app starts sooner after a busy day: the day's chart bars are read beside the feed instead of

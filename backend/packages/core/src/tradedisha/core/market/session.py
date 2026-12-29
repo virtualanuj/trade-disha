@@ -595,6 +595,11 @@ class Session:
                 self._played(),
                 day,
                 speed=s.replay_speed,
+                from_ms=(
+                    ist_to_ms(datetime.combine(day, s.replay_from, tzinfo=IST))
+                    if s.replay_from is not None
+                    else None
+                ),
                 clock=self._driven_clock,
                 drop_ranges=parse_drop_ranges(s.replay_drop, day),
             )

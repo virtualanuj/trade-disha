@@ -435,7 +435,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `risk_free_rate` | core | 0.065 | for computed delta |
 | `sign_in` | core | false | people sign in (§10.6), for a server; on with no user, the app does not start |
 | `users` | core | none | users to add to the database at the start, name to authenticator key as JSON; `make user-new` writes it (§10.6) |
-| `replay_date`, `replay_speed`, `replay_drop`, `replay_bullion` | core | latest, 1.0, none, false | §6.3, §23.2; the replay reads `replay_bullion` to choose its tables, so it is core's |
+| `replay_date`, `replay_speed`, `replay_from`, `replay_drop`, `replay_bullion` | core | latest, 1.0, none, none, false | §6.3, §23.2; the replay reads `replay_bullion` to choose its tables, so it is core's |
 | `synthetic_ticks_per_second`, `synthetic_seed`, `synthetic_trend_per_tick` | core | 2.0, none, 0.0 | synthetic feed |
 | `synthetic_mcx` | core | true | the synthetic feed has MCX bullion and the macro contracts too (§6.2); the tests turn it off |
 | `ws_tick_hz`, `ws_chain_hz` | core | 20, 2 | WebSocket throttles (§10.2) |
@@ -1019,7 +1019,9 @@ no one-year range, so those read "—".
 - Reads `ticks` rows for a given date, emits them in timestamp order at `speed` ×
   real-time (or as fast as possible when `speed = 0`), setting the driven market clock
   from each tick. Used by tests, after-hours demos, and fault injection: it can
-  be told to drop (withhold) time ranges (`replay_drop`).
+  be told to drop (withhold) time ranges (`replay_drop`). With `replay_from` (HH:MM, IST) the hours
+  before that time are played flat out and the rest at the replay's speed: every tick is played, so
+  the bias, the signals and the trades stand as they did by then.
 - A replay plays the tables of the app's markets, merged by time: NSE's `ticks`, and the
   side markets' `bullion_ticks` (MCX, currency, crude and the recorded `CT|` spot prices)
   with `replay_bullion`, which the bullion app, having no market on `ticks`, always does
@@ -2285,8 +2287,15 @@ copy would be every tick, every hour.
 
 `make backup` (`tradedisha.core.tools.backup`) takes the day's backup now, the app running or
 not. To go back to one: stop the app and copy the backup over the books' file; the recorded
-file stays as it is. The backup is on the same machine unless `backup_dir` names another disk;
+file stays as it is. Where that file is lost too, `connect` makes its tables again, empty and as
+they were at the books' versions, before any later migration, and logs a warning: the app starts
+with the books whole. The backup is on the same machine unless `backup_dir` names another disk;
 a copy off the machine belongs to the deployment (deploy.md, Part 3).
+
+`tradedisha.core.tools.copy_books` copies the books for a trial run (`make try BOOKS=1`), with every
+table emptied that can hold a login: the users' and all a connector owns. For a replay of a day
+they are the newest backup from before that day, as later books hold trades the replay has not
+come to; with none from before it, it says from which day on there is one.
 
 ### 9.4 Earlier days in day files
 

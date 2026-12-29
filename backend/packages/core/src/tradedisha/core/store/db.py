@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 import re
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import entry_points
@@ -161,7 +161,9 @@ def connect(path: Path | str, schemas: Sequence[Schema] | None = None) -> sqlite
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA foreign_keys=ON")
         _attach(conn, path)
-        migrate(conn, installed_schemas() if schemas is None else schemas, path=path)
+        used = installed_schemas() if schemas is None else schemas
+        _make_again(conn, used, path)
+        migrate(conn, used, path=path)
         left = unsplit(conn)
         if left:
             log.warning(
@@ -246,6 +248,40 @@ def _hand_over(conn: sqlite3.Connection, names: set[str]) -> None:
             conn.execute(f"DROP TABLE main.{table}")
 
 
+def _make_again(conn: sqlite3.Connection, schemas: Sequence[Schema], path: Path | str) -> None:
+    """Books that say a recorded table was made, and no such table: their recorded file is
+    lost, as when a backup is put back on a new disk (spec §9.3). Its tables are made again,
+    empty and as they were at the books' versions, so a later file finds them to change."""
+    if not _has_table(conn, "schema_versions"):
+        return  # a new database, or one from the legacy chain, which has them all
+    done = schema_versions(conn)
+    made = {t for s in [CORE_SCHEMA, *schemas] if s.name in done for t in s.recorded}
+    lacking = made - tables(conn)
+    if not lacking:
+        return
+    as_then = sqlite3.connect(MEMORY, isolation_level=None)
+    try:
+        _attach(as_then, MEMORY)
+        migrate(as_then, schemas, upto=done)
+        rows = as_then.execute(
+            f"SELECT tbl_name, sql FROM {RECORDED}.sqlite_master WHERE sql IS NOT NULL"
+            " ORDER BY type = 'table' DESC"
+        ).fetchall()
+    finally:
+        as_then.close()
+    again = sorted({str(table) for table, _ in rows} & lacking)
+    with transaction(conn):
+        for table, sql in rows:
+            if table in lacking:
+                conn.execute(_CREATED.sub(lambda m: f"CREATE {m[1]} {RECORDED}.", str(sql)))
+    if again:  # none, when a file still to be applied is what makes them
+        log.warning(
+            "%s has no recorded data beside it: its tables are made again, empty (%s)",
+            path,
+            ", ".join(again),
+        )
+
+
 def _check_legacy(conn: sqlite3.Connection, path: Path | str) -> None:
     """A file without `schema_versions` must be new and empty, or the legacy chain's last
     version (adopted); anything else is refused, untouched."""
@@ -261,10 +297,15 @@ def _check_legacy(conn: sqlite3.Connection, path: Path | str) -> None:
 
 
 def migrate(
-    conn: sqlite3.Connection, schemas: Sequence[Schema], *, path: Path | str = "database"
+    conn: sqlite3.Connection,
+    schemas: Sequence[Schema],
+    *,
+    path: Path | str = "database",
+    upto: Mapping[str, int] | None = None,
 ) -> None:
     """Apply each schema's files above its recorded version, core's first, each file in one
-    transaction with its version, so a failing one leaves nothing behind."""
+    transaction with its version, so a failing one leaves nothing behind. `upto` stops each
+    package at a version (0 for one it does not name): the tables as they were then."""
     if not _has_table(conn, "schema_versions"):
         _check_legacy(conn, path)
         conn.executescript(
@@ -291,7 +332,7 @@ def migrate(
             )
         for sql_file in files:
             version = int(sql_file.name.split("_", 1)[0])
-            if version <= current:
+            if version <= current or (upto is not None and version > upto.get(schema.name, 0)):
                 continue
             # executescript commits any open transaction and runs the file as one batch;
             # wrap the file in BEGIN/COMMIT ourselves so a failing one leaves nothing behind.

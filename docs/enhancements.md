@@ -589,6 +589,32 @@ and the app's name (`shares`).
 **Built:** `core/lib/tabs.ts`, `core/App.tsx`, `modules/shares/module.ts`; spec §11.2 and §32.3;
 plan.md, Milestone E130.
 
+### 131. Quicker trials of a change (29/12/2026)
+
+**Asked:** would a home kept for testing, updated only where the code changed, be better than a
+throwaway copy; and what else makes testing more efficient?
+
+**Measured first:** `make try` has its page up in 2 to 6 s; the day files are cloned, not copied, and
+nothing is built, so a kept home would save nothing. The wait was the replay: from the day's start at
+10x, two hours of market take 12 minutes. `make check` takes 73 s.
+
+**Decided with the owner:** the home stays a throwaway one. A replay can start from a time (left for
+later in item 122), and a trial can have the live app's books.
+
+**The builder's calls:**
+- The hours before `FROM` are played, not skipped: a signal at 11:00 depends on the morning.
+- A replay's books are the last daily backup from before its day, not today's with rows taken out:
+  a trade or a holding that spans the day could not be wound back. So a day from before the first
+  backup (27/12/2026) has none, and the script says from which day on there are.
+- No login goes into a trial: every table a connector owns is emptied, by who owns it, not by name.
+- Found on the way: a change to the Python code during a replay played the day again into the same
+  database, so its signals were there twice (34 became 68). It now begins from a clean copy.
+- Found on the way: a backup put back without the recorded file did not start. It does.
+- Not built: a scripted walk through the page in a browser; to be decided.
+
+**Built:** `scripts/try.sh`, `core:tools/copy_books.py`, `core:feed/replay.py`, `core:store/db.py`,
+`core:store/backup.py`; spec §6.3 and §9.3; plan.md, Milestone E131.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build

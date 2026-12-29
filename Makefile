@@ -30,8 +30,9 @@ dev:            ## run both (backend in background; it stops when the frontend d
 	@$(MAKE) backend & pid=$$!; trap 'kill $$pid 2>/dev/null' EXIT; $(MAKE) frontend
 
 try:            ## uncommitted code from source in a throwaway home, page on :5174, no build: DAY=2026-12-24 replays that day
-                ## (APP=, SPEED=); without DAY the synthetic feed
-	@$(APP_ENV)DAY='$(DAY)' SPEED='$(SPEED)' ./scripts/try.sh
+                ## (APP=, SPEED=; FROM=11:00 gets there flat out); without DAY the synthetic feed;
+                ## BOOKS=1 with the live app's trades, bank and parameters
+	@$(APP_ENV)DAY='$(DAY)' SPEED='$(SPEED)' FROM='$(FROM)' BOOKS='$(BOOKS)' ./scripts/try.sh
 
 # The live app on this Mac (docs/deploy.md, Part 5): its home is LIVE_HOME, apart from the repository
 LIVE_HOME ?= $(HOME)/apps/tradedisha

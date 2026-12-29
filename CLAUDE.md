@@ -30,7 +30,9 @@ make frontend   # Vite on http://localhost:5173, proxies /api and /ws to the bac
 make dev        # both at once (the backend stops when the frontend does, or on Ctrl-C)
 make try        # see a change in the browser: the app from source in a throwaway home, the page
                 # on :5174, nothing built. DAY=2026-12-24 replays that day, cloned from the live
-                # home (read only); APP=, SPEED=. Ctrl-C removes the home
+                # home (read only); APP=, SPEED=, FROM=11:00 (the hours before it flat
+                # out), BOOKS=1 (the live trades, bank and parameters, no login; in a replay the
+                # last backup before its day). Ctrl-C removes the home
                 # (uncommitted code runs with try, dev and start; only a release needs a commit)
 make release    # put HEAD on the owner's live app (COMMIT=, APP= to change the app): built from the
                 # commit in a worktree, backed up, switched, restarted; rollback, releases,

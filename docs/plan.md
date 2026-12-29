@@ -4440,6 +4440,22 @@ refresh, and in the chain only the strikes that moved.
 
 **Demo:** `make try`: NSE shows NIFTY and Equity; its label hides both.
 
+## Milestone E131 — Quicker trials of a change (29/12/2026, enhancement 131)
+
+**Goal:** a trial that is at the moment to be looked at within seconds, with real books.
+
+- **A replay from a time** (`replay_from`, `core:feed/replay.py`; spec §6.3): flat out until then.
+- **The books in a trial** (`core:tools/copy_books.py`; spec §9.3), without a login.
+- **`scripts/try.sh`**: `FROM=`, `BOOKS=1`; a replay is started again by `watchfiles`, from the data it
+  began with; the home is removed once the backend has stopped, a second Ctrl-C included.
+- **Books without their recorded file** open (`core:store/db.py`), found by the first trial.
+- **Tests:** the waits of a replay from a time; no secret's bytes in a copy; the backup chosen for a
+  day; the recorded tables made again, and a later migration on them. The script has no automated
+  test; it was run by hand: 28/12/2026 with the books was at 11:00 in some 20 s, and an edit gave the
+  same 2,180 signals, none twice.
+
+**Demo:** `make try DAY=2026-12-28 FROM=11:00 BOOKS=1`.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

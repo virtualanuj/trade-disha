@@ -155,6 +155,9 @@ class CoreSettings(BaseSettings):
     """The day a replay plays (YYYY-MM-DD); unset, the latest recorded."""
     replay_speed: float = 1.0
     """A replay's speed as a multiple of real time; 0 is as fast as possible."""
+    replay_from: time | None = None
+    """The IST time from which a replay keeps its speed (HH:MM); the hours before it are
+    played as fast as possible, every tick of them. Unset, the whole day is at its speed."""
     replay_drop: list[str] = []
     """Fault injection: IST time ranges whose ticks a replay withholds, e.g.
     ["10:05:00-10:07:30"]."""

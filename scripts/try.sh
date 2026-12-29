@@ -4,11 +4,18 @@
 #
 #   scripts/try.sh                       the synthetic feed
 #   DAY=2026-12-24 scripts/try.sh        replay that recorded day (one already moved to day files)
+#   DAY=2026-12-28 FROM=11:00            the morning flat out, then on at its speed
+#   BOOKS=1                              with the trades, the bank, the signals and the parameters
+#                                        of that home (no login); in a replay, as they were
+#                                        before its day (from the daily backups)
 #   APP=nse SPEED=20 PORT=8011 PAGE=5174 the app, the replay's speed, the backend's port and
 #                                        the page's
 #
 # A recorded day is cloned from the home that holds the recordings (TRADEDISHA_RECORDED_HOME,
 # else ~/apps/tradedisha), which is only read. The home made here is removed at the end.
+#
+# A change to the Python code starts the backend again. A replay then plays its day again from
+# the data it began with: what the run before worked out would be there twice.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,12 +24,18 @@ from_db="${RECORDED_DB:-$from_home/data/live.sqlite}"
 port="${PORT:-8011}"
 page="${PAGE:-5174}"
 app="${APP:-${TRADEDISHA_APP:-full}}"
+if [[ -n "${FROM:-}" ]]; then
+    [[ -n "${DAY:-}" ]] || { echo "FROM is a replay's: give its DAY too" >&2; exit 1; }
+    [[ "$FROM" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] ||
+        { echo "FROM is a time, HH:MM: $FROM" >&2; exit 1; }
+fi
 home="$(mktemp -d "${TMPDIR:-/tmp}/tradedisha-try.XXXXXX")"
 backend=""
 tidy() {
+    trap '' INT TERM # a second Ctrl-C would leave the backend running
     if [[ -n "$backend" ]]; then
-        pkill -TERM -P "$backend" 2>/dev/null || true
-        kill "$backend" 2>/dev/null || true
+        pkill -TERM -P "$backend" 2>/dev/null || kill "$backend" 2>/dev/null || true
+        wait "$backend" 2>/dev/null || true # it writes to its home until it has stopped
     fi
     rm -rf "$home"
 }
@@ -35,6 +48,12 @@ export TRADEDISHA_HOME="$home" TRADEDISHA_APP="$app" TRADEDISHA_BIND_PORT="$port
     TRADEDISHA_BACKUP_KEEP_DAYS=0 TRADEDISHA_FRONTEND_URL="http://localhost:$page" \
     TRADEDISHA_CORS_ORIGINS="[\"http://localhost:$page\",\"http://127.0.0.1:$page\"]"
 
+if [[ "${BOOKS:-}" == 1 ]]; then
+    (cd "$root/backend" && uv run --quiet python -m tradedisha.core.tools.copy_books \
+        "$from_db" "$home/data/try.sqlite" ${DAY:+--before "$DAY"})
+fi
+
+run=(tradedisha)
 if [[ -n "${DAY:-}" ]]; then
     days="${from_db%.sqlite}.days"
     [[ -f "$days/ticks/$DAY.parquet" || -f "$days/bullion_ticks/$DAY.parquet" ]] ||
@@ -72,13 +91,22 @@ PY
     )
     export TRADEDISHA_FEED_PROVIDER=replay TRADEDISHA_REPLAY_DATE="$DAY" \
         TRADEDISHA_REPLAY_SPEED="${SPEED:-10}"
+    [[ -n "${FROM:-}" ]] && export TRADEDISHA_REPLAY_FROM="$FROM"
     [[ "$app" == full && -f "$home/data/try.days/bullion_ticks/$DAY.parquet" ]] &&
         export TRADEDISHA_REPLAY_BULLION=true
+    (cd "$root/backend" &&
+        uv run --quiet python -m tradedisha.core.tools.accept_disclaimer --yes >/dev/null)
+    mv "$home/data" "$home/begin"
+    cat >"$home/start.sh" <<'SH'
+cd "$TRADEDISHA_HOME" && rm -rf data && cp -cR begin data && cd "$OLDPWD" && exec tradedisha
+SH
+    export TRADEDISHA_RELOAD=false # watchfiles starts it again, through start.sh
+    run=(watchfiles --filter python "bash '$home/start.sh'" packages apps)
 else
     export TRADEDISHA_FEED_PROVIDER=synthetic
 fi
 
-(cd "$root/backend" && exec uv run tradedisha) &
+(cd "$root/backend" && exec uv run "${run[@]}") &
 backend=$!
 for _ in $(seq 60); do
     curl -sf "http://127.0.0.1:$port/api/up" >/dev/null && break
@@ -87,5 +115,6 @@ for _ in $(seq 60); do
 done
 curl -sf -X POST "http://127.0.0.1:$port/api/disclaimer/accept" \
     -H 'content-type: application/json' -d '{"accepted":true}' >/dev/null
+[[ -n "${FROM:-}" ]] && echo "-- $DAY is played flat out to $FROM, then at ${SPEED:-10}x"
 echo "-- $app from source: http://localhost:$page (backend on $port, home $home)"
 cd "$root/frontend" && npx vite --port "$page" --strictPort

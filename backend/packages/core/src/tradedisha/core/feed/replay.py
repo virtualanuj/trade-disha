@@ -23,16 +23,20 @@ class ReplayProvider:
         day: date,
         *,
         speed: float = 1.0,
+        from_ms: int | None = None,
         clock: DrivenClock | None = None,
         drop_ranges: list[tuple[int, int]] | None = None,
     ) -> None:
         """`stores` are played together, merged by time (`ticks`, `bullion_ticks`,
         `share_ticks`);
+        up to `from_ms` (epoch ms) they are played flat out, whatever the speed, so that what is
+        worked out from them is as it was by then;
         `clock` is moved to each tick's time; `drop_ranges` are epoch-ms [start, end)
         spans withheld for fault injection."""
         self._stores = stores
         self._day = day
         self._speed = speed
+        self._from = from_ms or 0
         self._clock = clock
         self._drop = drop_ranges or []
         self._subscribed: set[str] = set()
@@ -78,8 +82,9 @@ class ReplayProvider:
                 return
             if self._subscribed and tick.key not in self._subscribed:
                 continue
-            if self._speed > 0 and prev_ts is not None and tick.ts > prev_ts:
-                await asyncio.sleep((tick.ts - prev_ts) / 1000 / self._speed)
+            since = None if prev_ts is None else max(prev_ts, self._from)
+            if self._speed > 0 and since is not None and tick.ts > since:
+                await asyncio.sleep((tick.ts - since) / 1000 / self._speed)
             elif self.emitted % 200 == 0:
                 await asyncio.sleep(0)  # let other tasks run during fast replay
             prev_ts = tick.ts

@@ -438,7 +438,9 @@ the live app runs commits GitHub's `main` lacks, no upgrade is offered even if G
   `YES=1` answers. It loses a few seconds of ticks.
 - **Development reads the recordings and never writes them.** `make try DAY=2026-12-24` clones that
   day's files into a throwaway home (a clone takes no space on this disk) and runs the app from source:
-  no bundle, no page build. The tools that read recordings take `--db ~/apps/tradedisha/data/live.sqlite`.
+  no bundle, no page build. `FROM=11:00` plays the hours before flat out; `BOOKS=1` copies the live
+  app's trades, bank, signals and parameters in too, without a login (in a replay, from the last
+  backup before its day). The tools that read recordings take `--db ~/apps/tradedisha/data/live.sqlite`.
 - **Code not yet committed** runs from the working folder, beside the live app, on the synthetic feed
   or a replayed day, never the live feed or database: `make try` (a throwaway home, page on 5174),
   `make dev` (the repository as home, backend on its `.env`'s port 8001, page on 5173) and

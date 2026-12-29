@@ -73,11 +73,18 @@ def _refuse_one_file(source: sqlite3.Connection, db: Path) -> None:
         )
 
 
+def backups(db: Path, folder: Path) -> dict[date, Path]:
+    """This database's backups in the folder by their day, the oldest first; no other file."""
+    ours = re.compile(rf"^{re.escape(db.stem)}-(\d{{4}}-\d{{2}}-\d{{2}}){re.escape(db.suffix)}$")
+    if not folder.is_dir():
+        return {}
+    named = sorted((m[1], f) for f in folder.iterdir() if (m := ours.match(f.name)))
+    return {date.fromisoformat(day): f for day, f in named}
+
+
 def _let_go(db: Path, folder: Path, keep: int) -> None:
-    """Remove this database's backups but the newest `keep` days'; no other file."""
-    ours = re.compile(rf"^{re.escape(db.stem)}-\d{{4}}-\d{{2}}-\d{{2}}{re.escape(db.suffix)}$")
-    backups = sorted(f for f in folder.iterdir() if ours.match(f.name))
-    for old in backups[:-keep]:
+    """Remove this database's backups but the newest `keep` days'."""
+    for old in list(backups(db, folder).values())[:-keep]:
         old.unlink(missing_ok=True)
 
 

@@ -2,6 +2,8 @@
 
 from datetime import date, datetime
 
+import pytest
+
 from tradedisha.core.clock import IST, DrivenClock
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.feed.replay import ReplayProvider
@@ -96,6 +98,29 @@ async def test_replay_emits_recorded_ticks_in_order_and_drives_clock() -> None:
     assert clock().second == 4
     assert p.health().state == "disconnected"
     assert p.emitted == 4
+
+
+async def test_replay_plays_flat_out_to_its_first_minute_and_then_at_its_speed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = connect(":memory:")
+    store = TickStore(conn)
+    t0 = ist_ms(TODAY, 9, 15)
+    for i in range(5):
+        store.add(Tick(key="A", ts=t0 + i * 60_000, ltp=float(i)))
+    store.flush()
+    waits: list[float] = []
+
+    async def noted(seconds: float) -> None:
+        if seconds > 0:
+            waits.append(seconds)
+
+    monkeypatch.setattr("tradedisha.core.feed.replay.asyncio.sleep", noted)
+    p = ReplayProvider([store], TODAY, speed=10, from_ms=t0 + 150_000)
+    out = [t async for t in p.ticks()]
+
+    assert [t.ltp for t in out] == [0.0, 1.0, 2.0, 3.0, 4.0]  # nothing is left out
+    assert waits == [3.0, 6.0]  # half a minute from 09:17:30, then a whole one, at 10x
 
 
 async def test_replay_filters_to_subscribed_keys() -> None:
