@@ -21,6 +21,9 @@ class SharesSettings(CoreSettings):
     """The shares' holidays: NSE's own file."""
     shares_live_max_tick_age_ms: int = 5_000
     """The shares count as live while their newest tick is younger than this."""
+    shares_benchmark: str = "NSE_INDEX|Nifty 50"
+    """The index the shares kept are measured against, by its instrument key; its name on the
+    page is the part after the bar. Empty: none."""
     synthetic_shares: int = 20
     """How many F&O stocks the synthetic feed walks; 0 leaves shares out of it."""
     replay_shares: bool = False

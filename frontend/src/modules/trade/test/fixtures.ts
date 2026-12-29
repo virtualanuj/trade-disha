@@ -7,7 +7,10 @@ import type {
   ShareEventOut,
   ShareLotOut,
   ShareOrderOut,
+  SharePerformanceOut,
   ShareQuoteOut,
+  ShareTaxOut,
+  TaxRowOut,
 } from '../types'
 
 const MIN = 60_000
@@ -363,6 +366,101 @@ export function makeShareQuote(over: Partial<ShareQuoteOut> = {}): ShareQuoteOut
     iep: null,
     ieq: null,
     refusal: null,
+    ...over,
+  }
+}
+
+/** three evenings: up a tenth, then back to one per cent down; the index up a tenth */
+export function makePerformance(over: Partial<SharePerformanceOut> = {}): SharePerformanceOut {
+  return {
+    benchmark: 'Nifty 50',
+    first_day: '2026-12-21',
+    points: [
+      { day: '2026-12-21', worth: 1000, pct: 0, benchmark_pct: 0 },
+      { day: '2026-12-22', worth: 1100, pct: 10, benchmark_pct: 10 },
+      { day: '2026-12-23', worth: 990, pct: -1, benchmark_pct: null },
+    ],
+    worth: 990,
+    cost: 1000,
+    borrowed: 0,
+    put_in: 1010,
+    realised: 0,
+    unrealised: -10,
+    dividends: 25,
+    pct: -1,
+    benchmark_pct: 10,
+    largest_fall_pct: 10,
+    ...over,
+  }
+}
+
+/** one sale of ten in a group, 200 made before 12.50 of charges */
+export function makeTaxRow(over: Partial<TaxRowOut> = {}): TaxRowOut {
+  return {
+    group: 'SHORT_TERM',
+    symbol: 'RELIANCE',
+    qty: 10,
+    bought: '2026-05-10',
+    sold: '2026-12-10',
+    days: 214,
+    cost: 1000,
+    proceeds: 1200,
+    charges: 12.5,
+    transaction_tax: 2.5,
+    interest: 0,
+    gain: 187.5,
+    bonus: false,
+    short: false,
+    ...over,
+  }
+}
+
+/** the year 2026-27 with one short-term sale and one dividend */
+export function makeTax(over: Partial<ShareTaxOut> = {}): ShareTaxOut {
+  const none = {
+    sales: 0,
+    cost: 0,
+    proceeds: 0,
+    charges: 0,
+    transaction_tax: 0,
+    interest: 0,
+    gain: 0,
+  }
+  return {
+    year: 2026,
+    first: '2026-04-01',
+    last: '2027-03-31',
+    years: [2026, 2025],
+    rows: [makeTaxRow()],
+    totals: [
+      { group: 'INTRADAY', ...none },
+      {
+        ...none,
+        group: 'SHORT_TERM',
+        sales: 1,
+        cost: 1000,
+        proceeds: 1200,
+        charges: 12.5,
+        transaction_tax: 2.5,
+        gain: 187.5,
+      },
+      { group: 'LONG_TERM', ...none },
+    ],
+    dividends: [
+      {
+        symbol: 'RELIANCE',
+        label: 'Final',
+        ex_day: '2026-08-14',
+        paid: '2026-08-20',
+        qty: 100,
+        gross: 500,
+        tax: 50,
+        net: 450,
+      },
+    ],
+    dividend_gross: 500,
+    dividend_tax: 50,
+    others: [],
     ...over,
   }
 }

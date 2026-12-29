@@ -16,15 +16,18 @@ import json
 from fastapi import APIRouter, WebSocket
 from pydantic import BaseModel
 
-from tradedisha.core.api.analysis import candle_out
+from tradedisha.core.api.analysis import candle_out, overlay_out
 from tradedisha.core.api.sockets import SESSION_REPLACED, TRY_LATER, serve_while_open
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.indicators.chart import ChartPoint
 from tradedisha.core.instruments.models import Instrument
+from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import hop
 from tradedisha.shares.api.schemas import ShareDayOut
 from tradedisha.shares.api.shares import detail_out
+from tradedisha.shares.indicators.lines import minute_lines
 from tradedisha.shares.market.part import LATENCY, SharesMarket, Watch
 
 router = APIRouter()
@@ -41,6 +44,10 @@ class _Sender:
         self.ws, self.state, self.part, self.share = ws, state, part, share
         self.key = share.instrument_key
         self._since = 0  # the minute the page has bars up to
+        # The chart's lines at the closed minutes (spec §32.7), worked out again only when a
+        # minute closes or the parameters change, not at every tick.
+        self._lines: list[ChartPoint] = []
+        self._lined: tuple[int, int, int, int] | None = None
         # The newest tick already timed: one from before the page came is not, as its age is
         # how long the share was quiet.
         state_now = part.tracker.states.get(self.key) if part.tracker is not None else None
@@ -61,13 +68,25 @@ class _Sender:
             frame["lat"] = LATENCY
         await self.ws.send_text(json.dumps(frame, separators=(",", ":")))
 
+    def _line_up(self, closed: list[Candle], *, afresh: bool = False) -> list[ChartPoint]:
+        """The lines at the closed minutes; `afresh` when earlier minutes may have changed."""
+        chart = self.part.params().chart
+        last = closed[-1].minute_ts if closed else 0
+        now = (len(closed), last, chart.ema_fast, chart.ema_slow)
+        if afresh or now != self._lined:
+            self._lines = minute_lines(closed, chart.ema_fast, chart.ema_slow)
+            self._lined = now
+        return self._lines
+
     async def day(self) -> None:
         """Every minute so far."""
         candles = self.part.minutes(self.key)
         if candles:
             self._since = candles[-1].minute_ts
         body = ShareDayOut(
-            symbol=self.share.trading_symbol, candles=[candle_out(c) for c in candles]
+            symbol=self.share.trading_symbol,
+            candles=[candle_out(c) for c in candles],
+            lines=[overlay_out(p) for p in self._line_up(candles, afresh=True)],
         )
         await self._send("share_day", body, t_src=None, t_in=None)
 
@@ -77,7 +96,8 @@ class _Sender:
         s = tracker.states.get(self.key) if tracker is not None else None
         if s is None:
             return False
-        body = detail_out(self.part, self.share, s, self._since)
+        lines = self._line_up(self.part.minutes(self.key))
+        body = detail_out(self.part, self.share, s, self._since, lines)
         closed = [b.t for b in body.bars[:-1]]
         self._since = max([self._since, *closed])
         fresh = s.t_in if s.t_in != self._timed else None  # timed once a tick

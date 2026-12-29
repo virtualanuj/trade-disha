@@ -13,10 +13,12 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
 from tradedisha.core.main import create_app
+from tradedisha.core.market.candles import Candle
 from tradedisha.testsupport.app import (
     accept_disclaimer,
     feed_session,
     next_frame,
+    on_loop,
     read_hello,
     wait_until,
 )
@@ -76,7 +78,9 @@ def test_a_share_is_searched_added_and_removed(client: TestClient) -> None:
         assert _symbols(read_hello(ws)["payload"]["shares"]) == FNO
         assert _symbols(client.post("/api/shares/RELINFRA").json()) == ["RELINFRA", *FNO]
         # every page learns of it, and its prices follow at once
-        assert _symbols(next_frame(ws, "share_list")["payload"]) == ["RELINFRA", *FNO]
+        # the list is also told as the shares' years come: the frame with the new share
+        told = next_frame(ws, "share_list", lambda p: len(p["shares"]) > len(FNO))["payload"]
+        assert _symbols(told) == ["RELINFRA", *FNO]
         live = next_frame(ws, "shares", lambda p: any(x["symbol"] == "RELINFRA" for x in p))
         assert live["payload"]
 
@@ -155,11 +159,47 @@ def test_a_share_taken_off_the_list_ends_its_socket(client: TestClient) -> None:
 
 
 def test_a_year_of_days_comes_for_the_daily_chart(client: TestClient) -> None:
-    days = client.get("/api/shares/RELIANCE/days").json()
+    body = client.get("/api/shares/RELIANCE/days").json()
+    days, lines = body["candles"], body["lines"]
     assert len(days) == 250
     assert days == sorted(days, key=lambda c: c["t"])
     assert days[-1]["c"] == 2950.0  # the previous close
+    # the daily chart's two averages, of 20 and 50 days, a point a day
+    assert [x["t"] for x in lines] == [c["t"] for c in days]
+    assert [x["ema_fast"] is None for x in lines[18:20]] == [True, False]
+    assert [x["ema_slow"] is None for x in lines[48:50]] == [True, False]
+    last20 = sum(c["c"] for c in days[-20:]) / 20
+    assert abs(lines[-1]["ema_fast"] - last20) < 1e-6
+    assert {x["vwap"] for x in lines} == {None}
     assert client.get("/api/shares/NOPE/days").status_code == 404
+
+
+def test_the_open_shares_minutes_come_with_the_charts_lines(client: TestClient) -> None:
+    session = feed_session(client)
+    part = shares_of(session)
+    key = "NSE_EQ|RELIANCE"
+    tracker = part.tracker
+    assert tracker is not None
+    minute = session.clock.now_ms() // 60_000 * 60_000
+    closed = [
+        Candle(key, minute - (30 - n) * 60_000, 2_900.0, 2_960.0, 2_890.0, 2_900.0 + n, 100)
+        for n in range(29)
+    ]
+    on_loop(client, tracker.candles.seed, key, closed)
+    with client.websocket_connect("/ws/share/RELIANCE") as ws:
+        day = _next(ws, "share_day")["payload"]
+        now = _next(ws, "share")["payload"]
+    assert len(day["candles"]) >= 29
+    assert [x["t"] for x in day["lines"]] == [c["t"] for c in day["candles"]]
+    at = {x["t"]: x for x in day["lines"]}
+    eighth, ninth, last = (at[closed[n].minute_ts] for n in (7, 8, 28))
+    assert (eighth["ema_fast"], eighth["vwap"]) == (None, 2_903.5)  # nine minutes in the fast
+    assert ninth["ema_fast"] == 2_904.0
+    assert last["ema_slow"] is not None  # 21 in the slow
+    assert last["supertrend"] is None
+    # each move brings the lines of the closed minutes among its bars: not of the one in progress
+    closed_bars = [b["t"] for b in now["bars"][:-1]]
+    assert [x["t"] for x in now["lines"]] == closed_bars
 
 
 def test_its_prices_are_timed_as_the_shares_own(client: TestClient) -> None:
@@ -172,3 +212,71 @@ def test_its_prices_are_timed_as_the_shares_own(client: TestClient) -> None:
     assert hops["src_to_in_shares"] > 0
     assert hops["in_to_out_shares"] > 0
     assert "src_to_in" not in hops
+
+
+def test_the_list_carries_each_shares_year_and_the_days_session(client: TestClient) -> None:
+    part = shares_of(feed_session(client))
+    wait_until(lambda: len(part.years) == len(part.keys) > 0)
+    body = client.get("/api/shares").json()
+    assert body["session_start"] < body["session_end"]
+    r = body["shares"][-1]
+    year = r["year"]
+    assert (
+        year["low"] <= year["prev_low"] <= year["prev_close"] <= year["prev_high"] <= year["high"]
+    )
+    assert year["prev_close"] == 2950.0
+    assert year["avg_volume"] > 0
+    assert {"day_open", "day_high", "day_low"} <= set(r["live"])
+
+
+def test_watchlists_are_made_filled_and_deleted_from_the_page(client: TestClient) -> None:
+    body = client.post("/api/share-lists", json={"name": "Swing"}).json()
+    (swing,) = body["lists"]
+    assert (swing["name"], swing["symbols"]) == ("Swing", [])
+    path = f"/api/share-lists/{swing['id']}"
+    with client.websocket_connect("/ws") as ws:
+        assert read_hello(ws)["payload"]["shares"]["lists"] == [swing]
+        body = client.post(f"{path}/shares/relinfra").json()
+        assert body["lists"][0]["symbols"] == ["RELINFRA"]
+        assert _symbols(body) == ["RELINFRA", *FNO]
+        told = next_frame(ws, "share_list", lambda p: bool(p["lists"][0]["symbols"]))["payload"]
+        assert told["lists"][0]["symbols"] == ["RELINFRA"]
+    client.post(f"{path}/shares/RELIANCE")
+    body = client.put(path, json={"name": "Swing trades"}).json()
+    assert body["lists"][0] == {
+        "id": swing["id"],
+        "name": "Swing trades",
+        "symbols": ["RELINFRA", "RELIANCE"],
+    }
+    other = client.post("/api/share-lists", json={"name": "Other"}).json()["lists"][1]
+    moved = client.post(f"/api/share-lists/{other['id']}/move", json={"to": 0}).json()
+    assert [w["name"] for w in moved["lists"]] == ["Other", "Swing trades"]
+
+    assert client.post("/api/share-lists", json={"name": "other"}).status_code == 409
+    assert client.post("/api/share-lists/999/shares/TCS").status_code == 404
+    refused = client.post(f"{path}/shares/NOPE")
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "NOPE is not a share listed on NSE",
+    )
+
+    assert client.delete(f"{path}/shares/RELIANCE").json()["lists"][1]["symbols"] == ["RELINFRA"]
+    body = client.delete(path).json()
+    assert [w["name"] for w in body["lists"]] == ["Other"]
+    assert _symbols(body) == FNO  # off its last watchlist, RELINFRA left the list
+
+
+def test_the_open_shares_headlines_and_company_events(client: TestClient) -> None:
+    """Spec §32.9: both are asked for by symbol, for any share listed on NSE."""
+    news = client.get("/api/shares/HDFCBANK/news").json()
+    assert [n["symbols"] for n in news] == [["HDFCBANK"], ["HDFCBANK"]]
+    assert news[0]["published_ts"] > news[1]["published_ts"]  # the newest first
+
+    events = client.get("/api/shares/HDFCBANK/events").json()
+    assert [e["kind"] for e in events] == ["DIVIDEND", "DIVIDEND"]
+    assert events[0]["ex_day"] > events[1]["ex_day"]  # the latest first
+    assert events[0]["amount"] == 19.5
+    assert client.get("/api/shares/RELIANCE/events").json() == []  # it pays none
+
+    assert client.get("/api/shares/NOPE/news").status_code == 404
+    assert client.get("/api/shares/NOPE/events").status_code == 404

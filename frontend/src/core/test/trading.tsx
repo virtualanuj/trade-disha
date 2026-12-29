@@ -21,9 +21,10 @@ const TRADING: FrontendModule = {
         </button>
       </div>
     ),
-    ShareActions: ({ symbol, ltp }) => (
+    ShareActions: ({ symbol, ltp, compact }) => (
       <div data-testid="share-actions">
         {symbol} at {ltp}
+        {compact ? ' in a row' : ''}
       </div>
     ),
   },

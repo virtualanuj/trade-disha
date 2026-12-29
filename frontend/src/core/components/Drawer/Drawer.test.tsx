@@ -140,4 +140,24 @@ describe('Drawer', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('leaves Escape to a dialog it has opened over itself', () => {
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <Drawer name="Watchlists" onClose={onClose}>
+        <div role="dialog" aria-label="Paper order">
+          a ticket
+        </div>
+      </Drawer>,
+    )
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    rerender(
+      <Drawer name="Watchlists" onClose={onClose}>
+        <p>inside</p>
+      </Drawer>,
+    )
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
 })

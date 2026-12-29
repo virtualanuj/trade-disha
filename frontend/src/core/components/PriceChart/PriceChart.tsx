@@ -10,6 +10,7 @@ import {
   type CandlestickData,
   type HistogramData,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type LineData,
@@ -74,6 +75,29 @@ function line(points: OverlayOut[], pick: (o: OverlayOut) => number | null): Lin
   return out
 }
 
+/** what the legend calls each line; null: the chart has no such line, so it is not named */
+export interface LineNames {
+  fast: string | null
+  slow: string | null
+  vwap: string | null
+  supertrend: string | null
+}
+
+const LINE_NAMES: LineNames = {
+  fast: 'EMA fast',
+  slow: 'EMA slow',
+  vwap: 'VWAP',
+  supertrend: 'Supertrend',
+}
+
+/** a price marked across the chart by a dashed line, named on the price scale */
+export interface ChartLevel {
+  price: number
+  title: string
+}
+
+const NO_LEVELS: readonly ChartLevel[] = []
+
 interface Props {
   candles: CandleOut[]
   overlays: OverlayOut[]
@@ -91,8 +115,12 @@ interface Props {
   barMs?: number
   /** the empty text's bar, in words: "1-minute" */
   barText?: string
-  /** name the lines in the side column; false for a chart with none (a share's) */
+  /** name the lines in the side column; false for a chart with none */
   legend?: boolean
+  /** the lines' names in the legend, where they are not the index chart's */
+  lineNames?: LineNames
+  /** prices marked across the chart (a share's day before); one list while they do not change */
+  levels?: readonly ChartLevel[]
   /** controls shown at the top of the side column, above the legend */
   side?: ReactNode
   /** shade the London and US sessions behind the bars; the bullion chart's */
@@ -167,6 +195,8 @@ export function PriceChart({
   barMs = 60_000,
   barText = '1-minute',
   legend = true,
+  lineNames = LINE_NAMES,
+  levels = NO_LEVELS,
   side,
   sessions = false,
   bias,
@@ -177,6 +207,8 @@ export function PriceChart({
   const series = useRef<Series | null>(null)
   /** what the series hold now: their lengths, their last bars' times and whose data */
   const lastCount = useRef<Drawn>(NOTHING_DRAWN)
+  /** the level lines drawn on the candles now */
+  const levelLines = useRef<IPriceLine[]>([])
   const volumeDrawn = useRef<VolumeDrawn>(NO_VOLUME_DRAWN)
   /** the net volume's two colours, read when the chart is built */
   const volumeColours = useRef({ up: '', down: '' })
@@ -327,6 +359,7 @@ export function PriceChart({
     series.current = s
     lastCount.current = NOTHING_DRAWN
     volumeDrawn.current = NO_VOLUME_DRAWN
+    levelLines.current = [] // the last chart's went with it
     volumeColours.current = { up: bull, down: bear }
     return () => {
       cancelAnimationFrame(frame.current)
@@ -388,6 +421,24 @@ export function PriceChart({
     }
   }, [candles, overlays, dataKey, theme, withVolume, barMs])
 
+  // the levels: those drawn go, and the ones given are drawn
+  useEffect(() => {
+    const s = series.current
+    if (!s) return
+    for (const drawn of levelLines.current) s.candles.removePriceLine(drawn)
+    const colour = cssVar('--fg-muted')
+    levelLines.current = levels.map((l) =>
+      s.candles.createPriceLine({
+        price: l.price,
+        color: colour,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: l.title,
+      }),
+    )
+  }, [levels, theme, withVolume, barMs])
+
   useEffect(() => {
     const s = series.current
     if (!s) return
@@ -439,10 +490,10 @@ export function PriceChart({
       <ChartSide side={side}>
         {legend ? (
           <>
-            <span style={{ color: '#f5b942' }}>EMA fast</span>
-            <span style={{ color: '#5b9cff' }}>EMA slow</span>
-            <span style={{ color: '#a78bfa' }}>VWAP</span>
-            <span>Supertrend</span>
+            {lineNames.fast ? <span style={{ color: '#f5b942' }}>{lineNames.fast}</span> : null}
+            {lineNames.slow ? <span style={{ color: '#5b9cff' }}>{lineNames.slow}</span> : null}
+            {lineNames.vwap ? <span style={{ color: '#a78bfa' }}>{lineNames.vwap}</span> : null}
+            {lineNames.supertrend ? <span>{lineNames.supertrend}</span> : null}
           </>
         ) : null}
         {sessions && lastT !== undefined ? (

@@ -24,10 +24,11 @@ import { RightColumn } from './components/RightColumn/RightColumn'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
 import { AdminMenu } from './components/AdminMenu/AdminMenu'
+import { ModuleMenus } from './components/ModuleMenus/ModuleMenus'
 import { UserMenu } from './components/UserMenu/UserMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
-import { loadedModules, moduleFor, ModulesContext, tradingOf } from './lib/modules'
+import { loadedModules, menuEntries, moduleFor, ModulesContext, tradingOf } from './lib/modules'
 import type { AppDefinition, PageEntry } from './lib/modules'
 import { PANEL_NAMES, unitOf, useOpenOnNew, usePanels } from './lib/panels'
 import type { PanelId, UnitId } from './lib/panels'
@@ -158,6 +159,12 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   const modules = useMemo(() => loadedModules(all, running), [all, running])
   /** the trades' module, in an app that has one */
   const trading = tradingOf(modules)
+  /** the modules' own menus on the top bar (Equity) */
+  const menus = useMemo(() => menuEntries(modules), [modules])
+  const [menuDrawer, setMenuDrawer] = useState<{ name: string; menu: string | null } | null>(null)
+  const showMenuDrawer = useCallback((name: string | null, menu: string | null) => {
+    setMenuDrawer(name === null ? null : { name, menu })
+  }, [])
   const pages = trading?.pages ?? NO_PAGES
   /** and core's own, which the top bar has no button for: the Live Feeds drawer links to it */
   const allPages = useMemo(() => [...pages, LIVE_FEEDS_PAGE], [pages])
@@ -217,7 +224,13 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
     [markets, tabsBy],
   )
   const tabs = useMemo(() => tabIds(groups), [groups])
-  usePageTitle({ drawer, page, hash, tab: tabLabel(groups, selected) })
+  usePageTitle({
+    drawer: drawer ?? menuDrawer?.name ?? null,
+    menu: drawer === null ? (menuDrawer?.menu ?? null) : null,
+    page,
+    hash,
+    tab: tabLabel(groups, selected),
+  })
   /** exchanges whose tabs are hidden in the tab bar: display only, remembered */
   const [hiddenEx, setHiddenEx] = usePref(HIDDEN_EXCHANGES_KEY, asHiddenExchanges)
   const shown = useMemo(() => shownGroups(groups, hiddenEx), [groups, hiddenEx])
@@ -388,15 +401,18 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
             }
             tickers={market ? <market.Tickers key={focusModule.name} focus={selected} /> : null}
             adminMenu={
-              <AdminMenu
-                parameters={parameters}
-                effectiveFrom={parametersEffectiveFrom}
-                onSaved={applyParameters}
-                tools={tools}
-                health={health}
-                packages={packages}
-                onDrawer={setDrawer}
-              />
+              <>
+                <ModuleMenus entries={menus} onDrawer={showMenuDrawer} />
+                <AdminMenu
+                  parameters={parameters}
+                  effectiveFrom={parametersEffectiveFrom}
+                  onSaved={applyParameters}
+                  tools={tools}
+                  health={health}
+                  packages={packages}
+                  onDrawer={setDrawer}
+                />
+              </>
             }
           />
           <LiveRatesStrip markets={markets} tabs={tabs} hidden={hiddenEx} onOpen={openRate} />

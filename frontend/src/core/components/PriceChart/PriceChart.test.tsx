@@ -12,6 +12,8 @@ interface Drawn {
   kind: string
   setData: Mock<(data: unknown[]) => void>
   update: Mock<(bar: unknown) => void>
+  /** the level lines on it now */
+  levels: { price: number; title: string }[]
 }
 
 /** every chart built, newest last: its series in the order they were added, and its markers */
@@ -28,6 +30,15 @@ vi.mock('lightweight-charts', () => {
       setData: vi.fn<(data: unknown[]) => void>(),
       update: vi.fn<(bar: unknown) => void>(),
       attachPrimitive: vi.fn(),
+      createPriceLine: (l: { price: number; title: string }) => {
+        const line = { price: l.price, title: l.title }
+        made.levels.push(line)
+        return line
+      },
+      removePriceLine: (line: { price: number; title: string }) => {
+        made.levels.splice(made.levels.indexOf(line), 1)
+      },
+      levels: [] as { price: number; title: string }[],
     }
     built.charts[built.charts.length - 1]?.series.push(made)
     return made
@@ -302,6 +313,41 @@ describe('PriceChart: what it gives the chart', () => {
     forget()
     rerender(chart([...two, candle(12 * M)], [], 'GOLD'))
     expect(calls(now().candles)).toEqual({ whole: 1, bar: 0 })
+  })
+
+  it('marks the levels it is given across the candles, and takes them off again', () => {
+    const levels = [
+      { price: 105, title: 'Prev high' },
+      { price: 95, title: 'Prev low' },
+    ]
+    const props = {
+      candles: [candle(10 * M)],
+      overlays: [],
+      dataKey: 'share',
+      theme: 'dark' as const,
+    }
+    const { rerender } = render(<PriceChart {...props} levels={levels} />)
+    const candles = built.charts[built.charts.length - 1]?.series[0]
+    expect(candles?.levels).toEqual(levels)
+    rerender(<PriceChart {...props} levels={[{ price: 101, title: 'Prev close' }]} />)
+    expect(candles?.levels).toEqual([{ price: 101, title: 'Prev close' }])
+    rerender(<PriceChart {...props} />)
+    expect(candles?.levels).toEqual([])
+  })
+
+  it('names its lines as it is told, and not the ones it has none of', () => {
+    render(
+      <PriceChart
+        candles={[candle(10 * M)]}
+        overlays={[]}
+        dataKey="share"
+        theme="dark"
+        lineNames={{ fast: 'Short avg', slow: 'Long avg', vwap: null, supertrend: null }}
+      />,
+    )
+    expect(screen.getByText('Short avg')).toBeInTheDocument()
+    expect(screen.queryByText('VWAP')).toBeNull()
+    expect(screen.queryByText('Supertrend')).toBeNull()
   })
 
   it('leaves the lines alone on a chart that has none', () => {

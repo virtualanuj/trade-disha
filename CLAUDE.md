@@ -447,8 +447,9 @@ Things that are easy to get wrong, by package.
 - **Traded by hand**: no bias and no signals; the market gives the share book each share's terms and
   price (`ShareBookSpec`, spec §32.5). An order fills against the five levels, or at its own limit
   when others trade past it; never at the last price.
-- The list is every F&O stock (the shares with a stock future in the day's NSE file) and those in
-  `share_picks`; all of it is streamed and recorded, the five book levels included (`Tick.depth`,
+- The list is every F&O stock (the shares with a stock future in the day's NSE file) and those on
+  a watchlist (`share_watchlists`, spec §32.8; `share_picks` is read no more); all of it is
+  streamed and recorded, the five book levels included (`Tick.depth`,
   packed into `share_ticks.depth`; the best bid and ask are read back from it).
 - **Two ways to the page.** The list's prices go once a second in the `shares` frame; the open
   share's every move goes on its own socket, `/ws/share/{symbol}` (`core:api/sockets.py`,
@@ -470,6 +471,10 @@ Things that are easy to get wrong, by package.
   price until 16:00. While an auction gathers orders the last price is old and the morning's volume
   is only what would trade; `trade:shares/auctions.py:AuctionWatch` reads how it ended. The day's
   evening work is due at `ShareDay.over`, not at the close.
+- **The portfolio's evenings** (spec §8.18): `trade:shares/portfolio.py` writes one row of
+  `share_portfolio_days` a trading day from `ShareOrders._look_after`, before `events.due()`, and
+  never twice. A lot changed by a split or bonus since is priced at the daily close alone
+  (`ShareBookSpec.close`, which the broker restates), any other at the day's tick first.
 - **Company events** are asked for by `SharesMarket.ask_events`, for the shares held only; the book
   does them.
 - **Circuit limits come by quote**, once a minute for the whole list; the socket has none.
@@ -518,6 +523,11 @@ Things that are easy to get wrong, by package.
   claiming the name, else NSE) and never call a module's hook in a loop. The list is
   filtered at run time by `health.modules` (`useModules()`), so a page against a backend
   running fewer markets shows only those.
+- **A module's menus** (spec §11.5): `FrontendModule.menus` puts entries in a menu on the top bar
+  (`core/components/ModuleMenus/`), each a `later` drawer; the shares and `trade` share "Equity"
+  (Watchlists; Portfolio, Performance and Tax report, with `needs: 'shares'`). A pane opens a
+  share on its tab through `core/lib/showInMarket.ts` (`MarketContribution.show`), never by
+  importing the shares module.
 - **Trades on the page** (spec §11.4): `modules/trade/module.ts` has a `TradingContribution`
   (its page, the open trades panel, an overlay, `SignalActions` under a signal, `ShareActions`
   under a share, the ticket).

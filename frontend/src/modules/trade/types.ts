@@ -659,3 +659,111 @@ export interface TradeHello {
   bank: BankOut
   share_book: ShareBookOut
 }
+
+/** An evening on the two lines: what was made from the first evening to this one. */
+export interface PerformancePointOut {
+  /** ISO */
+  day: string
+  worth: number
+  pct: number
+  /** the index's, over the same days; null: not known */
+  benchmark_pct: number | null
+}
+
+/** How the shares kept from day to day have done over some evenings (spec §8.18). */
+export interface SharePerformanceOut {
+  /** the index's name; empty: there is none */
+  benchmark: string
+  /** the first evening on record, ISO; nothing is known before it */
+  first_day: string | null
+  points: PerformancePointOut[]
+  /** at the last close */
+  worth: number
+  cost: number
+  borrowed: number
+  /** bought less sold over the days, charges included */
+  put_in: number
+  realised: number
+  /** before the charges of selling */
+  unrealised: number
+  dividends: number
+  pct: number
+  benchmark_pct: number | null
+  largest_fall_pct: number
+}
+
+export type TaxGroup = 'INTRADAY' | 'SHORT_TERM' | 'LONG_TERM'
+
+/** One lot sold in a tax year (spec §8.19). */
+export interface TaxRowOut {
+  group: TaxGroup
+  symbol: string
+  qty: number
+  /** the day the holding counts from, ISO */
+  bought: string
+  sold: string
+  days: number
+  cost: number
+  proceeds: number
+  /** those a return takes off: all but the transaction tax */
+  charges: number
+  transaction_tax: number
+  /** on borrowed money; not taken off */
+  interest: number
+  /** the proceeds less the cost and those charges */
+  gain: number
+  bonus: boolean
+  short: boolean
+}
+
+export interface TaxTotalOut {
+  group: TaxGroup
+  sales: number
+  cost: number
+  proceeds: number
+  charges: number
+  transaction_tax: number
+  interest: number
+  gain: number
+}
+
+export interface TaxDividendOut {
+  symbol: string
+  label: string
+  ex_day: string
+  /** the day the money arrives, else the ex-date */
+  paid: string
+  qty: number
+  gross: number
+  /** held back */
+  tax: number
+  net: number
+}
+
+/** Money or a change of cost with no sale behind it. */
+export interface TaxOtherOut {
+  symbol: string
+  kind: string
+  day: string
+  note: string
+  amount: number
+}
+
+/** What a tax year's sales of shares come to (spec §8.19); no tax is worked out. */
+export interface ShareTaxOut {
+  /** the year its April is in */
+  year: number
+  /** ISO */
+  first: string
+  last: string
+  /** those there is anything for, the latest first */
+  years: number[]
+  /** by group, then by the day sold */
+  rows: TaxRowOut[]
+  /** intraday, short-term, long-term */
+  totals: TaxTotalOut[]
+  dividends: TaxDividendOut[]
+  dividend_gross: number
+  dividend_tax: number
+  others: TaxOtherOut[]
+}

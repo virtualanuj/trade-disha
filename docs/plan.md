@@ -4479,6 +4479,119 @@ refresh, and in the chain only the strikes that moved.
 
 **Demo:** `make try LIVE=1` with a market open, beside http://localhost:8000.
 
+## Milestone E133 — A year of days for every share, and the list ranked (29/12/2026, enhancement 133)
+
+**Goal:** the Equity tab's list says which shares to look at: the movers, the gaps, the heavy
+volume and those at a 52-week high or low.
+
+- **`share_days`** (`shares:store/days.py`, migration 003, in the recorded file): a year of each
+  listed share's days; a start asks for the days since, and afresh when the broker restated them.
+- **The year** (`shares:market/year.py`): the 52-week range, a usual day's volume, the day before's
+  levels. Read for the whole list in the background, paced (`SharesMarket.load_years`; spec §32.6).
+- **The list** carries each share's year and the day's session; the `shares` frame the day's open,
+  high and low.
+- **The page** (`modules/shares/views.ts`, `ShareList.tsx`): a sort choice and a button that turns
+  it round; the order taken every five seconds; the ranking figure in each row.
+- **Tests:** the year from its candles; days kept, the days since asked for, nothing asked with
+  yesterday's kept, a restated history read afresh, a share not answered for named, no year in a
+  replay; each ranking figure, the unknown last, the order held between passes.
+
+**Demo:** `make try APP=shares`: Sort by Volume or 52w high on the Equity tab's list.
+
+## Milestone E134 — Lines on the share chart (30/12/2026, enhancement 134)
+
+**Goal:** a share's chart that can be used to time an entry.
+
+- **The lines** (`shares:indicators/lines.py`; spec §32.7): VWAP and two exponential averages on the
+  minutes, two plain averages on the days; the periods in the shares' `chart` parameters.
+- **On the share's socket** (`shares:api/watch.py`): every line with the day, then each closed
+  minute's; worked out once a minute. The days route returns its lines.
+- **`PriceChart`**: `levels` (dashed, named on the price scale) and `lineNames`.
+- **The panel** (`SharesLive.tsx`): the lines, the day before's high, low and close, and a switch.
+- **Tests:** the plain average against its definition (hypothesis); the minute and day lines; the
+  socket's lines beside its bars; the page keeping its lines for a frame that brings the same; the
+  levels drawn and taken off; the legend naming only the lines there are.
+
+**Demo:** `make try APP=shares`: the Equity tab's chart, 1 min and Day, and the Lines switch.
+
+## Milestone E135 — Watchlists (30/12/2026, enhancement 135)
+
+**Goal:** the shares the trader follows in named lists of their own.
+
+- **The tables** (`shares:store/watchlists.py`, migration 004; spec §32.8): the lists and their
+  shares, in the books; the earlier picks become "My list".
+- **The market** (`SharesMarket.watch_on`, `unwatch_on`, `delete_watchlist`, `_unlist`): a share is
+  streamed while any watchlist, futures and options, a holding or an order keeps it.
+- **Routes** under `/share-lists`; the list carries the watchlists.
+- **The page**: the list's choice of what it shows, Add onto the watchlist shown, the cross off it,
+  the open share onto another, and the watchlists' own manager.
+- **After the owner tried it**: a field that finds a share as it is typed (`SharePicker.tsx`), and
+  the Watchlists pane as a tab for each watchlist with its shares' day and Buy and Sell, which
+  open the ticket (`WatchlistTabs.tsx`; the trades' buttons in a small form).
+- **Tests:** the store (order, a symbol under an older key, names, moves, the migration twice);
+  the stream following the watchlists, a deleted list, a share held; the routes and their
+  refusals; the page's choice, its fallback, and each change's request.
+
+**Demo:** `make try APP=shares`: Lists, a new watchlist, a share found and added, Show → it.
+
+## Milestone E136 — Headlines and company events for the open share (30/12/2026, enhancement 136)
+
+**Goal:** what is being said of the open share, and what its company is about to do.
+
+- **The market** (`SharesMarket.headlines`, `.events`; spec §32.9): read from the exchange
+  connection, kept a quarter of an hour and a day; made up on the synthetic feed, none in a replay.
+- **Routes**: `GET /shares/{symbol}/news` and `/events`.
+- **The page** (`ShareNews.tsx`): two groups under the open share's figures.
+- **Tests:** the routes; one request while kept and another after; no login, a replay; the
+  page's rows, their order, the empty and refused cases.
+
+**Demo:** `make try APP=shares`: open HDFCBANK or TCS for a dividend to come.
+
+## Milestone E137 — The Equity menu and the portfolio (30/12/2026, enhancement 137)
+
+**Goal:** the shares held now in one place, under a menu of the shares' own.
+
+- **Core** (spec §11.5): `FrontendModule.menus` and `ModuleMenus.tsx`, a menu on the top bar for
+  each name the modules give; a narrow `Drawer`; `MarketContribution.show` and `useShowInMarket`.
+- **Shares**: the Watchlists pane, and `show`, which opens a share by its symbol.
+- **Trade** (spec §8.17): `lib/portfolio.ts` (return, today's move, weight, the sort) and the
+  Portfolio pane, on the `share_book` frame.
+- **Tests:** the menus and `needs`; the portfolio's figures, order and totals; the pane; the
+  shares page (the menu, a share opened from the portfolio), the NSE page (no such menu).
+
+**Demo:** `make try APP=shares`: buy two shares, Equity → Portfolio, click a symbol.
+
+## Milestone E138 — Portfolio performance (30/12/2026, enhancement 138)
+
+**Goal:** how the shares kept have done, beside NIFTY 50.
+
+- **The maths, test-first** (`trade:shares/performance.py`; spec §8.18): an evening from the
+  lots, the chained return, the index over the same days, the largest fall.
+- **The evenings** (`trade:shares/portfolio.py`, `share_portfolio_days`, migration 008): written
+  once from the book's evening work, missed ones at the next start, the index's close when known.
+- **The market** gives closing prices and the index from the daily candles (`ShareBookSpec.close`,
+  `.benchmark`; the `shares_benchmark` setting).
+- **Route** `GET /share-book/performance`; **the page**: the Performance pane, its chart and table.
+- **Tests:** the maths by hand and by property; the evenings with the share book's harness (once,
+  sales and dividends, missed days, waiting for a price, a split either side); the market's
+  closes; the route; the chart's geometry and the pane.
+
+**Demo:** `make try APP=shares`, shares bought, then two evenings: Equity → Performance.
+
+## Milestone E139 — The tax report (30/12/2026, enhancement 139)
+
+**Goal:** a tax year's sales of shares as a return asks for them.
+
+- **The rules, test-first** (`trade:shares/tax.py`; spec §8.19): the year, the three groups,
+  twelve months to the day, bonus shares, the charges taken off and the transaction tax apart,
+  short sales, dividends and the rest.
+- **Route** `GET /share-book/tax?year=`, the transaction tax from each order's stored rates.
+- **The page**: the Tax report pane in the Equity menu, and its CSV, made in the browser.
+- **Tests:** the rules table by table; the route on a day's purchase and sale; the pane, the
+  year chooser and the file.
+
+**Demo:** `make try APP=shares`, a share bought and sold: Equity → Tax report, Download CSV.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

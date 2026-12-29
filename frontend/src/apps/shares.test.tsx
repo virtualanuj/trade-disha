@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 import { useMarketStore } from '../core/state/store'
 import { stubFetch } from '../core/test/fetch'
-import { makeCandle, makeHealth, makeHello, T0 } from '../core/test/fixtures'
+import { makeCandle, makeHealth, makeHello, makeOverlay, T0 } from '../core/test/fixtures'
 import { PriceChart } from '../core/test/PriceChart'
 import { FakeSocket, latest } from '../core/test/socket'
 import {
@@ -124,7 +124,12 @@ describe('the shares app’s page', () => {
   })
 
   it('draws a year of days, today as the last, when asked', async () => {
-    const asked = stubFetch([makeCandle({ t: T0 - 40 * 3_600_000, c: 1287 })])
+    const day = T0 - 40 * 3_600_000
+    const average = makeOverlay({ t: day, ema_fast: 1280, ema_slow: 1250, vwap: null })
+    const asked = stubFetch({ candles: [makeCandle({ t: day, c: 1287 })], lines: [average] }, 200, {
+      '/news': [],
+      '/events': [],
+    })
     vi.stubGlobal('WebSocket', FakeSocket) // stubFetch puts the globals back at the end
     render(<App app={APP} />)
     act(() => {
@@ -135,7 +140,34 @@ describe('the shares app’s page', () => {
       expect(lastChart()?.candles.map((c) => c.c)).toEqual([1287, 1300])
     })
     expect(asked.map((a) => a.path)).toContain('/api/shares/RELIANCE/days')
-    expect(lastChart()).toMatchObject({ barMs: 86_400_000, legend: false })
+    // the daily chart's two averages, named; the day before's levels are the minute chart's
+    expect(lastChart()).toMatchObject({
+      barMs: 86_400_000,
+      legend: true,
+      overlays: [average],
+      levels: [],
+      lineNames: { fast: 'Short avg', slow: 'Long avg', vwap: null, supertrend: null },
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Lines' }))
+    expect(lastChart()).toMatchObject({ legend: false, overlays: [] })
+    expect(localStorage.getItem('tradedisha.shareLines')).toBe('false')
+  })
+
+  it('draws the minute chart with its lines and the day before’s levels', () => {
+    render(<App app={APP} />)
+    const point = makeOverlay({ t: T0, vwap: 1296.4 })
+    act(() => {
+      latest().frame('share_day', { symbol: 'RELIANCE', candles: [makeCandle()], lines: [point] })
+    })
+    expect(lastChart()).toMatchObject({
+      overlays: [point],
+      lineNames: { fast: 'EMA fast', slow: 'EMA slow', vwap: 'VWAP', supertrend: null },
+      levels: [
+        { price: 1295, title: 'Prev high' },
+        { price: 1287.13, title: 'Prev close' },
+        { price: 1270, title: 'Prev low' },
+      ],
+    })
   })
 
   it('buys and sells the open share on paper, and opens the Trade page on the shares', async () => {
@@ -178,5 +210,35 @@ describe('the shares app’s page', () => {
   it('filters the Logs drawer by its own packages', async () => {
     render(<App app={APP} />)
     expect(await logPackages()).toEqual(['All packages', 'core', 'shares', 'trade', 'upstox'])
+  })
+
+  it('has an Equity menu: the watchlists, and the portfolio, which opens a share', async () => {
+    stubFetch([])
+    vi.stubGlobal('WebSocket', FakeSocket) // stubFetch puts the globals back at the end
+    act(() => {
+      useTradeStore.setState({
+        shareBook: makeBook({ holdings: [makePosition({ symbol: 'CDSL', name: 'CDSL LTD' })] }),
+      })
+    })
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Equity' }))
+    const items = screen.getAllByRole('menuitem').map((b) => b.textContent)
+    expect(items).toEqual(['Watchlists', 'Portfolio', 'Performance', 'Tax report'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Portfolio' }))
+    const pane = await screen.findByRole('dialog', { name: 'Portfolio' })
+    await vi.waitFor(() => {
+      expect(document.title).toBe('TradeDisha · Equity · Portfolio')
+    })
+    expect(screen.getByTestId('share-RELIANCE')).toBeInTheDocument()
+    fireEvent.click(within(pane).getByRole('button', { name: 'CDSL' }))
+    expect(screen.queryByRole('dialog', { name: 'Portfolio' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('share-CDSL')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Equity' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Watchlists' }))
+    const lists = await screen.findByRole('dialog', { name: 'Watchlists' })
+    // no watchlist yet: the pane is on the tab that makes one
+    expect(within(lists).getByRole('tab', { name: 'Manage lists', selected: true })).toBeVisible()
+    expect(within(lists).getByTestId('watchlists')).toBeInTheDocument()
   })
 })

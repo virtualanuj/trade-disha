@@ -98,6 +98,16 @@ class ShareQuote:
         return self.depth[0][2] or None if self.depth else None
 
 
+def no_close(key: str, day: date) -> float | None:
+    """The closing prices of a market that keeps none."""
+    return None
+
+
+def no_benchmark(day: date) -> float | None:
+    """The index of a market that measures against none."""
+    return None
+
+
 @dataclass(frozen=True)
 class ShareBookSpec:
     """What the shares market gives for its orders."""
@@ -118,6 +128,11 @@ class ShareBookSpec:
     connected: Callable[[], bool]  # the feed's socket is up, whatever the hour
     # by key: its last price, or its previous close, where `quote` has none yet; `ts` is then 0
     known: Callable[[str], ShareQuote | None]
+    # by key: its closing price of a day gone by, in the shares it counts now; None: not known
+    close: Callable[[str, date], float | None] = no_close
+    # the close, that day, of the index the shares kept are measured against (spec §8.18)
+    benchmark: Callable[[date], float | None] = no_benchmark
+    benchmark_name: str = ""  # as the page names it; empty: there is none
 
 
 class ShareBook(Protocol):

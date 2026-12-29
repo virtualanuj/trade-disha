@@ -1,8 +1,15 @@
 import { create } from 'zustand'
 
-import type { CandleOut } from '../../core/api/types'
-import type { ShareDayOut, ShareDetailOut, ShareLiveOut, ShareOut, SharesOut } from './types'
-import { mergeBars } from './views'
+import type { CandleOut, OverlayOut } from '../../core/api/types'
+import type {
+  ShareDayOut,
+  ShareDetailOut,
+  ShareLiveOut,
+  ShareOut,
+  SharesOut,
+  WatchlistOut,
+} from './types'
+import { mergeBars, mergeLines } from './views'
 
 /** the one tab, for every share: the list opens one at a time in it */
 export const SHARES_TAB = 'SHARES'
@@ -28,6 +35,10 @@ export interface SharesStore {
   shares: ShareOut[]
   /** why there is no list */
   reason: string | null
+  /** the trader's watchlists, in their order (spec §32.8) */
+  lists: WatchlistOut[]
+  /** today's continuous trading, epoch ms; null with no list */
+  session: { start: number; end: number } | null
   /** each listed share's price; a row's object changes only when its share moves */
   live: Record<string, ShareLiveOut>
   /** the newest tick of any share */
@@ -39,6 +50,8 @@ export interface SharesStore {
   detail: ShareDetailOut | null
   /** its day, a minute a candle, the one in progress last */
   minutes: CandleOut[]
+  /** the chart's lines at its closed minutes (spec §32.7) */
+  lines: OverlayOut[]
   /** why the server cannot show it */
   unavailable: string | null
 
@@ -59,21 +72,31 @@ const later = (a: number | null, b: number | null): number | null =>
 export const useSharesStore = create<SharesStore>((set) => ({
   shares: [],
   reason: null,
+  lists: [],
+  session: null,
   live: {},
   lastTs: null,
   chosen: rememberedShare(),
   watching: null,
   detail: null,
   minutes: [],
+  lines: [],
   unavailable: null,
 
-  applyList: ({ shares, reason }) => {
-    set({
+  applyList: ({ shares, reason, lists, session_start: start, session_end: end }) => {
+    set((s) => ({
       shares,
       reason,
+      lists,
+      session:
+        start == null || end == null
+          ? null
+          : s.session?.start === start && s.session.end === end
+            ? s.session
+            : { start, end },
       live: Object.fromEntries(shares.map((s) => [s.symbol, s.live])),
-      lastTs: shares.reduce<number | null>((ts, s) => later(ts, s.live.ts), null),
-    })
+      lastTs: shares.reduce<number | null>((ts, x) => later(ts, x.live.ts), null),
+    }))
   },
   applyPrices: (rows) => {
     set((s) => ({
@@ -90,7 +113,7 @@ export const useSharesStore = create<SharesStore>((set) => ({
     set({ chosen })
   },
   beginShare: (watching) => {
-    set({ watching, detail: null, minutes: [], unavailable: null })
+    set({ watching, detail: null, minutes: [], lines: [], unavailable: null })
   },
   applyDetail: (detail) => {
     set((s) => {
@@ -99,13 +122,14 @@ export const useSharesStore = create<SharesStore>((set) => ({
         detail,
         unavailable: null,
         minutes: mergeBars(s.minutes, detail.bars),
+        lines: mergeLines(s.lines, detail.lines),
         live: { ...s.live, [detail.symbol]: detail.live },
         lastTs: later(s.lastTs, detail.live.ts),
       }
     })
   },
-  applyDay: ({ symbol, candles }) => {
-    set((s) => (symbol === s.watching ? { minutes: candles } : {}))
+  applyDay: ({ symbol, candles, lines }) => {
+    set((s) => (symbol === s.watching ? { minutes: candles, lines } : {}))
   },
   setUnavailable: (unavailable) => {
     set({ unavailable })

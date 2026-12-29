@@ -117,6 +117,15 @@ def _tax(r: ShareRates, *, sale: bool, delivery: float, intraday: float) -> tupl
     return tax / 100, stamp / 100
 
 
+def transaction_tax(r: ShareRates, *, sale: bool, value: float, intraday: bool) -> float:
+    """The transaction tax on shares worth `value`, bought or sold, to the paisa: what of an
+    order's charges a tax return does not take off (spec §8.19)."""
+    parts = (
+        {"delivery": 0.0, "intraday": value} if intraday else {"delivery": value, "intraday": 0.0}
+    )
+    return round(_tax(r, sale=sale, **parts)[0], 2)
+
+
 def share_out(total: float, weights: Sequence[float]) -> list[float]:
     """`total` split in proportion to `weights`, to the paisa, adding up to it exactly."""
     left, weight = round(total * 100), sum(weights)

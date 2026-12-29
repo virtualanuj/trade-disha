@@ -8,5 +8,5 @@ from tradedisha.core.store.db import Schema
 SCHEMA = Schema(
     "shares",
     Path(__file__).parent / "migrations",
-    recorded=("share_ticks",),
+    recorded=("share_ticks", "share_days"),
 )

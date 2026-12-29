@@ -4,7 +4,7 @@ back a paper order, what is held, bought with borrowed money (spec §8.15) or so
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated
@@ -21,9 +21,11 @@ from tradedisha.trade.charges import OrderCharges, charge_lines
 from tradedisha.trade.desk import TradeDesk
 from tradedisha.trade.paper_trade import PaperError
 from tradedisha.trade.shares.book import OrderQuote, ShareOrders
+from tradedisha.trade.shares.charges import transaction_tax
 from tradedisha.trade.shares.fills import Side
 from tradedisha.trade.shares.lots import Lot, Product, Reason, Traded
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
+from tradedisha.trade.shares.performance import performance
 from tradedisha.trade.shares.positions import Position
 from tradedisha.trade.shares.store import (
     ShareEvent,
@@ -31,6 +33,8 @@ from tradedisha.trade.shares.store import (
     ShareEventState,
     ShareStore,
 )
+from tradedisha.trade.shares.tax import Group as TaxGroup
+from tradedisha.trade.shares.tax import tax_report, tax_years, year_of
 
 router = APIRouter()
 
@@ -247,6 +251,99 @@ class ShareHistoryOut(BaseModel):
     fills: dict[str, list[FillOut]]  # by order
     closed: list[ShareLotOut]
     events: list[ShareEventOut]
+
+
+class PerformancePointOut(BaseModel):
+    """An evening on the two lines: what was made from the first evening to this one."""
+
+    day: str  # ISO
+    worth: float
+    pct: float
+    benchmark_pct: float | None  # the index's, over the same days; None: not known
+
+
+class SharePerformanceOut(BaseModel):
+    """How the shares kept from day to day have done over some evenings (spec §8.18)."""
+
+    benchmark: str  # the index's name; empty: there is none
+    first_day: str | None  # the first evening on record, ISO; nothing is known before it
+    points: list[PerformancePointOut]
+    worth: float  # at the last close
+    cost: float
+    borrowed: float
+    put_in: float  # bought less sold over the days, charges included
+    realised: float
+    unrealised: float  # before the charges of selling
+    dividends: float
+    pct: float
+    benchmark_pct: float | None
+    largest_fall_pct: float
+
+
+class TaxRowOut(BaseModel):
+    """One lot sold in a tax year (spec §8.19)."""
+
+    group: TaxGroup
+    symbol: str
+    qty: int
+    bought: str  # the day the holding counts from, ISO
+    sold: str
+    days: int
+    cost: float
+    proceeds: float
+    charges: float  # those a return takes off: all but the transaction tax
+    transaction_tax: float
+    interest: float  # on borrowed money; not taken off
+    gain: float  # the proceeds less the cost and those charges
+    bonus: bool
+    short: bool
+
+
+class TaxTotalOut(BaseModel):
+    group: TaxGroup
+    sales: int
+    cost: float
+    proceeds: float
+    charges: float
+    transaction_tax: float
+    interest: float
+    gain: float
+
+
+class TaxDividendOut(BaseModel):
+    symbol: str
+    label: str
+    ex_day: str
+    paid: str  # the day the money arrives, else the ex-date
+    qty: int
+    gross: float
+    tax: float  # held back
+    net: float
+
+
+class TaxOtherOut(BaseModel):
+    """Money or a change of cost with no sale behind it."""
+
+    symbol: str
+    kind: str
+    day: str
+    note: str
+    amount: float
+
+
+class ShareTaxOut(BaseModel):
+    """What a tax year's sales of shares come to (spec §8.19); no tax is worked out."""
+
+    year: int  # the year its April is in
+    first: str  # ISO
+    last: str
+    years: list[int]  # those there is anything for, the latest first
+    rows: list[TaxRowOut]  # by group, then by the day sold
+    totals: list[TaxTotalOut]  # intraday, short-term, long-term
+    dividends: list[TaxDividendOut]
+    dividend_gross: float
+    dividend_tax: float
+    others: list[TaxOtherOut]
 
 
 def _lines(charged: OrderCharges) -> list[ChargeOut]:
@@ -476,4 +573,68 @@ async def history(
             day_bounds_ms(end)[1] if end else None,
         ),
         events=events_done(state, start, end),
+    )
+
+
+@router.get("/share-book/performance", response_model=SharePerformanceOut)
+async def share_performance(
+    state: State,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+) -> SharePerformanceOut:
+    """The return of the shares kept over the evenings from `from` to `to`, beside the
+    index's, measured from the evening before the first (spec §8.18)."""
+    store = ShareStore(state.conn)
+    days = store.portfolio_days(
+        start.isoformat() if start else None, end.isoformat() if end else None
+    )
+    before = store.portfolio_day_before(days[0].day) if days else None
+    book = TradeDesk.of(state.session).shares()
+    done = performance(days, before)
+    return SharePerformanceOut(
+        benchmark=book.benchmark_name if book is not None else "",
+        first_day=store.first_portfolio_day(),
+        points=[PerformancePointOut(**asdict(x)) for x in done.points],
+        **{k: v for k, v in asdict(done).items() if k != "points"},
+    )
+
+
+def _transaction_tax(store: ShareStore) -> Callable[[Lot], float]:
+    """What of a lot's charges, both ways, was the transaction tax: at the rates its two
+    orders were charged at. An order there is no more, or the exchange's auction, has none."""
+    orders: dict[str, Order | None] = {}
+
+    def of(order_id: str | None, value: float, *, intraday: bool) -> float:
+        if not order_id:
+            return 0.0
+        if order_id not in orders:
+            orders[order_id] = store.order(order_id)
+        o = orders[order_id]
+        if o is None or o.reason == "auction":
+            return 0.0
+        return transaction_tax(o.rates, sale=o.side == "SELL", value=value, intraday=intraday)
+
+    def both(x: Lot) -> float:
+        opened = 0.0 if x.event_id is not None else of(x.order_id, x.cost, intraday=x.intraday)
+        return round(opened + of(x.sale_id, x.proceeds, intraday=x.intraday), 2)
+
+    return both
+
+
+@router.get("/share-book/tax", response_model=ShareTaxOut)
+async def share_tax(
+    state: State, year: Annotated[int | None, Query(ge=2000, le=2100)] = None
+) -> ShareTaxOut:
+    """The tax year that begins in April of `year` (this one, without): each lot sold in it as
+    intraday, short-term or long-term, the dividends paid in it, and the totals (spec §8.19).
+    The figures are as the book stands: a company event that comes late can change a year
+    gone by."""
+    store = ShareStore(state.conn)
+    lots, events = store.closed_lots(), store.events(("applied",))
+    today = state.clock.today().isoformat()
+    first = date(year if year is not None else year_of(today), 4, 1).isoformat()
+    report = tax_report(lots, events, first, _transaction_tax(store))
+    return ShareTaxOut(
+        years=tax_years(lots, events, today),
+        **{k: v for k, v in asdict(report).items()},
     )

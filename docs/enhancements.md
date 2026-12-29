@@ -638,6 +638,183 @@ A change to the tables is no obstacle: it is made in the copy.
 **Built:** `core:feed/replay.py`, `core:store/ticks.py`, `core:market/session.py`, `scripts/try.sh`;
 spec §6.3; plan.md, Milestone E132.
 
+### 133. The Equity tab: what to build next, and the list ranked (29/12/2026)
+
+**Asked:** ten features for the equities app in order of value to the trader; of them the owner
+chose the movers list, lines on the chart, headlines and events for the open share and the tax
+report, and added watchlists, a portfolio of what is held and its performance. They are items 133
+to 139, built one after another.
+
+**Decided with the owner:**
+- The sector view is left out: the app has nothing that says which sector a share is in.
+- Volume against a usual day's is scaled by the part of the session gone.
+- **For this run only** the seven are built without stopping between them and without a commit:
+  each is built, tested and tried, and the builder's assumptions are reported together at the end.
+
+**This item, the list ranked:** by the day's move, the gap at the open, volume against a usual day's,
+and nearness to the 52-week high or low, from a year of days kept for every listed share.
+
+**The builder's calls:**
+- The year's days are kept in the recorded file (`share_days`), so a restart asks for the days
+  since. A history the broker restated is found by its last kept close and read afresh.
+- Three requests at once and a second's pause: Upstox's limits as the builder knows them (50 a
+  second, 500 a minute, 2,000 in 30 minutes) leave room for the list's quotes. Not checked against
+  its documents from here.
+- A usual day is the mean of the last 20 days the share traded on; a constant, not a parameter.
+- The order is taken every five seconds, and a button turns it round. Within "Added by you" and
+  "F&O stocks" apart, until the watchlists (item 135) give the list its chooser.
+- A replay has no year, so only % change ranks there.
+
+**Built:** `shares:store/days.py`, `shares:market/year.py`, `shares:market/part.py`,
+`modules/shares/views.ts`, `ShareList.tsx`; spec §32.6; plan.md, Milestone E133.
+
+### 134. Lines on the share chart (30/12/2026)
+
+**Asked:** indicator lines on a share's chart (item 133's list).
+
+**Decided with the owner:** the average price (VWAP) with the 9- and 21-minute moving averages on
+the minute chart, the 20- and 50-day averages on the daily one, and the day before's high, low and
+close marked across; the periods are parameters.
+
+**The builder's calls:**
+- The minute chart's averages are exponential, as NIFTY's are; the daily chart's are plain
+  averages, which is what a "20-day average" usually means.
+- The lines stop at the last closed minute: the minute in progress has no point.
+- The average price is worked out from the minutes (close times volume), as NIFTY's is, not taken
+  from the exchange's own figure, so the two can differ by a few paise.
+- A switch, Lines, hides them; on by default.
+- No supertrend on a share's chart.
+
+**Built:** `shares:indicators/lines.py`, `shares:api/watch.py`, `shares:parameters.py`,
+`core/components/PriceChart/PriceChart.tsx` (levels, line names), `SharesLive.tsx`; spec §32.7;
+plan.md, Milestone E134.
+
+### 135. Watchlists (30/12/2026)
+
+**Asked:** the ability to create watchlists; as many as the trader wishes.
+
+**The builder's calls** (the owner set only the number of lists):
+- Watchlists take the place of "Added by you": the shares added so far become the first one, "My
+  list". A share is streamed and recorded while any watchlist has it; off its last it leaves the
+  list, unless it is an F&O stock, held or on order.
+- An F&O stock can be put on a watchlist too, to keep the ones watched together.
+- The list shows one thing at a time: every share, the F&O stocks, or one watchlist. The two
+  groups one under the other are gone.
+- No limit on the number of watchlists; the whole list still holds at most 1,200 shares.
+- A watchlist's id can be given again after the newest one is deleted; a browser that remembered
+  the deleted one then shows the new one.
+- `share_picks` is left in the database, unread, as a shipped table is never dropped.
+
+**Asked after trying it:** while making a watchlist, a shortlist that completes a company name
+or symbol as it is typed, for correctness and ease.
+
+**The builder's calls:** a new watchlist opens at once in the watchlists pane with a field for
+its shares; any watchlist's count opens it the same way, with its shares and a cross on each.
+The field lists the eight closest matches on NSE, symbol and company, and only one of them can
+be picked (pointer, or arrows and Enter), so a name typed wrong adds nothing.
+
+**Asked next:** each watchlist is a tab on the watchlists pane, showing its stocks' detail with
+a one-click Buy and Sell.
+
+**Decided with the owner:** the tabs are in the Equity menu's Watchlists pane (the share list on
+the Equity tab keeps its chooser); one click on Buy or Sell opens the order's ticket, and places
+nothing by itself.
+
+**The builder's calls:** the pane is a wide drawer; a last tab, Manage lists, holds making,
+renaming, ordering and deleting. A row shows price, change, open, high, low, previous close,
+volume and the 52-week range. The share's name opens it on the Equity tab. The tab chosen is
+remembered in the browser. An app without trades shows the rows without the buttons. Escape
+closes the ticket and leaves the pane open.
+
+**Built:** `shares:store/watchlists.py` (migration 004), `shares:market/part.py`,
+`shares:api/shares.py`; `ShareList.tsx`, `Watchlists.tsx`, `SharePicker.tsx`, `WatchlistTabs.tsx`;
+spec §32.8; plan.md,
+Milestone E135.
+
+### 136. Headlines and coming events for the open share (30/12/2026)
+
+**Asked:** the open share's headlines and its coming events.
+
+**Decided with the owner:** they show in the Share panel.
+
+**The builder's calls:**
+- "Coming events" are the dividends, bonuses, splits and the like the broker lists: it has no
+  dates of results or board meetings. The past year's are shown under those to come.
+- Asked for when the share changes, not on a timer; headlines are kept a quarter of an hour and
+  events for the day. Six of each at the most.
+- Core's Headlines panel is left as it is.
+
+**Built:** `SharesMarket.headlines`, `.events`, `shares:api/shares.py`; `ShareNews.tsx`,
+`useShareNews.ts`; spec §32.9; plan.md, Milestone E136.
+
+### 137. The Equity menu and the portfolio (30/12/2026)
+
+**Asked:** a portfolio: what the trader is holding right now.
+
+**Decided with the owner:** an Equity item on the top bar with the equity panes, each a wide
+drawer; the Trade page's Shares view stays as it is.
+
+**The builder's calls:**
+- The menu is the modules' own: the shares give Watchlists, the trades give Portfolio, and an app
+  with trades but no shares has no such menu.
+- The portfolio is what is kept from day to day (delivery and bought with borrowed money, in one
+  table); intraday positions are counted in a line under it, not in the totals.
+- Return is the net P&L (after the charges of selling now) on the cost; weight is by worth.
+- A click on a symbol closes the pane and opens the share on the Equity tab. No buy or sell in
+  the pane.
+- The watchlists can be managed in two places: this menu and the list's own "Lists".
+
+**Built:** `core/components/ModuleMenus/`, `core/lib/showInMarket.ts`, `FrontendModule.menus`;
+`modules/trade/components/SharePortfolio/`, `modules/trade/lib/portfolio.ts`;
+`modules/shares/components/WatchlistsDrawer/`; spec §11.5, §8.17; plan.md, Milestone E137.
+
+### 138. Portfolio performance (30/12/2026)
+
+**Asked:** the portfolio's performance.
+
+**Decided with the owner:** shares only, against NIFTY 50; the record starts from the first
+evening it runs, and nothing is rebuilt for earlier days.
+
+**The builder's calls:**
+- The return leaves out the timing of money: a day's purchases count from its start and its
+  sales to its end. Charges count as a cost; dividends on their ex-date, before tax.
+- It is the return of the shares themselves: borrowed money is shown and not taken off, and
+  interest is not in it. Intraday shares and short sales are not part of it.
+- The first evening is where the lines start, at nothing made.
+- NIFTY's close arrives with the next day's candles, so the last evening's is shown as the one
+  before until then. The index is a setting, `shares_benchmark`.
+- A missed evening is written at the next start from the daily closes. Across a bonus the app
+  was down for, the evenings before its ex-date are understated; a split is right.
+- The chart is drawn by the page itself (an SVG), with the days as a table under it.
+
+**Built:** `trade:shares/performance.py`, `trade:shares/portfolio.py`, migration 008,
+`GET /share-book/performance`; `SharesMarket.close_on`, `.benchmark_on`;
+`modules/trade/components/SharePerformance/`; spec §8.18, §32.5; plan.md, Milestone E138.
+
+### 139. Tax and holding-period report (30/12/2026)
+
+**Asked:** a tax and holding-period report for the shares.
+
+**Decided with the owner:** the figures a return is filled in from, each sale in its group,
+with a CSV; no tax owed is worked out.
+
+**The builder's calls:**
+- Intraday is every lot bought and sold the same day, whatever its product, with short sales and
+  the exchange's buy-ins. Long-term is sold after the same date a year on.
+- Shares a bonus gave cost nothing and are held from their allotment.
+- The gain takes off every charge but the transaction tax, which is shown apart with the
+  interest on borrowed money. That tax is worked out again from each order's stored rates.
+- A short sale is in the year it was bought back.
+- Dividends are in the year they are paid, with the tax held back. Cash for a part of a share
+  and corrections by hand are listed under "Other".
+- The year chooser offers the years with a sale or a company event, and the present one.
+- The CSV is made by the page from the report's rows; the server has no file route.
+- No exemption, set-off of losses or grandfathering is applied: the report classifies and adds
+  up, and the return does the rest.
+
+**Built:** `trade:shares/tax.py`, `GET /share-book/tax`, `charges.py:transaction_tax`;
+`modules/trade/components/ShareTax/`, `lib/tax.ts`; spec §8.19, §11.5; plan.md, Milestone E139.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build

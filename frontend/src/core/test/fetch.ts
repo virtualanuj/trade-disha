@@ -14,8 +14,14 @@ export const NEVER = Symbol('never answers')
 /**
  * Answers every call of this test with `answer` (a string as it is, anything else as JSON)
  * at `status`, and returns the calls, in order. An aborted call rejects, as the browser's does.
+ * `byPath` gives the paths that have an answer of their own: the first whose key the path
+ * ends with.
  */
-export function stubFetch(answer: unknown = {}, status = 200): Asked[] {
+export function stubFetch(
+  answer: unknown = {},
+  status = 200,
+  byPath: Record<string, unknown> = {},
+): Asked[] {
   const asked: Asked[] = []
   vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) => {
     const typed = new Headers(init.headers).get('content-type') === 'application/json'
@@ -27,7 +33,9 @@ export function stubFetch(answer: unknown = {}, status = 200): Asked[] {
     })
     if (init.signal?.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'))
     if (answer === NEVER) return new Promise(() => undefined)
-    const text = typeof answer === 'string' ? answer : JSON.stringify(answer)
+    const own = Object.keys(byPath).find((end) => path.endsWith(end))
+    const body = own === undefined ? answer : byPath[own]
+    const text = typeof body === 'string' ? body : JSON.stringify(body)
     return Promise.resolve(new Response(status === 204 ? null : text, { status }))
   })
   onTestFinished(() => {

@@ -90,6 +90,8 @@ class ShareHarness:
         self.terms = {t.symbol: t for t in (RELIANCE, INFY, T2T, SME)}
         self.quotes: dict[str, ShareQuote] = {}
         self.recorded: dict[str, list[Price]] = {}  # oldest first
+        self.closes: dict[tuple[str, date], float] = {}  # a share's daily closes, by key
+        self.benchmarks: dict[date, float] = {}  # the index's
         self.changes = 0
         self.clock = MarketClock(
             market_open=time(9, 15),
@@ -124,6 +126,9 @@ class ShareHarness:
                 day=ShareDay(self.clock, SessionRules, enforced=self.enforce_hours),
                 connected=lambda: self.connected,
                 known=self.quotes.get,
+                close=lambda key, day: self.closes.get((key, day)),
+                benchmark=self.benchmarks.get,
+                benchmark_name="NIFTY 50",
             ),
             conn=self.conn,
             params=lambda: self.params,

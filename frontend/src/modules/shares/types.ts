@@ -1,4 +1,4 @@
-import type { CandleOut, FrameBase, SharePhase } from '../../core/api/types'
+import type { CandleOut, FrameBase, OverlayOut, SharePhase } from '../../core/api/types'
 
 /* The shares module's API and frame types: mirrors `shares:api/schemas.py`. */
 
@@ -12,6 +12,22 @@ export interface ShareLiveOut {
   volume: number | null
   lower_circuit: number | null
   upper_circuit: number | null
+  day_open: number | null
+  day_high: number | null
+  day_low: number | null
+}
+
+/** What a share's year to yesterday says of it (spec §32.6). */
+export interface ShareYearOut {
+  /** the 52-week high and low, before today */
+  high: number
+  low: number
+  /** a day's usual volume */
+  avg_volume: number | null
+  /** the day before's */
+  prev_high: number
+  prev_low: number
+  prev_close: number
 }
 
 /** One share on the list. */
@@ -28,12 +44,26 @@ export interface ShareOut {
   tick_size: number
   lot_size: number
   live: ShareLiveOut
+  /** null until its days are read; always in a replay */
+  year: ShareYearOut | null
+}
+
+/** One of the trader's watchlists (spec §32.8): its shares by symbol, in its order. */
+export interface WatchlistOut {
+  id: number
+  name: string
+  symbols: string[]
 }
 
 /** The list, those added by hand first; `reason` says why there is none. */
 export interface SharesOut {
   shares: ShareOut[]
   reason: string | null
+  /** the trader's watchlists, in their order */
+  lists: WatchlistOut[]
+  /** today's continuous trading, epoch ms: how much of it has gone scales a share's volume */
+  session_start: number | null
+  session_end: number | null
 }
 
 /** A share the search found; `listed`: on the trader's list already. */
@@ -73,12 +103,39 @@ export interface ShareDetailOut {
   /** best level first; empty before the first tick */
   depth: LevelOut[]
   bars: CandleOut[]
+  /** the chart's lines at the closed minutes among `bars` (spec §32.7) */
+  lines: OverlayOut[]
 }
 
 /** The open share's day so far, a minute a candle; it replaces the page's. */
 export interface ShareDayOut {
   symbol: string
   candles: CandleOut[]
+  /** the chart's lines, a point a candle */
+  lines: OverlayOut[]
+}
+
+/** Something a company does to whoever holds its share the evening before `ex_day` (spec
+ * §32.9). */
+export interface CompanyEventOut {
+  kind: 'DIVIDEND' | 'BONUS' | 'SPLIT' | 'OTHER'
+  /** ISO */
+  ex_day: string
+  /** the dividend's type, or the event's name */
+  label: string
+  /** the broker's words */
+  note: string
+  /** a dividend's rupees a share, else 0 */
+  amount: number
+  /** `gives` shares after it for every `per` before */
+  gives: number
+  per: number
+}
+
+/** A year of a share's daily candles to yesterday, with the daily chart's two averages. */
+export interface ShareDaysOut {
+  candles: CandleOut[]
+  lines: OverlayOut[]
 }
 
 /** the shares whose prices moved, once a second */

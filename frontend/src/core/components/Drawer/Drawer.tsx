@@ -16,8 +16,8 @@ interface Props {
   children: ReactNode
   /** `wide`: about three quarters of the window (76vw), for the trade chart;
    * `full`: nearly all of it (96vw), for Data's many columns; the default is two thirds
-   * (66vw). Each at least 600px, at most the page. */
-  width?: 'default' | 'wide' | 'full'
+   * (66vw). Each at least 600px, at most the page. `narrow`: 480px, for a short list. */
+  width?: 'narrow' | 'default' | 'wide' | 'full'
   /** what closing now would lose, in words ("2 changed values"); while set, every way of
    * closing asks first */
   unsaved?: string | undefined
@@ -35,6 +35,7 @@ const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'ran
 
 /** whole class names, so the stylesheet has them */
 const WIDTH = {
+  narrow: 'w-[min(100%,480px)]',
   default: 'w-[min(100%,max(600px,66vw))]',
   wide: 'w-[min(100%,max(600px,76vw))]',
   full: 'w-[min(100%,max(600px,96vw))]',
@@ -42,9 +43,9 @@ const WIDTH = {
 
 /**
  * A right-hand drawer over the main area (Config, Storage): a backdrop, a header whose name
- * and close button both close it, and Escape, unless a tooltip or menu is open (Escape
- * closes that first) or a box with text in it has the focus (Escape leaves the box, and the
- * next one closes). With `unsaved` work, each of those asks before it closes.
+ * and close button both close it, and Escape, unless a tooltip, a menu or a dialog of the
+ * drawer's own is open (Escape closes that first) or a box with text in it has the focus
+ * (Escape leaves the box, and the next one closes). With `unsaved` work, each of those asks before it closes.
  */
 export function Drawer(props: Props) {
   const { name, subtitle, actions, onClose, children, width = 'default', unsaved } = props
@@ -64,8 +65,12 @@ export function Drawer(props: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      // a tooltip or menu open over the drawer takes Escape first
-      if (document.querySelector('[role="tooltip"], [role="menu"]')) return
+      // a tooltip or menu open over the drawer takes Escape first, and so does a dialog a
+      // drawer has opened over itself (an order's ticket)
+      if (
+        document.querySelector('[role="tooltip"], [role="menu"], [role="dialog"] [role="dialog"]')
+      )
+        return
       const box = document.activeElement
       if (typedIn(box)) box.blur()
       else if (asking) setAsked(false)

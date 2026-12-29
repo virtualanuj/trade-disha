@@ -98,4 +98,27 @@ describe('ShareActions, under the open share', () => {
     fireEvent.click(button('Sell'))
     expect(screen.getByRole('radio', { name: 'MTF' })).toBeChecked()
   })
+
+  it('in a row of a list is the two buttons alone, named by the share, and the ticket', () => {
+    render(
+      <ShareActions
+        symbol="RELIANCE"
+        ltp={1300}
+        compact
+        book={makeBook({
+          holdings: [makePosition({ symbol: 'RELIANCE' })],
+          orders: [makeShareOrder({ symbol: 'RELIANCE', state: 'open' })],
+        })}
+      />,
+    )
+    expect(screen.queryByTestId('share-held')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('share-waiting')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'All shares' })).not.toBeInTheDocument()
+    fireEvent.click(button('Sell RELIANCE'))
+    expect(screen.getByRole('dialog', { name: 'Paper order RELIANCE' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Sell' })).toBeChecked()
+    fireEvent.click(button('Cancel'))
+    fireEvent.click(button('Buy RELIANCE'))
+    expect(screen.getByRole('radio', { name: 'Buy' })).toBeChecked()
+  })
 })

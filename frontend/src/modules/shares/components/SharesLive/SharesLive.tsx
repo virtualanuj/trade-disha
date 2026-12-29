@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 
 import { ChartSide } from '../../../../core/components/ChartSide/ChartSide'
 import { PanelFrame } from '../../../../core/components/PanelFrame/PanelFrame'
-import { PriceChart } from '../../../../core/components/PriceChart/PriceChart'
+import { type LineNames, PriceChart } from '../../../../core/components/PriceChart/PriceChart'
 import { TabTickers } from '../../../../core/components/TabTickers/TabTickers'
 import { fmtPrice, fmtSigned } from '../../../../core/lib/format'
 import { priceLive } from '../../../../core/lib/liveness'
@@ -16,9 +16,10 @@ import { SHARE_LIMITS, sharesShut } from '../../status'
 import { openSymbol, useSharesStore } from '../../store'
 import type { ShareLiveOut, ShareOut } from '../../types'
 import { useShareDays } from '../../useShareDays'
-import { change, withToday } from '../../views'
+import { change, dayBeforeLevels, withToday } from '../../views'
 import { ShareDepth } from '../ShareDepth/ShareDepth'
 import { ShareList } from '../ShareList/ShareList'
+import { ShareNews } from '../ShareNews/ShareNews'
 import { ShareView } from '../ShareView/ShareView'
 
 /*
@@ -29,6 +30,17 @@ import { ShareView } from '../ShareView/ShareView'
 const EMPTY: never[] = []
 const DAY_MS = 86_400_000
 const BARS_KEY = 'tradedisha.shareBars'
+const LINES_KEY = 'tradedisha.shareLines'
+/** the lines are drawn unless they were turned off */
+const asLinesOn = (v: unknown): boolean => v !== false
+/** the minute chart's lines, and the daily chart's two averages in the same two colours */
+const MINUTE_LINES: LineNames = {
+  fast: 'EMA fast',
+  slow: 'EMA slow',
+  vwap: 'VWAP',
+  supertrend: null,
+}
+const DAY_LINES: LineNames = { fast: 'Short avg', slow: 'Long avg', vwap: null, supertrend: null }
 
 type Bars = '1m' | '1d'
 const asBars = (v: unknown): Bars => (v === '1d' ? '1d' : '1m')
@@ -66,6 +78,7 @@ export function SharesTilesPanel({ frame }: FocusProps) {
         <div className="flex flex-col gap-3">
           <ShareView {...open} detail={detail} unavailable={unavailable} />
           {trading ? <trading.ShareActions symbol={open.share.symbol} ltp={open.live.ltp} /> : null}
+          <ShareNews symbol={open.share.symbol} />
         </div>
       ) : (
         <p className="text-fg-muted">No shares yet</p>
@@ -76,21 +89,47 @@ export function SharesTilesPanel({ frame }: FocusProps) {
 
 /**
  * The open share's chart: today a minute a bar with its net volume, or a year of days with
- * today as the last. The choice is the shares' own, remembered in this browser; there are
- * no indicator lines and no bias, as shares have no signals.
+ * today as the last. The choice is the shares' own, remembered in this browser. Its lines (spec
+ * §32.7) are the day's average price and two moving averages on the minutes, with the day
+ * before's high, low and close marked across; two averages on the days. They can be turned off.
+ * No bias, as shares have no signals.
  */
 export function SharesChartPanel({ frame, theme, height }: ChartPanelProps) {
   const symbol = useSharesStore(openSymbol)
   const minutes = useSharesStore((s) => s.minutes)
+  const minuteLines = useSharesStore((s) => s.lines)
   const detail = useSharesStore((s) => s.detail)
+  const year = useSharesStore((s) => s.shares.find((x) => x.symbol === symbol)?.year ?? null)
   const [bars, setBars] = usePref(BARS_KEY, asBars)
+  const [linesOn, setLinesOn] = usePref(LINES_KEY, asLinesOn)
   const daily = bars === '1d'
-  const { days, failed } = useShareDays(symbol, daily)
+  const { days, lines: dayLines, failed } = useShareDays(symbol, daily)
+  const levels = useMemo(
+    () => (daily || !linesOn ? EMPTY : dayBeforeLevels(year)),
+    [daily, linesOn, year],
+  )
   const candles = useMemo(
     () => (daily ? withToday(days ?? EMPTY, days === null ? null : detail) : minutes),
     [daily, days, detail, minutes],
   )
-  const side = <BarsChoice value={bars} onChange={setBars} />
+  const side = (
+    <div className="flex flex-col gap-1">
+      <BarsChoice value={bars} onChange={setBars} />
+      <label
+        className="flex items-center gap-1 text-[11px] text-fg-muted"
+        title="The chart’s lines"
+      >
+        <input
+          type="checkbox"
+          checked={linesOn}
+          onChange={(e) => {
+            setLinesOn(e.target.checked)
+          }}
+        />
+        Lines
+      </label>
+    </div>
+  )
   const name = symbol ?? 'no share'
   return (
     <PanelFrame
@@ -114,14 +153,16 @@ export function SharesChartPanel({ frame, theme, height }: ChartPanelProps) {
         <PriceChart
           key={bars}
           candles={candles}
-          overlays={EMPTY}
+          overlays={linesOn ? (daily ? dayLines : minuteLines) : EMPTY}
+          levels={levels}
+          lineNames={daily ? DAY_LINES : MINUTE_LINES}
           {...(daily ? {} : { netVolume: minutes })}
           dataKey={`share-${name}-${bars}`}
           theme={theme}
           height={height}
           barMs={daily ? DAY_MS : 60_000}
           barText={daily ? 'daily' : '1-minute'}
-          legend={false}
+          legend={linesOn}
           side={side}
         />
       )}

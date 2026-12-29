@@ -12,6 +12,8 @@ interface Props {
   symbol: string
   ltp: number | null
   book: ShareBookOut
+  /** in a row of a list (a watchlist's): the two buttons and the ticket alone */
+  compact?: boolean
   withdraw?: (id: string) => Promise<unknown>
 }
 
@@ -26,7 +28,13 @@ const HELD_AS: Record<ShareProduct, string> = {
  * Under the open share: buy or sell it on paper, what is held of it or sold short (spec §8.14),
  * and its orders still waiting (spec §8.12). Everything held is on the Trade page's Shares view.
  */
-export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder }: Props) {
+export function ShareActions({
+  symbol,
+  ltp,
+  book,
+  compact = false,
+  withdraw = withdrawShareOrder,
+}: Props) {
   const [ticket, setTicket] = useState<ShareSide | null>(null)
   const close = useCallback(() => {
     setTicket(null)
@@ -38,39 +46,62 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
   const refused = waiting.flatMap((o) => errors[o.id] ?? [])
   const short = held.some((p) => p.short)
   const canSell = held.some((p) => !p.short && p.sellable > 0)
+  const size = compact ? 'px-2 py-0.5' : 'px-4 py-1'
+  const ticketShown = ticket ? (
+    <ShareTicket
+      symbol={symbol}
+      side={ticket}
+      ltp={ltp}
+      held={held}
+      defaultQty={book.default_qty ?? 1}
+      onClose={close}
+    />
+  ) : null
+  const buttons = (
+    <div className="flex gap-2">
+      <button
+        type="button"
+        aria-label={compact ? `Buy ${symbol}` : undefined}
+        className={`rounded border border-bull/60 ${size} font-medium text-bull hover:bg-bull/10`}
+        title={
+          short ? `Buy ${symbol} back, or buy more to keep, on paper` : `Buy ${symbol} on paper`
+        }
+        onClick={() => {
+          setTicket('BUY')
+        }}
+      >
+        Buy
+      </button>
+      <button
+        type="button"
+        aria-label={compact ? `Sell ${symbol}` : undefined}
+        className={`rounded border border-bear/60 ${size} font-medium text-bear hover:bg-bear/10`}
+        title={
+          canSell
+            ? `Sell ${symbol} on paper`
+            : `Sell ${symbol} short on paper: sold first, and bought back the same day`
+        }
+        onClick={() => {
+          setTicket('SELL')
+        }}
+      >
+        Sell
+      </button>
+    </div>
+  )
+  if (compact)
+    return (
+      <span className="inline-flex text-xs" data-testid="share-actions">
+        {buttons}
+        {ticketShown}
+      </span>
+    )
   return (
     <div
       className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs"
       data-testid="share-actions"
     >
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className="rounded border border-bull/60 px-4 py-1 font-medium text-bull hover:bg-bull/10"
-          title={
-            short ? `Buy ${symbol} back, or buy more to keep, on paper` : `Buy ${symbol} on paper`
-          }
-          onClick={() => {
-            setTicket('BUY')
-          }}
-        >
-          Buy
-        </button>
-        <button
-          type="button"
-          className="rounded border border-bear/60 px-4 py-1 font-medium text-bear hover:bg-bear/10"
-          title={
-            canSell
-              ? `Sell ${symbol} on paper`
-              : `Sell ${symbol} short on paper: sold first, and bought back the same day`
-          }
-          onClick={() => {
-            setTicket('SELL')
-          }}
-        >
-          Sell
-        </button>
-      </div>
+      {buttons}
       {held.map((p) => (
         <span key={p.product} data-testid="share-held">
           <span className="font-mono">{fmtCount(p.qty)}</span>{' '}
@@ -128,16 +159,7 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
           Not withdrawn: {text}
         </span>
       ))}
-      {ticket ? (
-        <ShareTicket
-          symbol={symbol}
-          side={ticket}
-          ltp={ltp}
-          held={held}
-          defaultQty={book.default_qty ?? 1}
-          onClose={close}
-        />
-      ) : null}
+      {ticketShown}
     </div>
   )
 }

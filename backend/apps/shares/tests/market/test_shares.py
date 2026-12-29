@@ -12,12 +12,14 @@ from urllib.parse import unquote
 import httpx
 import pytest
 
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.market.candles import CandleStore
 from tradedisha.core.market.session import Session
 from tradedisha.core.store.ticks import TickStore
-from tradedisha.shares.market.part import ShareListError
-from tradedisha.shares.store.picks import Pick, PickStore
+from tradedisha.shares.market import part as shares_part
+from tradedisha.shares.market.part import NoWatchlistError, ShareListError
+from tradedisha.shares.store.watchlists import Watched, WatchlistError, WatchlistStore
 from tradedisha.testsupport.app import connected
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.session import make_session, play_out
@@ -40,10 +42,13 @@ from tradedisha.trade.shares.store import ShareStore
 
 async def test_the_list_is_the_shares_added_by_hand_then_the_fno_stocks(tmp_path: Path) -> None:
     session, _, _ = live_session(tmp_path)
-    PickStore(session.conn).add(Pick(KCK, "KCK"), 1)
-    # its ISIN changed since it was picked (a split): found again by its symbol
-    PickStore(session.conn).add(Pick("NSE_EQ|INE467B01000", "TCS"), 2)
-    PickStore(session.conn).add(Pick("NSE_EQ|INE000000000", "GONE"), 3)
+    lists = WatchlistStore(session.conn)
+    mine, other = lists.create("My list").id, lists.create("Banks").id
+    lists.add(mine, Watched(KCK, "KCK"))
+    # its ISIN changed since it was added (a split): found again by its symbol
+    lists.add(other, Watched("NSE_EQ|INE467B01000", "TCS"))
+    lists.add(other, Watched(KCK, "KCK"))  # on two lists: once on the list
+    lists.add(mine, Watched("NSE_EQ|INE000000000", "GONE"))
     part = shares_of(session)
     await part.load(DAY)
 
@@ -61,7 +66,8 @@ async def test_alone_a_failed_list_fails_the_start_so_it_is_tried_again(tmp_path
 
 async def test_the_circuit_limits_of_the_whole_list_come_in_one_call(tmp_path: Path) -> None:
     session, _, asked = live_session(tmp_path)
-    PickStore(session.conn).add(Pick(KCK, "KCK"), 1)
+    lists = WatchlistStore(session.conn)
+    lists.add(lists.create("My list").id, Watched(KCK, "KCK"))
     part = shares_of(session)
     await part.load(DAY)
     await part.fetch_quotes()
@@ -119,12 +125,13 @@ async def test_a_share_is_added_and_taken_off_while_it_runs(tmp_path: Path) -> N
         SubscriptionChange("TCS", [TCS], []),
     )
     assert session._sub_changes.empty()
-    assert [p.symbol for p in PickStore(session.conn).all()] == ["TCS"]
+    (mine,) = WatchlistStore(session.conn).all()  # the first watchlist, made for it
+    assert (mine.name, [w.symbol for w in mine.shares]) == ("My list", ["TCS"])
 
     part.remove("TCS")
     assert part.keys == [RELIANCE]
     assert session._sub_changes.get_nowait()[1].remove == [TCS]
-    assert PickStore(session.conn).all() == []
+    assert [w.shares for w in WatchlistStore(session.conn).all()] == [()]
 
 
 async def test_what_the_list_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -351,9 +358,11 @@ def _days_broker(
         if "/days/1/" not in path:
             return other(req)
         asked.append(path.split("/v3/historical-candle/")[1])
+        last, first = path.split("/days/1/")[1].split("/")
         rows = [
             [f"{day}T00:00:00+05:30", 2_900.0, high, 2_890.0, close, 7, 0]
             for day, (high, close) in sorted(days.items(), reverse=True)
+            if first <= day <= last
         ]
         return httpx.Response(200, json={"data": {"candles": rows}})
 
@@ -436,3 +445,293 @@ async def test_the_synthetic_feed_has_the_auctions_prices(tmp_path: Path) -> Non
     await part.ask_auctions()
     [done] = ShareStore(session.conn).closed_lots()
     assert done.reason == "auction"
+
+
+async def _with_days(
+    tmp_path: Path, days: dict[str, tuple[float, float]]
+) -> tuple[Session, Callable[[], list[str]]]:
+    """A session whose broker has these days of every share, and what it was asked for since
+    the last look."""
+    session, _, _ = live_session(tmp_path)
+    asked: list[str] = []
+    session.connections = {"upstox": upstox_rest(_days_broker(asked, days), tmp_path)}
+    await shares_of(session).load(DAY)
+
+    def daily() -> list[str]:
+        out = [a for a in asked if "/days/1/" in a]
+        asked.clear()
+        return out
+
+    return session, daily
+
+
+async def _again(session: Session) -> None:
+    """A later start on the same database."""
+    part = shares_of(session)
+    part.undo()
+    await part.load(DAY)
+
+
+async def test_a_shares_days_are_kept_and_only_those_since_are_asked_for(tmp_path: Path) -> None:
+    days = {"2026-12-21": (3_000.0, 2_950.0), "2026-12-22": (3_100.0, 3_050.0)}
+    session, daily = await _with_days(tmp_path, days)
+    part = shares_of(session)
+    assert [c.close for c in await part.days(RELIANCE)] == [2_950.0, 3_050.0]
+    assert daily() == [f"{RELIANCE}/days/1/2026-12-23/2025-12-24"]  # the year to yesterday
+    year = part.years[RELIANCE]
+    assert (year.high, year.prev_high, year.prev_close, year.avg_volume) == (3_100, 3_100, 3_050, 7)
+    await part.days(RELIANCE)
+    assert daily() == []  # once a session
+
+    days["2026-12-23"] = (3_200.0, 3_150.0)
+    await _again(session)
+    assert [c.close for c in await part.days(RELIANCE)] == [2_950.0, 3_050.0, 3_150.0]
+    assert daily() == [f"{RELIANCE}/days/1/2026-12-23/2026-12-22"]  # from the last day kept
+
+    await _again(session)
+    assert len(await part.days(RELIANCE)) == 3
+    assert daily() == []  # it has yesterday's: nothing to ask
+
+
+async def test_a_history_the_broker_restated_is_read_afresh(tmp_path: Path) -> None:
+    days = {"2026-12-21": (3_000.0, 2_950.0), "2026-12-22": (3_100.0, 3_050.0)}
+    session, daily = await _with_days(tmp_path, days)
+    part = shares_of(session)
+    await part.days(RELIANCE)
+    daily()
+    # a bonus of one for one: every earlier price is halved
+    days.update({"2026-12-21": (1_500.0, 1_475.0), "2026-12-22": (1_550.0, 1_525.0)})
+    days["2026-12-23"] = (1_600.0, 1_575.0)
+    await _again(session)
+    assert [c.close for c in await part.days(RELIANCE)] == [1_475.0, 1_525.0, 1_575.0]
+    assert daily() == [
+        f"{RELIANCE}/days/1/2026-12-23/2026-12-22",
+        f"{RELIANCE}/days/1/2026-12-23/2025-12-24",
+    ]
+    assert part.years[RELIANCE].high == 1_600.0
+
+
+async def test_the_whole_lists_year_is_read_and_the_pages_told(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shares_part, "DAYS_PAUSE_S", 0.0)
+    session, daily = await _with_days(tmp_path, {"2026-12-23": (3_200.0, 3_150.0)})
+    part = shares_of(session)
+    told: list[int] = []
+    part.list_listeners.append(lambda: told.append(len(part.years)))
+    assert await part.load_years() == []
+    assert set(part.years) == set(part.keys) == {RELIANCE}
+    assert told == [1]
+    assert len(daily()) == 2  # the share's, and the index's for the portfolio (spec §32.5)
+    assert await part.load_years() == []
+    assert daily() == []  # nothing is read twice
+
+
+async def test_a_share_the_broker_did_not_answer_for_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shares_part, "DAYS_PAUSE_S", 0.0)
+    session, _, _ = live_session(tmp_path)
+
+    def down(req: httpx.Request) -> httpx.Response:
+        if "/days/1/" in unquote(str(req.url)):
+            return httpx.Response(500)
+        return share_broker([])(req)
+
+    session.connections = {"upstox": upstox_rest(down, tmp_path)}
+    part = shares_of(session)
+    await part.load(DAY)
+    assert await part.load_years() == [part.benchmark, RELIANCE]
+    assert part.years == {}
+
+
+async def test_a_replay_has_no_year(tmp_path: Path) -> None:
+    session = recorded_session(tmp_path, "shares")
+    part = shares_of(session)
+    await part.load(DAY)
+    assert await part.days(RELIANCE) == []
+    assert part.years == {}
+
+
+async def test_a_share_is_streamed_while_any_watchlist_has_it(tmp_path: Path) -> None:
+    session, _, _ = live_session(tmp_path)
+    part = shares_of(session)
+    await part.load(DAY)
+    told: list[int] = []
+    part.list_listeners.append(lambda: told.append(len(part.keys)))
+    swing, long_term = part.new_watchlist("Swing").id, part.new_watchlist("  Long   term ").id
+    assert [w.name for w in part.watchlists()] == ["Swing", "Long term"]
+
+    part.watch_on(swing, "tcs")
+    part.watch_on(long_term, "TCS")
+    part.watch_on(long_term, "RELIANCE")  # an F&O stock can be watched too
+    assert part.keys == [TCS, RELIANCE]
+    changes = [session._sub_changes.get_nowait()[1]]
+    assert (changes[0].add, session._sub_changes.empty()) == ([TCS], True)  # subscribed once
+
+    part.unwatch_on(swing, "TCS")
+    assert part.keys == [TCS, RELIANCE]  # the other list still has it
+    assert session._sub_changes.empty()
+    part.unwatch_on(long_term, "TCS")
+    assert part.keys == [RELIANCE]
+    assert session._sub_changes.get_nowait()[1].remove == [TCS]
+    part.unwatch_on(long_term, "RELIANCE")
+    assert part.keys == [RELIANCE]  # it has futures and options: always on the list
+    assert len(told) == 8  # every page is told of each change, once
+
+
+async def test_a_watchlist_deleted_takes_its_shares_off_the_stream(tmp_path: Path) -> None:
+    session, _, _ = live_session(tmp_path)
+    part = shares_of(session)
+    await part.load(DAY)
+    swing, other = part.new_watchlist("Swing").id, part.new_watchlist("Other").id
+    part.watch_on(swing, "TCS")
+    part.watch_on(swing, "KCK")
+    part.watch_on(other, "KCK")
+    part.delete_watchlist(swing)
+    assert part.keys == [KCK, RELIANCE]
+    assert [w.name for w in part.watchlists()] == ["Other"]
+
+
+async def test_watchlists_are_renamed_and_put_in_order(tmp_path: Path) -> None:
+    session, _, _ = live_session(tmp_path)
+    part = shares_of(session)
+    await part.load(DAY)
+    a, b, c = (part.new_watchlist(n).id for n in ("A", "B", "C"))
+    part.move_watchlist(c, 0)
+    part.rename_watchlist(b, "Banks")
+    assert [(w.id, w.name) for w in part.watchlists()] == [(c, "C"), (a, "A"), (b, "Banks")]
+    with pytest.raises(WatchlistError, match="named a already"):
+        part.new_watchlist("a")
+    with pytest.raises(WatchlistError, match="needs a name"):
+        part.rename_watchlist(a, "   ")
+    with pytest.raises(WatchlistError, match="at most 40"):
+        part.new_watchlist("x" * 41)
+    part.rename_watchlist(a, "a")  # its own name in other letters is no clash
+    with pytest.raises(NoWatchlistError):
+        part.watch_on(99, "TCS")
+    with pytest.raises(ShareListError, match="NOPE is not a share listed on NSE"):
+        part.watch_on(a, "NOPE")
+
+
+async def test_a_share_held_stays_on_the_list_off_its_last_watchlist(tmp_path: Path) -> None:
+    session, _, _ = live_session(tmp_path)
+    ShareStore(session.conn).put_lot(
+        Lot(
+            id="held",
+            symbol="TCS",
+            key=TCS,
+            product="DELIVERY",
+            order_id="o-held",
+            day="2026-12-22",
+            settles_on="2026-12-23",
+            ts=ist_ms(date(2026, 12, 22), 10),
+            qty=10,
+            price=2_900.0,
+            charges=40.0,
+        )
+    )
+    part = shares_of(session)
+    await part.load(DAY)
+    mine = part.new_watchlist("Mine").id
+    part.watch_on(mine, "TCS")
+    part.unwatch_on(mine, "TCS")
+    assert part.keys == [TCS, RELIANCE]
+
+
+# -- the open share's headlines and events (spec §32.9) ----------------------------------
+
+
+def _news_broker(asked: list[str]) -> Callable[[httpx.Request], httpx.Response]:
+    """The broker with no stories and no company events for any share."""
+    other = share_broker([])
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        path = unquote(str(req.url))
+        if "/news" in path or "/corporate-actions" in path:
+            asked.append(path)
+            return httpx.Response(200, json={"status": "success", "data": []})
+        return other(req)
+
+    return handle
+
+
+async def test_a_shares_headlines_and_events_are_kept_and_not_asked_for_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, _, _ = live_session(tmp_path)
+    asked: list[str] = []
+    session.connections = {"upstox": upstox_rest(_news_broker(asked), tmp_path)}
+    part = shares_of(session)
+    await part.load(DAY)
+    assert part.universe is not None
+    share = part.universe.by_symbol("RELIANCE")
+    assert share is not None
+    now = [ist_ms(DAY, 10, 0)]
+    monkeypatch.setattr(shares_part, "epoch_ms_now", lambda: now[0])
+
+    assert await part.headlines(share) == []
+    assert await part.headlines(share) == []
+    assert await part.events(share) == []
+    assert await part.events(share) == []
+    assert len([a for a in asked if "/news" in a]) == 1
+    assert len([a for a in asked if "/corporate-actions" in a]) == 1
+
+    now[0] += shares_part.HEADLINES_KEPT_MS  # a quarter of an hour on: the headlines again
+    await part.headlines(share)
+    await part.events(share)
+    assert len([a for a in asked if "/news" in a]) == 2
+    assert len([a for a in asked if "/corporate-actions" in a]) == 1  # the day's are kept
+
+
+async def test_headlines_and_events_need_a_login_and_a_replay_has_none(tmp_path: Path) -> None:
+    session, _, _ = live_session(tmp_path)
+    part = shares_of(session)
+    await part.load(DAY)
+    assert part.universe is not None
+    share = part.universe.by_symbol("RELIANCE")
+    assert share is not None
+    session.connections = {}
+    with pytest.raises(LoginNeededError):
+        await part.headlines(share)
+    with pytest.raises(LoginNeededError):
+        await part.events(share)
+
+    (tmp_path / "played").mkdir()
+    played = shares_of(recorded_session(tmp_path / "played", "shares"))
+    assert await played.headlines(share) == []
+    assert await played.events(share) == []
+
+
+# -- for the portfolio's evenings (spec §32.5) --------------------------------------------
+
+
+async def test_the_book_is_given_closing_prices_and_the_index_from_the_daily_candles(
+    tmp_path: Path,
+) -> None:
+    days = {"2026-12-21": (3_000.0, 2_950.0), "2026-12-22": (3_100.0, 3_050.0)}
+    session, daily = await _with_days(tmp_path, days)
+    part = shares_of(session)
+    assert part.benchmark == "NSE_INDEX|Nifty 50"
+    assert part.benchmark_on(date(2026, 12, 22)) is None  # not read yet
+    await part.load_years()
+    assert any(a.startswith("NSE_INDEX|Nifty 50/") for a in daily())  # the index is read too
+    assert part.benchmark_on(date(2026, 12, 22)) == 3_050.0
+    assert part.close_on(RELIANCE, date(2026, 12, 21)) == 2_950.0
+    assert part.close_on(RELIANCE, date(2026, 12, 20)) is None  # a Sunday: no such day
+
+    await _again(session)  # a later start: the days kept answer before any is read again
+    again = shares_of(session)
+    assert again.close_on(RELIANCE, date(2026, 12, 22)) == 3_050.0
+    assert again.benchmark_on(date(2026, 12, 21)) == 2_950.0
+
+
+async def test_the_synthetic_feed_makes_an_index_up(tmp_path: Path) -> None:
+    session, _ = make_session(tmp_path, at(10), app="shares", synthetic_shares=3)
+    part = shares_of(session)
+    await part.load(DAY)
+    await part.load_years()
+    yesterday = part.clock.trading_day_before(DAY)
+    close = part.benchmark_on(yesterday)
+    assert close is not None
+    assert 20_000 < close < 30_000

@@ -16,8 +16,10 @@ from tradedisha.core.main import create_app
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import (
     accept_disclaimer,
+    app_state,
     feed_session,
     next_frame,
+    on_loop,
     read_hello,
     wait_until,
     ws_hub,
@@ -26,6 +28,7 @@ from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.shares import shares_of, wait_for_books
 from tradedisha.trade.shares.lots import Lot
+from tradedisha.trade.shares.performance import PortfolioDay
 from tradedisha.trade.shares.store import ShareStore
 
 
@@ -276,3 +279,65 @@ def test_shares_bought_with_borrowed_money_and_the_loan_paid_off(client: TestCli
     )
     rows = client.get("/api/bank/statement", params={"index": "SHARES"}).json()["rows"]
     assert [r["kind"] for r in rows] == ["FUNDED", "PAYOFF"]
+
+
+def test_the_portfolios_performance_is_read_from_its_evenings(client: TestClient) -> None:
+    """Spec §8.18: the return over the evenings asked for, beside the index's."""
+    empty = client.get("/api/share-book/performance").json()
+    assert (empty["points"], empty["first_day"], empty["benchmark"]) == ([], None, "Nifty 50")
+
+    store = ShareStore(app_state(client).conn)
+    days = [
+        PortfolioDay("2026-12-21", 1_000.0, 1_000.0, 0.0, 1_010.0, 0.0, 0.0, 0.0, 100.0),
+        PortfolioDay("2026-12-22", 1_100.0, 1_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 110.0),
+        PortfolioDay("2026-12-23", 990.0, 1_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, None),
+    ]
+    for d in days:
+        on_loop(client, store.add_portfolio_day, d)
+
+    body = client.get("/api/share-book/performance").json()
+    assert body["first_day"] == "2026-12-21"
+    assert [x["day"] for x in body["points"]] == ["2026-12-21", "2026-12-22", "2026-12-23"]
+    assert [round(x["pct"], 6) for x in body["points"]] == [0.0, 10.0, -1.0]
+    assert [x["benchmark_pct"] for x in body["points"]] == pytest.approx([0.0, 10.0, 10.0])
+    assert (body["worth"], body["unrealised"], body["put_in"]) == (990.0, -10.0, 1_010.0)
+    assert body["largest_fall_pct"] == pytest.approx(10.0)
+
+    last = client.get("/api/share-book/performance?from=2026-12-23&to=2026-12-23").json()
+    assert [x["day"] for x in last["points"]] == ["2026-12-23"]
+    assert last["pct"] == pytest.approx(-10.0)  # from the evening before the range
+    assert last["first_day"] == "2026-12-21"
+
+
+def test_the_tax_report_has_a_years_sales_with_the_transaction_tax_apart(
+    client: TestClient,
+) -> None:
+    """Spec §8.19: a share bought and sold the same day is intraday, at its orders' rates."""
+    bought = _order(client)
+    sale = _order(client, side="SELL")
+    body = client.get("/api/share-book/tax").json()
+    today = ms_to_ist(epoch_ms_now()).date()
+    year = today.year if today.month > 3 else today.year - 1
+    assert (body["year"], body["first"], body["last"]) == (
+        year,
+        f"{year}-04-01",
+        f"{year + 1}-03-31",
+    )
+    assert body["years"] == [year]
+    [row] = body["rows"]
+    assert (row["group"], row["symbol"], row["qty"], row["days"]) == ("INTRADAY", "RELIANCE", 10, 0)
+    assert (row["cost"], row["proceeds"]) == (bought["value"], sale["value"])
+    # 0.025 % of an intraday sale, and nothing on the purchase
+    assert row["transaction_tax"] == pytest.approx(sale["value"] * 0.00025, abs=0.01)
+    # all the lot was charged, the purchase as intraday once it was sold the same day
+    [sold] = client.get("/api/share-book").json()["closed"]
+    assert row["charges"] + row["transaction_tax"] == pytest.approx(sold["charges"], abs=0.01)
+    assert row["gain"] == pytest.approx(sale["value"] - bought["value"] - row["charges"], abs=0.01)
+    totals = {t["group"]: t for t in body["totals"]}
+    assert list(totals) == ["INTRADAY", "SHORT_TERM", "LONG_TERM"]
+    assert (totals["INTRADAY"]["sales"], totals["INTRADAY"]["gain"]) == (1, row["gain"])
+    assert totals["SHORT_TERM"]["sales"] == 0
+
+    earlier = client.get("/api/share-book/tax", params={"year": year - 1}).json()
+    assert (earlier["rows"], earlier["first"]) == ([], f"{year - 1}-04-01")
+    assert client.get("/api/share-book/tax", params={"year": 1}).status_code == 422

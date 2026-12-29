@@ -31,8 +31,13 @@ that read it. What follows is the full app.
   - NSE: NIFTY's spot, future and option chain around ATM, India VIX, the sector indices,
     SENSEX as a rate, GIFT Nifty for the opening gap, and the day before's FII and DII figures.
     From 09:00 the price cards show the pre-open's expected open and its gap.
-  - NSE shares: every F&O stock (218 today) and any other share you add, with live prices, the day's
-    circuit limits, the five best buyers and sellers, and a chart by the minute or by the day.
+  - NSE shares: every F&O stock (218 today) and any other share you put on a watchlist (as many
+    watchlists as you like), with live prices, the day's
+    circuit limits, the five best buyers and sellers, and a chart by the minute or by the day with
+    its average price, moving averages and the day before's high, low and close. The
+    list can be ranked: the day's movers, gaps at the open, volume against a usual day's, and the
+    shares nearest their 52-week high or low. The open share shows its headlines and its
+    dividends, bonuses and splits, those to come first.
   - MCX: the near-month futures of GOLD, SILVER and their minis (GOLDM, SILVERM), and the
     options on GOLD and SILVER. The world spot prices come from cTrader and the world futures
     from Coinbase.
@@ -82,6 +87,12 @@ that read it. What follows is the full app.
   - Charges are a broker's, delivery and intraday apart. Shares and money settle on the next working
     day of the exchange and the banks. The same paper bank pays.
   - What you hold can have a target and a stop. Intraday shares are sold at 15:20.
+  - The Equity menu on the top bar has your watchlists, a tab each with its shares' prices and
+    Buy and Sell beside them, and your portfolio: every share held now,
+    with what each has made, today's move and its part of the whole. Performance shows the
+    portfolio's return day by day beside NIFTY 50, from the first evening it is on record.
+    The tax report lists a tax year's sales as intraday, short-term and long-term, with
+    dividends, and saves them as a CSV; it works out no tax.
   - Intraday, a share can be sold first and bought back. The app buys it back at 15:20; one
     nobody sells back, as at the upper circuit, goes to the exchange's auction at up to 20 % over
     the price.

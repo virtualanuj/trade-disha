@@ -140,12 +140,57 @@ class Sessions(BaseModel):
         return self
 
 
+class Chart(BaseModel):
+    """The lines on a share's chart. Spec §32.7."""
+
+    model_config = ConfigDict(extra="forbid")
+    ema_fast: int = Field(
+        9,
+        ge=2,
+        le=200,
+        description=(
+            "Minutes in the faster moving average on a share's minute chart. Must be smaller "
+            "than the slower one."
+        ),
+    )
+    ema_slow: int = Field(
+        21, ge=3, le=400, description="Minutes in the slower moving average on the minute chart."
+    )
+    day_fast: int = Field(
+        20,
+        ge=2,
+        le=200,
+        description=(
+            "Days in the shorter average on a share's daily chart. Must be smaller than the "
+            "longer one."
+        ),
+    )
+    day_slow: int = Field(
+        50,
+        ge=3,
+        le=250,
+        description=(
+            "Days in the longer average on the daily chart. A year of days is kept, so a longer "
+            "average starts later on the chart."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _in_order(self) -> Chart:
+        if self.ema_fast >= self.ema_slow:
+            raise ValueError("ema_fast must be smaller than ema_slow")
+        if self.day_fast >= self.day_slow:
+            raise ValueError("day_fast must be smaller than day_slow")
+        return self
+
+
 class SharesParams(BaseModel):
     """The shares section."""
 
     model_config = ConfigDict(extra="forbid")
     orders: Orders = Field(default_factory=Orders)
     sessions: Sessions = Field(default_factory=Sessions)
+    chart: Chart = Field(default_factory=Chart)
 
 
 SHARES_GUIDE: dict[str, Guide] = {
@@ -209,6 +254,26 @@ SHARES_GUIDE: dict[str, Guide] = {
         " keeps more money free",
         "only limits nearer the reference price go in",
         f"{SPEC}8.16",
+    ),
+    "chart.ema_fast": g(
+        "the faster line on the minute chart is smoother and turns later",
+        "it follows the price more closely",
+        f"{SPEC}32.7",
+    ),
+    "chart.ema_slow": g(
+        "the slower line on the minute chart is smoother and turns later",
+        "it follows the price more closely",
+        f"{SPEC}32.7",
+    ),
+    "chart.day_fast": g(
+        "the shorter average on the daily chart is smoother and turns later",
+        "it follows the price more closely",
+        f"{SPEC}32.7",
+    ),
+    "chart.day_slow": g(
+        "the longer average on the daily chart is smoother, and starts later in the year shown",
+        "it follows the price more closely",
+        f"{SPEC}32.7",
     ),
 }
 

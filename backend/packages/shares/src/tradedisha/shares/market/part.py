@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections.connector import EXCHANGE_FEED, Role
+from tradedisha.core.connections.sources import DailyCandleSource, LoginNeededError
 from tradedisha.core.engine.share_book import (
     BuyIn,
     CompanyEvent,
@@ -35,14 +36,17 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.core.market.days import NSE
 from tradedisha.core.market.gap_watch import GapEvents, GapWatch
+from tradedisha.core.market.news import Headline
 from tradedisha.core.modules import Banner, MarketPart
 from tradedisha.core.store.ticks import SHARE_PREFIX, TickTable
 from tradedisha.shares.config import SharesSettings
 from tradedisha.shares.instruments import synthetic_master
 from tradedisha.shares.instruments.universe import Universe, requests
 from tradedisha.shares.market.tracker import ShareTracker, merge_minutes
+from tradedisha.shares.market.year import ShareYear, year_of
 from tradedisha.shares.parameters import SharesParams
-from tradedisha.shares.store.picks import Pick, PickStore
+from tradedisha.shares.store.days import DayStore, day_of
+from tradedisha.shares.store.watchlists import FIRST_LIST, Watched, Watchlist, WatchlistStore
 
 if TYPE_CHECKING:
     from tradedisha.core.market.session import Session
@@ -54,11 +58,20 @@ GROUP_SHARES = "Shares"  # the Live Feeds drawer's group
 OWNER = "shares"  # the hub's name for the list's keys
 LATENCY = "shares"  # the market the shares' ticks are timed under
 QUOTE_EVERY_S = 60.0  # an F&O stock's circuit limits can move during the day
+HEADLINES_KEPT_MS = 15 * 60_000  # a share's headlines are asked for again after this
 EVENTS_CHECK_S = 60.0  # a share in doubt, or not answered for, is asked about this often
 EVENTS_EVERY_MS = 3_600_000  # and every share held this often
 AUCTIONS_EVERY_MS = 900_000  # the auction day's prices, until the broker has them
 FETCH_AGAIN_MS = 60_000  # a share's minutes are asked for at most this often
 DAYS_SHOWN = 365  # of daily candles
+# The whole list's year is read in the background (spec §32.6): this many shares at once, then a
+# pause, which keeps a list of 1,200 well inside the broker's limit of requests a minute.
+DAYS_AT_ONCE = 3
+DAYS_PAUSE_S = 1.0
+DAYS_RETRY_S = 60.0  # after a pass in which the broker did not answer for some
+DAYS_PASSES = 5
+YEARS_TOLD_EVERY = 60  # the page is given the list again after this many shares' years
+RESTATED = 0.001  # a stored close further than this from the broker's: its history was restated
 # The exchange feed takes 1,500 instruments on one login, which NIFTY and the metals share.
 MOST_LISTED = 1_200
 # Settled trade by trade: every purchase is delivered, and sold only once it has settled.
@@ -67,6 +80,10 @@ TRADE_TO_TRADE = frozenset({"BE", "BZ", "SZ", "ST"})
 
 class ShareListError(ValueError):
     """Why a share cannot be added to the list, or taken off it."""
+
+
+class NoWatchlistError(LookupError):
+    """There is no watchlist of that id."""
 
 
 @dataclass(eq=False)
@@ -113,7 +130,8 @@ class SharesMarket(MarketPart):
             lambda: SessionRules(**self.params().sessions.model_dump()),
             enforced=session.enforce_hours,
         )
-        self.picks = PickStore(session.conn)
+        self.lists = WatchlistStore(session.conn)
+        self.day_store = DayStore(session.conn)
         self.list_listeners: list[Callable[[], None]] = []  # a share was added or removed
         self._clear()
 
@@ -152,10 +170,17 @@ class SharesMarket(MarketPart):
         self._fetched: dict[str, list[Candle]] = {}  # the broker's minutes of today, by key
         self._fetched_at: dict[str, int] = {}
         self._days: dict[str, list[Candle]] = {}
+        self._days_asked: dict[str, asyncio.Future[list[Candle]]] = {}  # being read now
+        self.years: dict[str, ShareYear] = {}  # what each share's year says of it
+        self._ask_years = asyncio.Event()
         self._closed: list[Candle] = []  # closed minutes not yet written
         self._ask_quotes = asyncio.Event()
         self._events_at: int | None = None  # when every share held was last asked about
         self._unanswered: list[str] = []  # the symbols whose company events were not read
+        # what the open share's panel shows (spec §32.9), by key: its headlines with when
+        # they were read, and its company events with the day they were read on
+        self._headlines: dict[str, tuple[int, list[Headline]]] = {}
+        self._events_shown: dict[str, tuple[date, list[CompanyEvent]]] = {}
         self._auctions_at: int | None = None  # when an auction's prices were last asked for
 
     @classmethod
@@ -249,6 +274,9 @@ class SharesMarket(MarketPart):
                 day=self.day,
                 connected=self.session.connected,
                 known=self.known,
+                close=self.close_on,
+                benchmark=self.benchmark_on,
+                benchmark_name=self.benchmark.partition("|")[2],
             )
         )
         self.keys = self._listed(universe)
@@ -261,16 +289,16 @@ class SharesMarket(MarketPart):
         log.info("shares: %d on the list, %d on NSE", len(self.keys), len(universe.shares))
 
     def _listed(self, universe: Universe) -> list[str]:
-        """The shares added by hand, those held or on order, then the F&O stocks, each once.
-        A share whose key changed since (a split gives a new ISIN) is found by its symbol; one
-        no longer listed is left out."""
+        """The shares on the trader's watchlists, those held or on order, then the F&O stocks,
+        each once. A share whose key changed since (a split gives a new ISIN) is found by its
+        symbol; one no longer listed is left out."""
         picked = []
-        for p in self.picks.all():
+        for p in dict.fromkeys(w for held in self.lists.all() for w in held.shares):
             found = universe.shares.get(p.key) or universe.by_symbol(p.symbol)
             if found is not None:
                 picked.append(found.instrument_key)
             else:
-                log.warning("%s, added to the shares, is not listed any more", p.symbol)
+                log.warning("%s, on a watchlist, is not listed any more", p.symbol)
         for symbol in self.book.held() if self.book is not None else []:
             held = universe.by_symbol(symbol)
             if held is not None:
@@ -295,7 +323,7 @@ class SharesMarket(MarketPart):
 
     def tasks(self) -> list[Coroutine[Any, Any, None]]:
         if self.settings.feed_provider != "replay" and self.tracker is not None:
-            return [self._quote_poll(), self._events_poll()]
+            return [self._quote_poll(), self._events_poll(), self._years_poll()]
         return []
 
     # -- keys and ticks ---------------------------------------------------------------
@@ -345,27 +373,17 @@ class SharesMarket(MarketPart):
         return self.universe, self.tracker
 
     def add(self, symbol: str) -> Instrument:
-        """Put a share on the list: kept in the database, streamed and recorded at once."""
-        universe, tracker = self._loaded()
-        share = universe.by_symbol(symbol)
-        if share is None:
+        """Put a share on the trader's first watchlist, which is made if there is none."""
+        universe, _ = self._loaded()
+        if universe.by_symbol(symbol) is None:
             raise ShareListError(f"{symbol.strip().upper()} is not a share listed on NSE")
-        key = share.instrument_key
-        if key in self.keys:
-            return share
-        if len(self.keys) >= MOST_LISTED:
-            raise ShareListError(f"the list holds at most {MOST_LISTED} shares")
-        self.picks.add(Pick(key, share.trading_symbol), epoch_ms_now())
-        n = sum(1 for k in self.keys if self.added(k))
-        self.keys.insert(n, key)  # after the others added, before the F&O stocks
-        tracker.add(key)
-        self._change(SubscriptionChange(share.trading_symbol, [key], []))
-        self._ask_quotes.set()
-        return share
+        lists = self.lists.all()
+        first = lists[0].id if lists else self.lists.create(FIRST_LIST).id
+        return self.watch_on(first, symbol)
 
     def remove(self, symbol: str) -> None:
-        """Take a share the trader added off the list; its recorded days stay."""
-        universe, tracker = self._loaded()
+        """Take a share off every watchlist, and so off the list; its recorded days stay."""
+        universe, _ = self._loaded()
         share = universe.by_symbol(symbol)
         key = share.instrument_key if share is not None else ""
         if share is None or key not in self.keys:
@@ -378,15 +396,110 @@ class SharesMarket(MarketPart):
             raise ShareListError(
                 f"{share.trading_symbol} is held or has an order waiting, so it stays on the list"
             )
-        self.picks.remove_symbol(share.trading_symbol)
-        self.keys.remove(key)
-        tracker.drop(key)
-        self._change(SubscriptionChange(share.trading_symbol, [], [key]))
-        for w in self._watches.get(key, ()):
-            w.moved.set()  # its page learns that it is gone
+        self.lists.remove(None, share.trading_symbol)
+        self._unlist([share])
+
+    # -- watchlists (spec §32.8) --------------------------------------------------------
+
+    def watchlists(self) -> list[Watchlist]:
+        return self.lists.all()
+
+    def _watchlist(self, list_id: int) -> Watchlist:
+        found = self.lists.get(list_id)
+        if found is None:
+            raise NoWatchlistError("there is no such watchlist")
+        return found
+
+    def new_watchlist(self, name: str) -> Watchlist:
+        made = self.lists.create(name)
+        self._tell_list()
+        return made
+
+    def rename_watchlist(self, list_id: int, name: str) -> None:
+        self._watchlist(list_id)
+        self.lists.rename(list_id, name)
+        self._tell_list()
+
+    def move_watchlist(self, list_id: int, to: int) -> None:
+        self._watchlist(list_id)
+        self.lists.move(list_id, to)
+        self._tell_list()
+
+    def delete_watchlist(self, list_id: int) -> None:
+        """The list goes, and from the stream the shares that were on no other."""
+        universe, _ = self._loaded()
+        gone = self._watchlist(list_id)
+        self.lists.delete(list_id)
+        shares = [universe.shares.get(w.key) or universe.by_symbol(w.symbol) for w in gone.shares]
+        if not self._unlist([i for i in shares if i is not None]):
+            self._tell_list()
+
+    def watch_on(self, list_id: int, symbol: str) -> Instrument:
+        """Put a share on a watchlist: any share on NSE, an F&O stock too. One not on the list
+        yet is streamed and recorded from now on."""
+        universe, tracker = self._loaded()
+        self._watchlist(list_id)
+        share = universe.by_symbol(symbol)
+        if share is None:
+            raise ShareListError(f"{symbol.strip().upper()} is not a share listed on NSE")
+        key = share.instrument_key
+        listed = key in self.keys
+        if not listed and len(self.keys) >= MOST_LISTED:
+            raise ShareListError(f"the list holds at most {MOST_LISTED} shares")
+        self.lists.add(list_id, Watched(key, share.trading_symbol))
+        if listed:
+            self._tell_list()
+            return share
+        n = sum(1 for k in self.keys if self.added(k))
+        self.keys.insert(n, key)  # after the others added, before the F&O stocks
+        tracker.add(key)
+        self._change(SubscriptionChange(share.trading_symbol, [key], []))
+        self._ask_quotes.set()
+        self._ask_years.set()
+        return share
+
+    def unwatch_on(self, list_id: int, symbol: str) -> None:
+        """Take a share off a watchlist. Off its last one it leaves the stream too, unless it is
+        an F&O stock, or held or on order, whose price must keep coming."""
+        universe, _ = self._loaded()
+        self._watchlist(list_id)
+        share = universe.by_symbol(symbol)
+        name = share.trading_symbol if share is not None else symbol.strip().upper()
+        self.lists.remove(list_id, name)
+        if share is None or not self._unlist([share]):
+            self._tell_list()
+
+    def _unlist(self, shares: list[Instrument]) -> bool:
+        """Take off the list those of `shares` that nothing keeps on it any more: a watchlist,
+        futures and options, a holding or a waiting order. True: the pages were told."""
+        if self.universe is None or self.tracker is None:
+            return False
+        watched = {w.symbol for held in self.lists.all() for w in held.shares}
+        held = set(self.book.held()) if self.book is not None else set()
+        gone = [
+            i
+            for i in shares
+            if i.instrument_key in self.keys
+            and i.instrument_key not in self.universe.fno
+            and i.trading_symbol not in watched
+            and i.trading_symbol not in held
+        ]
+        for share in gone:
+            key = share.instrument_key
+            self.keys.remove(key)
+            self.tracker.drop(key)
+            self._days.pop(key, None)
+            self.years.pop(key, None)
+            self._change(SubscriptionChange(share.trading_symbol, [], [key]))
+            for w in self._watches.get(key, ()):
+                w.moved.set()  # its page learns that it is gone
+        return bool(gone)
 
     def _change(self, change: SubscriptionChange) -> None:
         self.session.queue(OWNER)(change)
+        self._tell_list()
+
+    def _tell_list(self) -> None:
         for fn in self.list_listeners:
             fn()
 
@@ -517,20 +630,125 @@ class SharesMarket(MarketPart):
         return True
 
     async def days(self, key: str) -> list[Candle]:
-        """A year of daily candles to yesterday, asked for once a session."""
+        """A year of daily candles to yesterday, read once a session: the days kept from
+        earlier sessions, and from the broker only those since (spec §32.6)."""
         if key in self._days:
             return self._days[key]
+        asked = self._days_asked.get(key)
+        if asked is None:
+            asked = asyncio.ensure_future(self._read_days(key))
+            self._days_asked[key] = asked
+            asked.add_done_callback(lambda done: self._days_read(key, done))
+        # a page that goes away must not end the read the list's own loading waits for
+        return await asyncio.shield(asked)
+
+    def _days_read(self, key: str, done: asyncio.Future[list[Candle]]) -> None:
+        self._days_asked.pop(key, None)
+        if not done.cancelled():
+            done.exception()  # read here, so one nobody waited for is not reported as lost
+
+    async def _read_days(self, key: str) -> list[Candle]:
         today = self.clock.today()
         share = self.share(key)
-        if self.settings.feed_provider == "synthetic" and share is not None:
-            self._days[key] = synthetic_master.daily_candles(share, today, 250)
-            return self._days[key]
+        if self.settings.feed_provider == "synthetic":
+            if share is None:
+                made_up = key == self.benchmark
+                return (
+                    self._keep_days(key, synthetic_master.index_days(key, today, 250))
+                    if made_up
+                    else []
+                )
+            return self._keep_days(key, synthetic_master.daily_candles(share, today, 250))
         rest = self.session.rest()
         if rest is None:
             return []
+        return self._keep_days(key, await self._year(rest, key, today))
+
+    async def _year(self, rest: DailyCandleSource, key: str, today: date) -> list[Candle]:
+        """The year to yesterday: what is kept, with the days since from the broker."""
         first, last = today - timedelta(days=DAYS_SHOWN), today - timedelta(days=1)
-        self._days[key] = await rest.daily(key, first, last)
-        return self._days[key]
+        kept = self.day_store.read(key, first)
+        if kept and day_of(kept[-1]) >= self.clock.trading_day_before(today):
+            return kept
+        if kept:
+            # from the last day kept, to see that the broker still says the same of it
+            since = await rest.daily(key, day_of(kept[-1]), last)
+            if not since:
+                return kept
+            same_day = day_of(since[0]) == day_of(kept[-1])
+            if same_day and abs(since[0].close - kept[-1].close) <= RESTATED * kept[-1].close:
+                self.day_store.write(key, since[1:], first=first, afresh=False)
+                return [*kept, *since[1:]]
+        year = await rest.daily(key, first, last)
+        self.day_store.write(key, year, first=first, afresh=True)
+        return year
+
+    def _keep_days(self, key: str, days: list[Candle]) -> list[Candle]:
+        self._days[key] = days
+        year = year_of(days)
+        if year is not None and key != self.benchmark:  # the index is no share on the list
+            self.years[key] = year
+        return days
+
+    # -- for the portfolio's evenings (spec §32.5) ------------------------------------
+
+    @property
+    def benchmark(self) -> str:
+        """The key of the index the shares kept are measured against; empty: none."""
+        return self.settings.shares_benchmark
+
+    def close_on(self, key: str, day: date) -> float | None:
+        """An instrument's closing price of a day gone by, from its daily candles: those read
+        this session, else those kept. None: not among them."""
+        days = self._days.get(key)
+        if days is None:
+            days = self.day_store.read(key, day)[:1]
+        return next((c.close for c in days if day_of(c) == day), None)
+
+    def benchmark_on(self, day: date) -> float | None:
+        return self.close_on(self.benchmark, day) if self.benchmark else None
+
+    # -- the list's year --------------------------------------------------------------
+
+    async def load_years(self) -> list[str]:
+        """Read the year of every share on the list that has none yet, a few at a time, and
+        tell the pages as they come. Returns the shares the broker did not answer for."""
+        # the index first: the evenings written wait for its close (spec §8.18)
+        keys = [self.benchmark, *self.keys] if self.benchmark else self.keys
+        wanting = [k for k in keys if k not in self._days]
+        paced = self.settings.feed_provider != "synthetic"
+        missed: list[str] = []
+        untold = 0
+        for at in range(0, len(wanting), DAYS_AT_ONCE):
+            some = wanting[at : at + DAYS_AT_ONCE]
+            got = await asyncio.gather(*(self.days(k) for k in some), return_exceptions=True)
+            missed += [k for k, g in zip(some, got, strict=True) if isinstance(g, BaseException)]
+            untold += len(some)
+            if untold >= YEARS_TOLD_EVERY:
+                untold = 0
+                self._tell_list()
+            if paced:
+                await asyncio.sleep(DAYS_PAUSE_S)
+        if untold:
+            self._tell_list()
+        return missed
+
+    async def _years_poll(self) -> None:
+        """At the start and when a share is added; a share not answered for is asked about
+        again a minute later, a few times."""
+        while True:
+            self._ask_years.clear()
+            for _ in range(DAYS_PASSES):
+                try:
+                    missed = await self.load_years()
+                except Exception as exc:
+                    log.warning("the shares' days not read: %s", type(exc).__name__)
+                    break
+                if not missed:
+                    break
+                log.warning("the days of %d shares were not read", len(missed))
+                await asyncio.sleep(DAYS_RETRY_S)
+            await self._ask_years.wait()
 
     # -- circuit limits ---------------------------------------------------------------
 
@@ -604,6 +822,48 @@ class SharesMarket(MarketPart):
             await self.ask_events()
             await self.ask_auctions()
             await asyncio.sleep(EVENTS_CHECK_S)
+
+    # -- the open share's headlines and events (spec §32.9) -----------------------------
+
+    async def headlines(self, share: Instrument) -> list[Headline]:
+        """The share's headlines of the last days, newest first, kept a quarter of an hour.
+        None in a replay. Raises `LoginNeededError` without a login."""
+        provider = self.settings.feed_provider
+        if provider == "replay":
+            return []
+        key, now = share.instrument_key, epoch_ms_now()
+        kept = self._headlines.get(key)
+        if kept is not None and now - kept[0] < HEADLINES_KEPT_MS:
+            return kept[1]
+        if provider == "synthetic":
+            got = synthetic_master.headlines(share, now)
+        else:
+            rest = self.session.rest()
+            if rest is None:
+                raise LoginNeededError
+            got = await rest.headlines({key: share.trading_symbol})
+        self._headlines[key] = (now, got)
+        return got
+
+    async def events(self, share: Instrument) -> list[CompanyEvent]:
+        """The share's dividends, bonuses, splits and the like, past and to come, the latest
+        first; read once a day. None in a replay. The book keeps its own, of the shares
+        held: these are only shown. Raises `LoginNeededError` without a login."""
+        if self.settings.feed_provider == "replay":
+            return []
+        key, today = share.instrument_key, self.clock.today()
+        kept = self._events_shown.get(key)
+        if kept is not None and kept[0] == today:
+            return kept[1]
+        try:
+            got = await self._events_of(share)
+        except RuntimeError as exc:
+            if self.session.rest() is None:
+                raise LoginNeededError from exc
+            raise
+        got = sorted(got, key=lambda e: e.ex_day, reverse=True)
+        self._events_shown[key] = (today, got)
+        return got
 
     # -- the auction ------------------------------------------------------------------
 

@@ -83,11 +83,11 @@ export function TradeOverlay({ theme, focus, onNewTrade }: OverlayProps) {
   ) : null
 }
 
-/** Under the open share, in an app that trades shares. */
-export function LiveShareActions({ symbol, ltp }: ShareActionsProps) {
+/** Under the open share, or in a row of a list of them, in an app that trades shares. */
+export function LiveShareActions({ symbol, ltp, compact = false }: ShareActionsProps) {
   const book = useTradeStore((s) => s.shareBook)
   if (book?.reason !== null) return null
-  return <ShareActions key={symbol} symbol={symbol} ltp={ltp} book={book} />
+  return <ShareActions key={symbol} symbol={symbol} ltp={ltp} book={book} compact={compact} />
 }
 
 /** The open-trade count on the Trade button; nothing with none open. */

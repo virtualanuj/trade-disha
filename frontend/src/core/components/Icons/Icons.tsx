@@ -209,3 +209,43 @@ export function ChartIcon() {
     </Svg>
   )
 }
+
+/** what is held: a pie with a slice out */
+export function PortfolioIcon() {
+  return (
+    <Svg>
+      <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5H8z" />
+      <path d="M10.5 2.2A5.5 5.5 0 0 1 13.8 5.5h-3.3z" />
+    </Svg>
+  )
+}
+
+/** a list to watch: three lines, each with its mark */
+export function ListIcon() {
+  return (
+    <Svg>
+      <path d="M5.5 4h8M5.5 8h8M5.5 12h8" />
+      <path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5" />
+    </Svg>
+  )
+}
+
+/** how something has done over time: a rising line over a base */
+export function PerformanceIcon() {
+  return (
+    <Svg>
+      <path d="M2 13.5h12" />
+      <path d="M2.5 10.5 6 7l2.5 2 5-5.5" />
+    </Svg>
+  )
+}
+
+/** a report: a sheet with lines on it */
+export function ReportIcon() {
+  return (
+    <Svg>
+      <path d="M4 2h6l3 3v9H4z" />
+      <path d="M6.5 7.5h4M6.5 10h4M6.5 12.5h2.5" />
+    </Svg>
+  )
+}

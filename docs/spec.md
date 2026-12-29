@@ -2097,6 +2097,96 @@ no order for a next day.
 
 ---
 
+### 8.17 The portfolio
+
+- **The Portfolio pane** (the Equity menu, §11.5; `SharePortfolio.tsx`) is every share kept from
+  day to day in one table: those paid for in full and those bought with borrowed money (§8.15),
+  the second marked. Intraday positions are left out, and counted in a line under the table.
+- **Each row**: quantity, average, the price now, cost, worth, today's move in rupees and as a
+  part of yesterday's worth, the net P&L (what selling it all now would make, after charges), that
+  as a part of the cost, and the share's part of the whole portfolio's worth.
+- **Totals** over the rows; a total with a share that has no price is not shown, so a part never
+  reads as the whole.
+- **Sorted** by any of symbol, worth, today, net P&L, return or weight: a figure largest first,
+  the other way at a second click; the column is kept in the browser (`portfolioSort`).
+- **Nothing new on the server**: the figures are the `share_book` frame's (§8.12), so the pane
+  moves with the prices. A click on a symbol opens the share on its tab (§11.5); orders are
+  placed there.
+
+### 8.18 The portfolio's performance
+
+- **An evening is one row** of `share_portfolio_days`, for the shares kept from day to day
+  (delivery and bought with borrowed money; never intraday or sold short): what those held at
+  the close are worth at its price, what they cost, what of that is borrowed, what the day's
+  purchases cost with their charges, what its sales brought after theirs, the money of the company
+  events whose ex-date it was, the net profit of the lots sold, and the index's close.
+- **Written once, when the day is over** (`trade:shares/portfolio.py`, from the book's evening
+  work, §8.15): after the evening's margin and before the next day's company events, so it is of
+  the shares as they were. The day is its key, so a second writing changes nothing. Not in a
+  replay.
+- **The record begins the first evening shares are held.** Nothing is worked out for the days
+  before it, and the lines start there at nothing made.
+- **A day the app missed** is written at the next start, the oldest first, and a day that cannot
+  be written keeps the later ones waiting; it is tried again every minute. What was held that
+  day is read from the lots, open and sold since.
+- **A lot's closing price**: its last price while that is still the day's, else the day's last
+  recorded tick, else its daily close (§32.5). A lot a split or a bonus has changed since is
+  priced at the daily close alone, which the broker restates in the new shares; while such an
+  event is due and not done the evening waits, as it does for a share in doubt (§8.13).
+- **The index's close** comes with the next day's candles: the row is written without it and
+  given it when it is known, for the last ten evenings that wait.
+- **The return** (`trade:shares/performance.py`, pure) chains the days. A day's growth is
+  (worth + sold + dividends) / (the evening before's worth + bought): purchases count from the
+  day's start and sales to its end, so money put in or taken out is neither a gain nor a loss,
+  and charges are a cost. With nothing at work a day makes nothing. Borrowed money is not taken
+  off: the return is the shares', and interest is not in it.
+- **Beside it**: the index over the same days, a missing close read as the one before; the
+  largest fall, from a highest point to the lowest after it; the money put in (bought less
+  sold), realised, unrealised (the last worth less its cost) and dividends over the days.
+- **A range is measured from the evening before it.**
+
+  | Method | Path | Answers |
+  |---|---|---|
+  | GET | `/share-book/performance?from=&to=` | the points (day, worth, the two returns in per cent), the figures above, the index's name and the first evening on record |
+
+- **The Performance pane** (the Equity menu, §11.5; `SharePerformance.tsx`): the days shown (1, 3,
+  6 months, a year, all; kept in the browser), the figures, the two lines on one axis of per cent
+  (`ReturnChart.tsx`, the index dashed, each named at its end, the day under the pointer read
+  out), and the days as a table.
+
+### 8.19 The tax report
+
+- **A tax year's sales as a return asks for them** (`trade:shares/tax.py`, pure): the year runs
+  from 1 April to 31 March and is named by the year of its April. Every lot sold in it is one
+  row. The figures are the ones a return is filled in from; no tax is worked out, and no
+  exemption or set-off is applied.
+- **Three groups.** Intraday: a lot bought and sold the same day whatever its product, one sold
+  first (§8.14) and one the exchange bought in; income of a business. Short-term: held twelve
+  months or less. Long-term: sold after the same date a year on from the purchase (a 29th of
+  February counts to the 28th).
+- **Shares a bonus gave** cost nothing and are held from the day they were allotted; the lots
+  they came from keep their whole cost. A split's lots keep their purchase day.
+- **The gain** is the proceeds less the cost less the charges a return takes off: brokerage,
+  the exchange's and SEBI's charges, stamp duty, GST and the depository's charge. The
+  transaction tax is not taken off and is shown apart, worked out again from the rates each
+  order was charged at (§8.12); so is the interest on borrowed money (§8.15).
+- **A short sale's** row has the sale as its proceeds and the purchase that closed it as its
+  cost, and is in the year of that purchase.
+- **Dividends** are in the year they are paid (the ex-date when no pay day is known), each with
+  the tax held back. Cash for a part of a share and a holding put right by hand have no sale
+  behind them and are listed apart.
+- **The figures are as they stand**: a company event that arrives late can change a year
+  already past.
+
+  | Method | Path | Answers |
+  |---|---|---|
+  | GET | `/share-book/tax?year=` | the year (the present one when none is named), its rows, a total for each group, the dividends with their totals, the rest, and the years there is anything for |
+
+- **The Tax report pane** (the Equity menu, §11.5; `ShareTax.tsx`): the year, the three groups
+  each with its rows and totals, the dividends and the rest. "Download CSV" saves the same
+  figures as a file the page makes itself (`taxCsv` in `modules/trade/lib/tax.ts`), each part
+  under its heading.
+
 ## 9. Persistence and cleanup
 
 *Package:* `core` (`core:store/`); each package owns its tables.
@@ -2167,7 +2257,10 @@ so a build from before the split sees a newer file as current.
 | `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq, gamma, theta, vega, rho | raw NSE feed, replay source |
 | `bullion_ticks` | core | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
 | `share_ticks` | shares | key, ts, ltp, volume, ltq, atp, tbq, tsq, depth, close_prev, day_open, day_high, day_low, iep, ieq, ref_price | raw feed of every share on the list, replay source (§32.4) |
-| `share_picks` | shares | key, symbol, added_ts | the shares the trader added to the list (§32.1) |
+| `share_picks` | shares | key, symbol, added_ts | the shares added before there were watchlists; read no more (§32.8) |
+| `share_watchlists` | shares | id, name, position | one of the trader's watchlists (§32.8) |
+| `share_watchlist_shares` | shares | list_id, symbol, key, position | one share on one watchlist |
+| `share_days` | shares | key, day, o, h, l, c, v | a year of each listed share's daily candles, as the broker gave them (§32.6); in the recorded file |
 | `candles_1m` | core | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index, share and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume, NULL with no side information |
 | `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv as a fraction, buildup, delta, gamma, theta, vega, rho), atm, pcr, max_pain | per-strike per-minute chain snapshot |
 | `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
@@ -3617,6 +3710,24 @@ NIFTY tab                           Headlines minimised
   confirms, because the fill price comes from the server.
 
 ---
+
+### 11.5 The modules' menus
+
+- **A module can put entries in a menu on the top bar** (`FrontendModule.menus`, a `MenuEntry`
+  each: the menu's name, the entry's id, label and icon, and the drawer it opens). The modules
+  that name the same menu share it, their entries in the app's order of modules; core draws one
+  button for each name, before Admin (`ModuleMenus.tsx`), and names none itself.
+- **An entry can need another module** (`needs`): it shows only while that one runs too, so the
+  share book's panes are not offered by an app without the shares (`menuEntries`).
+- **Each drawer is loaded when it is first opened** (a `later` part), on core's `Drawer`, whose
+  widths are narrow (480px), the default, wide and full. A dialog a drawer opens over itself (an
+  order's ticket) takes Escape first, and the next one closes the drawer. The open drawer's label is in the
+  browser's tab, as an Admin drawer's is.
+- **Opening one of a market's own from elsewhere** (`MarketContribution.show`,
+  `core/lib/showInMarket.ts`): a pane that lists shares asks core to show one by its symbol; the
+  market that has it puts it on show and gives its tab, which core selects on the dashboard.
+- **The Equity menu**: the shares' Watchlists (§32.8) and the trades' Portfolio (§8.17),
+  Performance (§8.18) and Tax report (§8.19).
 
 ## 12. Headlines
 
@@ -5699,11 +5810,11 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
 - **The F&O stocks** are the shares that have a stock future that day, found by the futures'
   underlying symbols (`shares:instruments/universe.py:Universe`), so the list follows NSE's own
   changes with no file to keep.
-- **The list** is the shares the trader added, in the order added, any other share held or on
-  order on paper (§8.12), then every F&O stock by symbol. Any share on NSE can be added. An F&O
-  stock cannot be taken off, nor a share that is held or has an order waiting, whose price must
-  keep coming; any other added share can, and its recorded days stay. The added ones are in
-  `share_picks`. A split gives a share a new ISIN, and so a new key: one whose key is gone is
+- **The list** is the shares on the trader's watchlists (§32.8), in their order, any other share
+  held or on order on paper (§8.12), then every F&O stock by symbol. Any share on NSE can be
+  watched. An F&O stock is always on the list, as is a share that is held or has an order waiting,
+  whose price must keep coming; any other share leaves it with its last watchlist, and its
+  recorded days stay. A split gives a share a new ISIN, and so a new key: one whose key is gone is
   found by its symbol. One no longer listed is left out with a warning in the log.
 - **Its size** is at most 1,200 (`MOST_LISTED`): one Upstox login takes 1,500 instruments, which
   NIFTY and the metals share.
@@ -5730,8 +5841,8 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
   back. The broker's own minutes of today are asked for only when a share is open on a page, at
   most once a minute for each, and replace those built from ticks: they fill a late start, and an
   outage once it has ended.
-- **Days**: a year of daily candles to yesterday, asked for the first time a share's daily chart is
-  opened and kept for the session. A replay has none.
+- **Days**: a year of daily candles to yesterday, kept in `share_days` and read for the whole list
+  (§32.6). A replay has none.
 - **Hours** are the cash market's (`shares_pre_open`, `shares_open`, `shares_close`) on NSE's
   holidays (§4.1). Outside continuous trading the state is `closed`; the health's `session` says which
   of the sessions of §8.16 it is, for a share with a closing auction, and the banner names it.
@@ -5752,7 +5863,7 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
 | GET | `/shares/search?q=` | shares on NSE by symbol or company, each with `listed` |
 | POST | `/shares/{symbol}` | puts a share on the list and returns the list; 409 says why not |
 | DELETE | `/shares/{symbol}` | takes it off; 409 for an F&O stock, a share held or on order, or one not on the list |
-| GET | `/shares/{symbol}/days` | its daily candles; 404 for no such share, 409 without a login, 502 when the broker did not answer |
+| GET | `/shares/{symbol}/days` | its daily candles and the daily chart's two averages (§32.7); 404 for no such share, 409 without a login, 502 when the broker did not answer |
 
 - **On `/ws`** (§10.2): the list in `hello`, `share_list` when it changes, and once a second
   `shares`, the prices that moved. Hundreds of shares ticking never crowd the index's frames.
@@ -5770,11 +5881,11 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
     Under it, in an app with the trades, Buy and
     Sell, what is held of it and its waiting orders (`ShareActions`, §8.12).
   - **Price chart**: today a minute a bar with net volume, or a year of days with today as the last
-    (`shareBars`, remembered). No indicator lines.
+    (`shareBars`, remembered), with its lines (§32.7).
   - **Right column**: the five best buyers and sellers (a side with nobody says what an order
-    would do: wait), the search, and the list: Added by you, F&O stocks, and what the search
-    found that is not on the list, with Add. A share at a circuit limit is marked UC or LC. The
-    open share is remembered (`openShare`).
+    would do: wait), the search, and the list: every share, the F&O stocks or one watchlist
+    (§32.8), ranked as chosen (§32.6), and what the search found that is not shown, with Add. A
+    share at a circuit limit is marked UC or LC. The open share is remembered (`openShare`).
   - **Tickers**: the open share's price in the top bar.
 
 ### 32.4 Tables
@@ -5789,7 +5900,9 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
 - **Its size** is about 200 bytes a tick with its indexes, measured on the synthetic feed: some
   1.7 GB a day for 218 shares if they tick as often as NIFTY does. Old days are pruned as the store
   "Share ticks" (§9.2).
-- **`share_picks`**, one row a share the trader added.
+- **`share_watchlists`** and **`share_watchlist_shares`** (`004_watchlists.sql`), in the books
+  (§32.8). **`share_picks`**, which they replace, is left as it was and read no more.
+- **`share_days`** (`003_share_days.sql`), one row a share and day, in the recorded file (§32.6).
 
 ### 32.5 For the orders
 
@@ -5820,5 +5933,150 @@ What the market gives the share book (§8.12), through `ShareBookSpec` (`shares:
   auction's day and that day's close, from the broker's daily candles. They are asked for from half
   an hour after that day's close, and every 15 minutes until the broker has them. The synthetic feed
   makes them up; a replay has no auctions.
+- **Closing prices of days gone by** (`close_on`), for the portfolio's evenings (§8.18): a share's
+  from its daily candles (§32.6), those read this session, else those kept. And **the index the
+  shares kept are measured against** (`benchmark_on`): the `shares_benchmark` setting names it by
+  its instrument key (NIFTY 50), its name on the page the part after the bar; its year of days is
+  read first among the list's and kept in `share_days` with them. The synthetic feed makes an
+  index up; empty, there is none.
 - **Parameters** (`shares:parameters.py`, §3.2): the default quantity, the last time for a new
-  intraday order, the square-off time and the sessions' times. A change applies at once.
+  intraday order, the square-off time and the sessions' times; and the chart's periods (§32.7).
+  A change applies at once.
+
+### 32.6 A share's year, and the list ranked
+
+- **The year** (`shares:market/year.py:ShareYear`) is what a share's daily candles to yesterday
+  say of it: the 52-week high and low, a usual day's volume (the mean of the last 20 days it
+  traded on), and the day before's high, low and close. Pure, over the candles.
+- **The days are kept** in `share_days` (`shares:store/days.py`), so a start asks the broker only
+  for the days since the last one kept, and for nothing when that is the last trading day. The
+  request begins at the last day kept: a close that is not the one kept means the broker restated
+  the share's history (a bonus changes every earlier price), and its year is read afresh. Days
+  older than the year go as new ones are written.
+- **The whole list is read in the background** (`SharesMarket.load_years`), never in the start:
+  three shares at once and then a second's pause, which keeps a list of 1,200 inside the broker's
+  limit of requests a minute. A share added is read at once; one the broker did not answer for is
+  asked about again a minute later, five times. A page that opens a share's daily chart meanwhile
+  shares the one request. The synthetic feed makes its days up; a replay has no year.
+- **To the page**: each share's `year` in the list (`hello`, `GET /shares` and `share_list`, which
+  is sent again as the years come, every 60 shares), never in the once-a-second `shares` frame.
+  That frame's rows carry the day's open, high and low, and the list today's continuous trading
+  (`session_start`, `session_end`).
+- **The list ranked** (`modules/shares/views.ts:rankOf`, `sortShares`), by a choice kept in the
+  browser (`shareSort`, `shareSortFlipped`):
+
+  | Sort | Figure | First |
+  |---|---|---|
+  | Symbol | none: the list's own order | |
+  | % change | the last price against the previous close | the biggest rise |
+  | Gap | the day's open against the previous close | the biggest gap up |
+  | Volume | today's volume over a usual day's times the part of the session gone | the heaviest |
+  | 52w high | per cent below the 52-week high, today's high included | the nearest |
+  | 52w low | per cent above the 52-week low, today's low included | the nearest |
+
+  A button turns the order round. A share with no figure is last either way. The gap and the
+  volume have none before continuous trading begins: an auction's volume is what would trade, and
+  its open is no trade yet (§8.16). The volume's scaling overstates in the first half hour, when
+  every share trades heavily, which changes the figure shown and not the order.
+- **The order is taken every five seconds** from the prices as they stand, not at every tick: a
+  row that jumped could not be read or clicked. Each row still reads its own price, and shows the
+  figure the list is ranked by where it does not show it already.
+
+### 32.7 The lines on a share's chart
+
+- **On the minutes** (`shares:indicators/lines.py:minute_lines`): the day's volume-weighted
+  average price and two exponential moving averages of the closes, as the index's chart has them
+  (`core:indicators/series.py`), and no supertrend. A point a closed minute; the minute in
+  progress has none until it closes.
+- **On the days** (`day_lines`): the plain averages of the last `day_fast` and `day_slow` closes,
+  in the fields the minute chart's two averages have. No average price.
+- **The periods** are the `chart` group of the shares' parameters (§3.2): `ema_fast` 9 and
+  `ema_slow` 21 minutes, `day_fast` 20 and `day_slow` 50 days. A year of days is kept (§32.6), so
+  a longer average starts later on the chart.
+- **To the page**: `share_day` carries the lines of every minute it has, and each `share` frame
+  those of the closed minutes among its bars (§32.3). The socket's sender works them out again
+  only when a minute closes or a period changes, never at a tick; the page keeps its lines as
+  they are when a frame brings the last closed minute's again. `GET /shares/{symbol}/days`
+  returns the days with their lines.
+- **The day before's high, low and close** (the share's year, §32.6) are marked across the
+  minute chart by dashed lines named on the price scale (`PriceChart`'s `levels`).
+- **A switch** beside the chart, Lines, kept in the browser (`shareLines`), hides the lines, the
+  levels and their names. The chart names only the lines it has (`lineNames`).
+
+### 32.8 Watchlists
+
+- **A watchlist** is a named list of shares in the trader's order; there can be any number, and
+  a share can be on several. Any share on NSE can be put on one, an F&O stock too.
+- **What is streamed.** A share on any watchlist is on the list (§32.1): streamed and recorded
+  from the moment it is put on its first. Off its last it leaves the list and its socket (§32.3)
+  ends, unless it is an F&O stock, held or on order; its recorded days stay. Deleting a watchlist
+  does the same for each of its shares.
+- **Kept** in the books (`shares:store/watchlists.py`): `share_watchlists` (id, name, position)
+  and `share_watchlist_shares` (list_id, symbol, key, position). A share is kept by its symbol
+  with the key it had, and found by the symbol when a split has changed the key. A name is
+  trimmed, at most 40 characters, and no two lists have the same one, whatever its capitals.
+- **The shares added before there were watchlists** (`share_picks`) become the first one, "My
+  list", in the order they were added (the migration); that table is read no more.
+- **Routes**, under a path of their own (`/shares/{symbol}` would take them). Each answers with
+  the list as it then is (`SharesOut`, with `lists`: each watchlist's id, name and symbols), and
+  every page is sent `share_list`. 404 for a watchlist there is not, 409 with the reason for a
+  change refused.
+
+  | Method | Path | Does |
+  |---|---|---|
+  | POST | `/share-lists` | a new, empty watchlist, after the others |
+  | PUT | `/share-lists/{id}` | renames it |
+  | POST | `/share-lists/{id}/move` | puts it at place `to` among the lists |
+  | DELETE | `/share-lists/{id}` | deletes it |
+  | POST | `/share-lists/{id}/shares/{symbol}` | puts a share on it |
+  | DELETE | `/share-lists/{id}/shares/{symbol}` | takes a share off it |
+
+  `POST /shares/{symbol}` puts a share on the first watchlist, made as "My list" where there is
+  none, and `DELETE /shares/{symbol}` takes it off every one.
+- **On the page** (`ShareList.tsx`): a choice of what the list shows, every share, the F&O
+  stocks or one watchlist in its own order, kept in the browser (`shareShown`); a watchlist that
+  is gone shows every share. With a watchlist shown, the search's Add puts a share on it, one
+  already on the list too, and a row's cross takes it off that watchlist alone. The open share's
+  row can put it on any watchlist it is not on. **Lists** opens the watchlists themselves
+  (`Watchlists.tsx`): a new one, a new name, up and down, and Delete, which asks once more.
+- **The Watchlists pane** of the Equity menu (§11.5; `WatchlistTabs.tsx`, a wide drawer): a tab
+  for each watchlist, in their order, and a last one, Manage lists, with the watchlists
+  themselves. The tab chosen is kept in the browser (`watchlistTab`); one whose watchlist is
+  gone gives way to the first, and with no watchlist the pane is on Manage lists. A watchlist
+  made there is gone to at once.
+- **A watchlist's tab** is its shares in its order, one row each: the price and the day's move,
+  open, high, low, the previous close, the volume and the 52-week low and high (§32.6), drawn
+  again as the list's prices come (§32.2), a row by itself. The share's name opens it on the
+  Equity tab and closes the pane; a cross takes it off this watchlist; the field over the rows
+  adds one. Where the app trades shares each row has Buy and Sell, the trades' own buttons in
+  their small form (`ShareActionsProps.compact`, §11.4): one click opens the order's ticket for
+  that share and side, over the pane, and nothing is ordered before the ticket is confirmed. A
+  share the list no longer has shows by its symbol, without a price or the buttons.
+- **A watchlist's shares where the lists are managed**: its count opens it, and a new watchlist
+  opens at once.
+  Open, it shows its shares, each with a cross, and a field that finds a share as it is typed
+  (`SharePicker.tsx`): the symbols and companies on NSE that match (the search of §32.3, the
+  closest eight), picked with the pointer or with the arrows and Enter, the first when no arrow
+  was pressed. Only a share the search found can be picked, and one on the watchlist already is
+  marked and cannot be.
+
+### 32.9 The open share's headlines and company events
+
+- **What is shown** under the open share's figures (`ShareNews.tsx`): its headlines of the last
+  days, newest first, and its company events: the dividends, bonuses, splits and the like to
+  come, the nearest first, then the past year's, the latest first. Six of each at the most.
+  Display only: nothing is stored, and the orders' own company events (§8.13) are read apart,
+  for the shares held.
+- **Asked for when the share changes**, never on a timer, and for any share listed on NSE.
+
+  | Method | Path | Answers |
+  |---|---|---|
+  | GET | `/shares/{symbol}/news` | the headlines (§12's `HeadlineOut`) |
+  | GET | `/shares/{symbol}/events` | the events: kind, ex-date, label, the broker's words, a dividend's rupees a share, `gives` shares for every `per` |
+
+  404 for a symbol that is no share, 409 without a login, 502 when the broker does not answer.
+- **Kept in memory** by the market (`SharesMarket.headlines`, `.events`): a share's headlines a
+  quarter of an hour, its events for the day, so a share opened again asks the broker nothing.
+- **Sources**: the exchange connection's `NewsSource` and `CompanyEventSource`. The synthetic
+  feed makes both up; a replay has none. The broker has no dates of results or board meetings,
+  and lists some events only once they have happened.

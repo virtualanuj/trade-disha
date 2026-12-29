@@ -49,6 +49,8 @@ NOT_ON_THE_PAGE = {
     "TradeSummaryOut",
     "UpOut",
     "UpgradeIn",
+    "WatchlistIn",
+    "WatchlistMoveIn",
 }
 # what other modules add to a core type: HealthResponse carries each market's own health
 ADDED_BY = {"HealthResponse": ("SharesHealth", "BullionHealth")}

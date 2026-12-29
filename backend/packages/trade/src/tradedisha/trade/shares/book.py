@@ -54,6 +54,8 @@ from tradedisha.trade.shares.ledger import FillLedger, Written, as_stands, new_i
 from tradedisha.trade.shares.loans import LoanDesk
 from tradedisha.trade.shares.lots import KEPT, Lot, Product, Reason
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
+from tradedisha.trade.shares.performance import Performance, performance
+from tradedisha.trade.shares.portfolio import PortfolioDesk
 from tradedisha.trade.shares.positions import Position, closes_at, held_position, priced
 from tradedisha.trade.shares.refusals import (
     closing_refusal,
@@ -184,6 +186,7 @@ class ShareOrders:
             free=lambda: self._bank.summary().available,
             reload=self._reload,
         )
+        self._evenings = PortfolioDesk(self.store, spec, self._events, held=lambda: self.lots)
         self._load()
         if not replay:
             self._events.start()
@@ -994,10 +997,12 @@ class ShareOrders:
 
     def _look_after(self, now: int) -> bool:
         """What falls due on the shares kept from day to day: interest, the evening's margin,
-        company events, and the calls. The evening's closing price is of the shares as they were
-        before the next day's events. True: something changed."""
+        company events, and the calls. The evening's closing price, and the portfolio's evening
+        (spec §8.18), are of the shares as they were before the next day's events. True:
+        something changed."""
         did = self._loans.charge(now)
         did = self._loans.review(now, late=False) or did
+        self._evenings.record(now)  # nothing the page shows live changes with it
         did = self._events.due() or did
         did = self._loans.review(now, late=True) or did
         did = self._loans.meet(now) or did
@@ -1013,6 +1018,19 @@ class ShareOrders:
             ):
                 did = self._sell_for_margin(symbol, now, "live") or did
         return did
+
+    # -- the portfolio's performance (spec §8.18) -----------------------------------------------
+
+    def performance(self, first: str | None = None, last: str | None = None) -> Performance:
+        """How the shares kept have done over the evenings from `first` to `last` (ISO),
+        measured from the evening before the first."""
+        days = self.store.portfolio_days(first, last)
+        before = self.store.portfolio_day_before(days[0].day) if days else None
+        return performance(days, before)
+
+    @property
+    def benchmark_name(self) -> str:
+        return self._spec.benchmark_name
 
     # -- loans ----------------------------------------------------------------------------------
 

@@ -31,3 +31,7 @@ Object.defineProperty(window, 'localStorage', { value: storage, configurable: tr
 beforeEach(() => {
   storage.clear()
 })
+
+// jsdom lays nothing out and has no `scrollIntoView`; a component that keeps an item in sight
+// calls it, to no effect here.
+Element.prototype.scrollIntoView = () => undefined

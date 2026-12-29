@@ -15,6 +15,8 @@
   --bear: #ff5c5c;
   --neutral: #94a3b8;
   --warn: #f5b942;
+  /* a second line on a chart of the page's own: what the first is compared with */
+  --compared: #cf8f2a;
   /* a trade chart's underlying line: soft gold until it moves, then light green
      while it moves the trade's way over the last minute, light red while against */
   --underlying: #cfae62;
@@ -48,6 +50,7 @@
   --bear: #dc2626;
   --neutral: #64748b;
   --warn: #b45309;
+  --compared: #b45309;
   --underlying: #9a7a2e;
   --underlying-with: #4ade80;
   --underlying-against: #f87171;
@@ -72,6 +75,7 @@
   --color-bear: var(--bear);
   --color-neutral: var(--neutral);
   --color-warn: var(--warn);
+  --color-compared: var(--compared);
   --color-gold: var(--gold);
   --color-gold-tint: var(--gold-tint);
   --color-silver: var(--silver);

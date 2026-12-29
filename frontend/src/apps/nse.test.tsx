@@ -68,6 +68,8 @@ describe('the NSE app’s page', () => {
 
   it('offers Upstox in Admin, and no cTrader', () => {
     render(<App app={APP} />)
+    // the trades are here, the shares are not: no menu of the shares' panes
+    expect(screen.queryByRole('button', { name: 'Equity' })).not.toBeInTheDocument()
     expect(adminEntries()).toEqual([
       'Config',
       'Live Feeds',

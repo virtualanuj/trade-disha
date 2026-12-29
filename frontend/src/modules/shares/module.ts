@@ -1,3 +1,5 @@
+import { ListIcon } from '../../core/components/Icons/Icons'
+import { later } from '../../core/lib/later'
 import { helloPart, line, on, type FrontendModule } from '../../core/lib/modules'
 import { reader } from '../../core/lib/reader'
 import { useMarketStore } from '../../core/state/store'
@@ -11,7 +13,25 @@ import { sharesBanner, sharesPill, sharesStatus } from './status'
 import { SHARES_TAB, useSharesStore } from './store'
 import type { ShareListFrame, SharesFrame, SharesHello, SharesOut } from './types'
 
-const NO_SHARES: SharesOut = { shares: [], reason: null }
+const NO_SHARES: SharesOut = {
+  shares: [],
+  reason: null,
+  lists: [],
+  session_start: null,
+  session_end: null,
+}
+
+const WatchlistsDrawer = later(() =>
+  import('./components/WatchlistsDrawer/WatchlistsDrawer').then((m) => m.WatchlistsDrawer),
+)
+
+/** a share on the list is put on show; the tab is the one for all of them */
+function show(symbol: string): string | null {
+  const { shares, open } = useSharesStore.getState()
+  if (!shares.some((s) => s.symbol === symbol)) return null
+  open(symbol)
+  return SHARES_TAB
+}
 
 /** the list into the store, and the tab while there is one */
 function applyList(p: SharesOut, settle: boolean) {
@@ -47,6 +67,7 @@ export const SHARES: FrontendModule = {
     absent: ['signal', 'bias', 'trades', 'history'],
     claims: (name) => name === SHARES_TAB,
     markets: [],
+    show,
     factorScopes: [],
     live: (health) => sharesStatus(health)?.status === 'live',
     notLive: {
@@ -62,4 +83,13 @@ export const SHARES: FrontendModule = {
     chainName: 'shares',
     Tickers: SharesTickers,
   },
+  menus: [
+    {
+      menu: 'Equity',
+      id: 'watchlists',
+      label: 'Watchlists',
+      Icon: ListIcon,
+      Drawer: WatchlistsDrawer,
+    },
+  ],
 }

@@ -1,4 +1,9 @@
-import { TradesIcon } from '../../core/components/Icons/Icons'
+import {
+  PerformanceIcon,
+  PortfolioIcon,
+  ReportIcon,
+  TradesIcon,
+} from '../../core/components/Icons/Icons'
 import { later } from '../../core/lib/later'
 import { helloPart, line, on, type FrontendModule } from '../../core/lib/modules'
 import { SignalActions } from './components/SignalActions/SignalActions'
@@ -17,6 +22,24 @@ import type { BankFrame, PaperTradeFrame, ShareBookFrame, TradeHello } from './t
 
 /** the Trade page is a file of its own, fetched once the dashboard is up (spec §13.4) */
 const TradePage = later(() => import('./components/TradePage/TradePage').then((m) => m.TradePage))
+
+/** the Equity menu's panes, each a file of its own */
+const SharePortfolioDrawer = later(() =>
+  import('./components/SharePortfolio/SharePortfolioDrawer').then((m) => m.SharePortfolioDrawer),
+)
+
+const SharePerformanceDrawer = later(() =>
+  import('./components/SharePerformance/SharePerformanceDrawer').then(
+    (m) => m.SharePerformanceDrawer,
+  ),
+)
+
+const ShareTaxDrawer = later(() =>
+  import('./components/ShareTax/ShareTaxDrawer').then((m) => m.ShareTaxDrawer),
+)
+
+/** the menu the shares' panes are under, the shares module's own among them */
+const EQUITY = 'Equity'
 
 /**
  * The trade module (the backend's `tradedisha.trade`): paper trades the shares held and the
@@ -67,4 +90,31 @@ export const TRADE: FrontendModule = {
     Ticket: LiveTicket,
     ShareActions: LiveShareActions,
   },
+  // the share book's panes: only beside the shares themselves
+  menus: [
+    {
+      menu: EQUITY,
+      id: 'portfolio',
+      label: 'Portfolio',
+      Icon: PortfolioIcon,
+      Drawer: SharePortfolioDrawer,
+      needs: 'shares',
+    },
+    {
+      menu: EQUITY,
+      id: 'performance',
+      label: 'Performance',
+      Icon: PerformanceIcon,
+      Drawer: SharePerformanceDrawer,
+      needs: 'shares',
+    },
+    {
+      menu: EQUITY,
+      id: 'tax',
+      label: 'Tax report',
+      Icon: ReportIcon,
+      Drawer: ShareTaxDrawer,
+      needs: 'shares',
+    },
+  ],
 }

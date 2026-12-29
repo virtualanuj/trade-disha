@@ -445,11 +445,15 @@ its file through DuckDB by the same readers. They are not backed up.
 | `share_lots` | trade | shares bought at one price by one order, and, once sold, when, for how much and why; a part sale splits the row; `event_id` is the bonus that gave them; of a `short` one the sale comes first; one with a loan has what is `borrowed`, the `interest` so far, the evening its margin was last worked out (`marked`) and the day a margin call must be met by (`call_due`) |
 | `share_levels` | trade | the target and the stop on what is held of one share in one product, and the market day each was last set (`target_day`, `stop_day`), so that a split listed late divides only those from before its ex-date |
 | `share_events` | trade | one company event on a share held, or a correction by hand: its ex-date, what it does, whether it is coming, done or waits for the trader, the shares and money it brought and the tax held back |
+| `share_portfolio_days` | trade | one evening of the shares kept from day to day: what those held at the close were worth and cost, what was borrowed, the day's purchases, sales, dividends and realised profit, and the index's close (spec §8.18) |
 | `bank_moves` | trade | what one fill for shares, one company event, or a day, an evening or the end of a loan moved in the paper bank: cash at once, margin, and what arrives, when, and how much of it can be spent before |
 | `bank_ledger` | core | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `bullion_ticks` | core | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; `CB|<contract>`: each Coinbase futures quote, the same; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
 | `share_ticks` | shares | one tick of one share on the list: price, volume, average price, pending quantities, and the five levels of its book packed in `depth`; the previous close and the day's open, high and low only when they change; during an auction what it would trade (`iep`, `ieq`) and its reference price (`ref_price`) |
-| `share_picks` | shares | one share the trader added to the list: its key, symbol and when |
+| `share_picks` | shares | one share added before there were watchlists: its key, symbol and when; read no more |
+| `share_watchlists` | shares | one of the trader's watchlists: its name and its place among them |
+| `share_watchlist_shares` | shares | one share on one watchlist: its symbol, the key it had when added, and its place |
+| `share_days` | shares | one day of one listed share as the broker gave it: open, high, low, close and volume; a year is kept |
 | `gift_nifty` | nse | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
 | `institution_days` | nse | what FIIs or DIIs bought and sold in one segment on one day: index futures in contracts, shares in ₹ crore |
 | `option_contracts` | nse | one option contract of an expiry week's chart, or the index on it (side `IDX`), and the day its candles are stored whole to |

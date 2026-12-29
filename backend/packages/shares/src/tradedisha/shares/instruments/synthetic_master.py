@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 from calendar import monthrange
 from collections.abc import Callable, Iterable
@@ -16,6 +17,7 @@ from tradedisha.core.engine.signal_common import round_to_tick
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
+from tradedisha.core.market.news import Headline
 
 # (symbol, company, previous close, price step); F&O stocks first, the rest to add by hand
 FNO: tuple[tuple[str, str, float, float], ...] = (
@@ -160,6 +162,21 @@ def company_events(share: Instrument, today: date) -> list[CompanyEvent]:
     ]
 
 
+STORY = "A made-up story."
+
+
+def headlines(share: Instrument, now_ms: int) -> list[Headline]:
+    """Two made-up stories about the share, an hour and a day old."""
+    name, symbol = share.name, (share.trading_symbol,)
+    hour, day = 3_600_000, 86_400_000
+    return [
+        Headline(
+            f"{name} in focus as volumes pick up", "A made-up story.", None, now_ms - hour, symbol
+        ),
+        Headline(f"{name}: what the street expects", None, None, now_ms - day, symbol),
+    ]
+
+
 def _weekday(day: date) -> date:
     return day + timedelta(days=7 - day.weekday()) if day.weekday() > 4 else day
 
@@ -183,6 +200,22 @@ def universes(shares: Iterable[Instrument], day: ShareDay) -> list[SyntheticUniv
         )
         for i in shares
     ]
+
+
+def index_days(key: str, today: date, days: int) -> list[Candle]:
+    """Made-up daily closes of an index up to yesterday; a day's is the same whenever asked."""
+    out: list[Candle] = []
+    day = today - timedelta(days=1)
+    while len(out) < days:
+        if day.weekday() < 5:
+            n = day.toordinal()
+            close = round(
+                25_000 * (1 + 0.08 * math.sin(n / 15)) + random.Random(n).uniform(-60, 60), 2
+            )
+            ts = ist_to_ms(datetime(day.year, day.month, day.day, tzinfo=IST))
+            out.append(Candle(key, ts, close, close, close, close, 0))
+        day -= timedelta(days=1)
+    return out[::-1]
 
 
 def daily_candles(share: Instrument, today: date, days: int) -> list[Candle]:

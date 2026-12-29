@@ -8,9 +8,11 @@ import type {
   ShareBookOut,
   ShareHistoryOut,
   ShareOrderOut,
+  SharePerformanceOut,
   TradedProduct,
   ShareQuoteOut,
   ShareSide,
+  ShareTaxOut,
   StatementKind,
   TicketOut,
   TradeDayOut,
@@ -240,6 +242,23 @@ export interface ShareDays {
   /** ISO days; '' for no bound */
   from: string
   to: string
+}
+
+/** how the shares kept have done over the evenings from `from` on (ISO; all without), beside
+ * the index (spec §8.18) */
+export function fetchSharePerformance(
+  from: string | null,
+  signal?: AbortSignal,
+): Promise<SharePerformanceOut> {
+  const q = from === null ? '' : `?from=${from}`
+  return getJson<SharePerformanceOut>(`/api/share-book/performance${q}`, signal)
+}
+
+/** a tax year's sales of shares, dividends and totals (spec §8.19); this year's without `year`,
+ * which is the year its April is in */
+export function fetchShareTax(year: number | null, signal?: AbortSignal): Promise<ShareTaxOut> {
+  const q = year === null ? '' : `?year=${String(year)}`
+  return getJson<ShareTaxOut>(`/api/share-book/tax${q}`, signal)
 }
 
 /** the orders placed, and the shares sold, on some days */

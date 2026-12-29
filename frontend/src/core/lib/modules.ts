@@ -124,6 +124,9 @@ export interface MarketContribution {
   rest?: boolean
   /** the Trade page's filters: its markets beyond its tabs (a metal not loaded) */
   markets: readonly string[]
+  /** puts one of its own on show (a share, by its symbol) and gives the tab that shows it;
+   * null: it has no such thing. Absent: its tabs are all there is to open */
+  show?: (name: string) => string | null
   /** its group in the trade summary: 'Index options', 'Bullion'; absent: nothing on it is
    * traded, so the Trade page does not name it */
   tradeGroup?: { key: string; label: string }
@@ -229,6 +232,8 @@ export interface ShareActionsProps {
   symbol: string
   /** its price now, from the socket */
   ltp: number | null
+  /** in a row of a list: the two buttons and the ticket they open, and no more */
+  compact?: boolean
 }
 
 /**
@@ -264,6 +269,32 @@ export interface FrontendModule {
   market?: MarketContribution
   /** the trades and the bank; absent for every module but `trade` */
   trading?: TradingContribution
+  /** its entries in the top bar's menus (spec §11.5) */
+  menus?: readonly MenuEntry[]
+}
+
+/**
+ * One entry of a menu on the top bar, and the drawer it opens (spec §11.5). The modules that
+ * name the same `menu` share it, their entries in the app's order of modules.
+ */
+export interface MenuEntry {
+  /** the menu's name on the top bar */
+  menu: string
+  id: string
+  label: string
+  Icon: ComponentType
+  /** loaded when first opened: a `later` part or a `lazy` one */
+  Drawer: ComponentType<{ onClose: () => void }>
+  /** the module that must be running for the entry to show; absent: its own is enough */
+  needs?: string
+}
+
+/** The menus' entries of the modules running, those whose `needs` is not among them left out. */
+export function menuEntries(modules: readonly FrontendModule[]): MenuEntry[] {
+  const running = new Set(modules.map((m) => m.name))
+  return modules
+    .flatMap((m) => m.menus ?? [])
+    .filter((e) => e.needs === undefined || running.has(e.needs))
 }
 
 /** what the socket needs of a module: its part of hello and its frames */

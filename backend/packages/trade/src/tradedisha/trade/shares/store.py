@@ -14,6 +14,7 @@ from tradedisha.trade.shares.fills import Fill, Side
 from tradedisha.trade.shares.lots import KEPT, Lot, Product
 from tradedisha.trade.shares.money import Move
 from tradedisha.trade.shares.orders import Order
+from tradedisha.trade.shares.performance import PortfolioDay
 
 # BUY and SELL are paid in full; MARGIN and RELEASE open and close intraday shares. SHORTAGE keeps
 # aside what the auction may cost, and AUCTION is what it did (spec §8.14)
@@ -39,6 +40,8 @@ MoveKind = Literal[
 # SUSPECT: a price or an ISIN that does not fit yesterday's. HAND: the trader's correction
 ShareEventKind = Literal["DIVIDEND", "BONUS", "SPLIT", "OTHER", "SUSPECT", "HAND"]
 ShareEventState = Literal["coming", "applied", "by_hand", "cleared", "corrected", "dismissed"]
+
+_DAY = tuple(f.name for f in fields(PortfolioDay))  # `share_portfolio_days`' columns
 
 
 @dataclass(frozen=True)
@@ -383,6 +386,56 @@ class ShareStore:
             for e in self.events(("applied",))
             if (first is None or e.ex_day >= first) and (last is None or e.ex_day <= last)
         ]
+
+    # -- the portfolio's evenings (spec §8.18) -------------------------------------------
+
+    def add_portfolio_day(self, d: PortfolioDay) -> None:
+        """An evening, once: a second writing of a day changes nothing."""
+        self.conn.execute(
+            f"INSERT OR IGNORE INTO share_portfolio_days ({', '.join(_DAY)})"
+            f" VALUES ({', '.join('?' * len(_DAY))})",
+            astuple(d),
+        )
+
+    def portfolio_days(
+        self, first: str | None = None, last: str | None = None
+    ) -> list[PortfolioDay]:
+        """The evenings from `first` to `last` (ISO), oldest first."""
+        rows = self.conn.execute(
+            f"SELECT {', '.join(_DAY)} FROM share_portfolio_days"
+            " WHERE day >= ? AND day <= ? ORDER BY day",
+            (first or "", last or "9999"),
+        )
+        return [PortfolioDay(*r) for r in rows]
+
+    def portfolio_day_before(self, day: str) -> PortfolioDay | None:
+        row = self.conn.execute(
+            f"SELECT {', '.join(_DAY)} FROM share_portfolio_days"
+            " WHERE day < ? ORDER BY day DESC LIMIT 1",
+            (day,),
+        ).fetchone()
+        return None if row is None else PortfolioDay(*row)
+
+    def last_portfolio_day(self) -> str | None:
+        row = self.conn.execute("SELECT MAX(day) FROM share_portfolio_days").fetchone()
+        return None if row[0] is None else str(row[0])
+
+    def first_portfolio_day(self) -> str | None:
+        row = self.conn.execute("SELECT MIN(day) FROM share_portfolio_days").fetchone()
+        return None if row[0] is None else str(row[0])
+
+    def unmeasured_days(self) -> list[str]:
+        """The evenings whose index close is not known yet, oldest first."""
+        rows = self.conn.execute(
+            "SELECT day FROM share_portfolio_days WHERE benchmark IS NULL ORDER BY day"
+        )
+        return [str(r[0]) for r in rows]
+
+    def set_benchmark(self, day: str, close: float) -> None:
+        self.conn.execute(
+            "UPDATE share_portfolio_days SET benchmark = ? WHERE day = ? AND benchmark IS NULL",
+            (close, day),
+        )
 
     # -- money ----------------------------------------------------------------------------
 

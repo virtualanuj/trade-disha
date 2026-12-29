@@ -21,3 +21,9 @@ closing_matched = 15           # ...until its trades are confirmed
 post_close_from = 20           # ...until the session at the closing price starts
 post_close_until = 30          # ...and ends; later orders are for the next trading day
 closing_band_pct = 3.0         # how far from its reference price the closing auction may trade
+
+[chart]                        # the lines on a share's chart (spec §32.7)
+ema_fast = 9                   # minutes in the faster average on the minute chart
+ema_slow = 21                  # ...and in the slower one
+day_fast = 20                  # days in the shorter average on the daily chart
+day_slow = 50                  # ...and in the longer one
