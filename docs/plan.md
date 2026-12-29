@@ -4474,6 +4474,9 @@ refresh, and in the chain only the strikes that moved.
   app then fetched the missing candles, which a replay has not got. The votes behind the signals both
   raised differ by 0.03 at most on average.
 
+- The shares are in every trial (`REPLAY_SHARES=0` leaves them out), and MCX's hours are the live
+  app's: the first try of it by the owner had no Equity tab, and would have closed MCX at 23:30.
+
 **Demo:** `make try LIVE=1` with a market open, beside http://localhost:8000.
 
 ## Milestone E86 — A cloud server (planned)

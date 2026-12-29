@@ -628,7 +628,10 @@ A change to the tables is no obstacle: it is made in the copy.
 - It is a replay of today that goes on, so the new code works out the whole day's bias and signals.
 - The books are the last backup's from before today, or today's signals and trades would be there
   twice. Trades made in the live app today are not in it.
-- The shares are left out unless `REPLAY_SHARES=1`: each change to the Python code plays the day again.
+- The shares are played in every trial, `LIVE=1` and `DAY=` alike (the owner; the builder had left them
+  out, and the Equity tab was missing without a word). `REPLAY_SHARES=0` leaves them out for a quicker
+  start: 28/12 is at 11:00 in 25 s in place of 48.
+- A trial of recorded or live prices takes MCX's hours from the live app's `.env`.
 - Prices are about a second behind, for what the live app streams; no headlines. After an outage the
   trial has the gap that the live app filled over REST, so its signals can differ.
 

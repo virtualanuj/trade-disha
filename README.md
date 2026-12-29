@@ -301,7 +301,7 @@ make release               # the last commit onto the live app; it restarts in s
 make rollback              # back to the release before
 make try DAY=2026-12-24    # a change from source on a recorded day, with nothing built
 make try DAY=2026-12-28 FROM=11:00 BOOKS=1   # from 11:00 on, with your trades, bank and parameters
-make try LIVE=1            # beside the live app, on its prices (REPLAY_SHARES=1 for the shares too)
+make try LIVE=1            # beside the live app, on its prices (REPLAY_SHARES=0: a quicker start, no shares)
 ```
 
 Or push the commit and upgrade from the page: Admin → App shows which app runs, its version and the

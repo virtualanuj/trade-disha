@@ -17,6 +17,9 @@
 # A recorded day is cloned from the home that holds the recordings (TRADEDISHA_RECORDED_HOME,
 # else ~/apps/tradedisha), which is only read. The home made here is removed at the end.
 #
+# The shares are played too, in a replay and with LIVE; REPLAY_SHARES=0 leaves them out, and the
+# Equity tab with them. MCX's hours are that home's, unless given here.
+#
 # A change to the Python code starts the backend again. A replay then plays its day again from
 # the data it began with: what the run before worked out would be there twice.
 set -euo pipefail
@@ -27,6 +30,7 @@ from_db="${RECORDED_DB:-$from_home/data/live.sqlite}"
 port="${PORT:-8011}"
 page="${PAGE:-5174}"
 app="${APP:-${TRADEDISHA_APP:-full}}"
+shares="${REPLAY_SHARES:-1}" # most of a day's ticks: 0 leaves them out, for a quicker start
 if [[ "${LIVE:-}" == 1 ]]; then
     [[ -z "${DAY:-}${FROM:-}${SPEED:-}" ]] ||
         { echo "LIVE is today as it goes on: without DAY, FROM or SPEED" >&2; exit 1; }
@@ -69,13 +73,13 @@ if [[ -n "${DAY:-}" ]]; then
     days="${from_db%.sqlite}.days"
     [[ "${LIVE:-}" == 1 || -f "$days/ticks/$DAY.parquet" || -f "$days/bullion_ticks/$DAY.parquet" ]] ||
         { echo "no day file of $DAY under $days (today's is moved tomorrow)" >&2; exit 1; }
-    for table in ticks bullion_ticks; do # shares' are many times the size: REPLAY_SHARES=1
+    for table in ticks bullion_ticks; do
         if [[ -f "$days/$table/$DAY.parquet" ]]; then
             mkdir -p "$home/data/try.days/$table"
             cp -c "$days/$table/$DAY.parquet" "$home/data/try.days/$table/"
         fi
     done
-    if [[ "${REPLAY_SHARES:-}" == 1 && -f "$days/share_ticks/$DAY.parquet" ]]; then
+    if [[ "$shares" == 1 && -f "$days/share_ticks/$DAY.parquet" ]]; then
         mkdir -p "$home/data/try.days/share_ticks"
         cp -c "$days/share_ticks/$DAY.parquet" "$home/data/try.days/share_ticks/"
         export TRADEDISHA_REPLAY_SHARES=true
@@ -83,8 +87,15 @@ if [[ -n "${DAY:-}" ]]; then
     if [[ "${LIVE:-}" == 1 ]]; then
         export TRADEDISHA_REPLAY_FOLLOW="$from_db"
         [[ "$app" == full ]] && export TRADEDISHA_REPLAY_BULLION=true
-        [[ "${REPLAY_SHARES:-}" == 1 ]] && export TRADEDISHA_REPLAY_SHARES=true
+        [[ "$shares" == 1 ]] && export TRADEDISHA_REPLAY_SHARES=true
     fi
+    for key in TRADEDISHA_MCX_OPEN TRADEDISHA_MCX_CLOSE; do # they change with the season, by hand
+        for env in "$from_home/.env.$app" "$from_home/.env"; do
+            [[ -z "${!key:-}" && -f "$env" ]] || continue
+            value="$(sed -n "s/^$key=//p" "$env" | tail -1 | tr -d "\"' ")"
+            [[ -n "$value" ]] && export "$key=$value"
+        done
+    done
     for f in "$(dirname "$from_db")"/*-"$DAY".json.gz; do # instruments, and the shares' margins
         [[ -f "$f" ]] && cp -c "$f" "$home/data/"
     done
