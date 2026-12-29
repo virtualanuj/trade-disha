@@ -38,6 +38,7 @@ import {
   shownGroups,
   tabGroups,
   tabIds,
+  tabLabel,
 } from './lib/tabs'
 import type { Exchange } from './lib/tabs'
 import { useNewsSeen } from './lib/useNewsSeen'
@@ -216,7 +217,7 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
     [markets, tabsBy],
   )
   const tabs = useMemo(() => tabIds(groups), [groups])
-  usePageTitle({ drawer, page, hash, tab: tabs.includes(selected) ? selected : null })
+  usePageTitle({ drawer, page, hash, tab: tabLabel(groups, selected) })
   /** exchanges whose tabs are hidden in the tab bar: display only, remembered */
   const [hiddenEx, setHiddenEx] = usePref(HIDDEN_EXCHANGES_KEY, asHiddenExchanges)
   const shown = useMemo(() => shownGroups(groups, hiddenEx), [groups, hiddenEx])

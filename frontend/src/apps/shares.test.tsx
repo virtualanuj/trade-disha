@@ -72,7 +72,7 @@ describe('the shares app’s page', () => {
 
   it('opens on its one tab, with no signal, view or trades panel', () => {
     render(<App app={APP} />)
-    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent(/^SharesNSE shares$/)
+    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent(/^NSEEquity$/)
     for (const panel of ['tiles', 'chart', 'chain', 'news']) {
       expect(screen.getByTestId(`panel-${panel}`)).toBeInTheDocument()
     }

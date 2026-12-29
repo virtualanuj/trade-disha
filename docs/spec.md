@@ -2925,8 +2925,9 @@ NIFTY tab                           Headlines minimised
   runs the bullion app…". Only development can show it, as a bundle serves its own
   page.
 - **IndexTabs**: the tabs grouped by exchange, each group behind a small muted label with
-  a thin rule between (`core/lib/tabs.ts:tabGroups`): **NSE** — NIFTY; **MCX** — GOLD, GOLDM,
-  SILVER and SILVERM, one tab per contract loaded (§23). A group with no tabs is left
+  a thin rule between (`core/lib/tabs.ts:tabGroups`): **NSE** — NIFTY and
+  Equity, one tab for all the shares (§32); **MCX** — GOLD, GOLDM, SILVER and SILVERM, one tab
+  per contract loaded (§23). Markets on one exchange share its group, in the app's order. A group with no tabs is left
   out. Each tab is named for assistive tech with its exchange ("MCX GOLD"). Selection
   drives chart, meter, signal, evidence and chain panel. The selected tab survives a
   reconnect and falls back to the first index when its data goes away (a metal not
@@ -5742,7 +5743,8 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
   `share`, the share as it stands with its book and its newest minutes, on connect and then as it
   moves, at most `ws_tick_hz` a second. It is timed as the shares' latency (§13.5). A share taken
   off the list ends it with a final `unavailable`.
-- **The tab.** The exchange group Shares has one tab, "NSE shares", for them all. Its left column
+- **The tab.** The exchange group NSE has one tab, "Equity", for them all, after the indices; hiding
+  the group hides both. Elsewhere on the page they are called shares. The tab's left column
   has the Share and Price chart panels only: Signal, Market view, Open paper trades and Signals
   today are absent there and keep their places for the other tabs.
   - **ShareView**: the open share's name and series, its price and move, its day, volume, average

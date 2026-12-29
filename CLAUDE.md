@@ -565,16 +565,16 @@ Things that are easy to get wrong, by package.
   never in `App`: read there, every frame re-renders the whole page (`apps/full.test.tsx`
   checks). `App` selects small values (`useShallow`). `useNow` is
   one shared timer per interval.
-- The tabs are grouped by exchange (`core/lib/tabs.ts`): NSE has the indices (NIFTY);
-  MCX has one tab per contract (`GOLD`,
-  `GOLDM`, `SILVER`, `SILVERM`, `METAL_TABS` in `modules/bullion/store.ts`). Each exchange's label
-  hides or shows its tabs (`tradedisha.hiddenExchanges`, display only). Shares have one tab for them
-  all (`SHARES`, shown as "NSE shares": `tabLabels`), without the signal, bias, trades and history
-  panels (`MarketContribution.absent`). `selectedIndex`
-  is any of those ids, and the metals are not in `instruments`; code keyed by the selected
-  index must allow for it. A bullion tab shows only while its data exists. The main-column
-  panels show the **focus** (`core/App.tsx`): the selected tab's index or metal; bias, signals
-  and gates are keyed by that name.
+- The tabs are grouped by exchange (`core/lib/tabs.ts`): NSE has the indices (NIFTY) and the
+  shares' one tab (`SHARES`, shown as "Equity": `tabLabels`); markets that name the same
+  `exchange` share a group; MCX has one tab per contract (`GOLD`, `GOLDM`, `SILVER`, `SILVERM`,
+  `METAL_TABS` in `modules/bullion/store.ts`). Each exchange's label hides or shows its tabs
+  (`tradedisha.hiddenExchanges`, display only). The shares' tab is without the signal, bias,
+  trades and history panels (`MarketContribution.absent`). `selectedIndex` is any of those ids,
+  and the metals are not in `instruments`; code keyed by the selected index must allow for it.
+  A bullion tab shows only while its data exists. The main-column panels show the **focus**
+  (`core/App.tsx`): the selected tab's index or metal; bias, signals and gates are keyed by
+  that name.
 - A waiting signal carries `live` levels (entry, target, stop at the current price); the
   `signal_live` frame refreshes them once a second and never revives an ended signal.
 - `core/api/client.ts` is plain `fetch` for history and mutations; the trades' and the bank's

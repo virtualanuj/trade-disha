@@ -571,6 +571,24 @@ through the app under a profiler, in a throwaway home:
 `core:market/days.py`, `core:api/analysis.py`, `bullion:market/chain.py`; spec §13.3; plan.md,
 Milestone E129.
 
+### 130. The shares' tab, Equity, under NSE (29/12/2026)
+
+**Asked:** does it make sense to rename shares to equity, and to house them in the NSE tabs?
+
+**Decided with the owner:** the group Shares, with its one tab "NSE shares", goes. The tab is
+"Equity", in the group NSE beside NIFTY. Only the dashboard's tab is renamed: the Trade page's
+Shares view, the bank's filter and wording such as "Shares held" stay, as do the code, the tables
+and the app's name (`shares`).
+
+**The builder's calls:**
+- The NSE label hides NIFTY and Equity together; the shares can no longer be hidden alone. An app
+  with NSE and shares but no MCX has one group, which cannot be hidden.
+- A browser that had the group Shares hidden shows the tab again.
+- The browser's title says "TradeDisha · Equity", where it said the tab's id.
+
+**Built:** `core/lib/tabs.ts`, `core/App.tsx`, `modules/shares/module.ts`; spec §11.2 and §32.3;
+plan.md, Milestone E130.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build

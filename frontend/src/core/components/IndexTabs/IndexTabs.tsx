@@ -15,7 +15,7 @@ interface Props {
 const collapsedOf = (g: TabGroup | ShownGroup): boolean => 'collapsed' in g && g.collapsed
 
 /**
- * The dashboard's tabs grouped by exchange: NSE (indices), MCX (metals).
+ * The dashboard's tabs grouped by exchange: NSE (indices, shares), MCX (metals).
  * With `onToggle`, an exchange's label hides its tabs to "NSE ▸ 3" and shows
  * them again; display only, the data and signals carry on.
  */

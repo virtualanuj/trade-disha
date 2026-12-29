@@ -3,15 +3,16 @@ export interface Tab {
   label: string
 }
 
-/** One exchange's tabs on the dashboard: a market module's (NSE, MCX). */
+/** One exchange's tabs on the dashboard: those of every market on it (NSE, MCX). */
 export interface TabGroup {
   exchange: Exchange
   tabs: Tab[]
 }
 
 /**
- * Each market's tab ids under its exchange, in the app's order (NSE: the indices; MCX: one
- * tab per contract loaded; Shares: one tab for them all). A group with no tabs is left out.
+ * Each market's tab ids under its exchange, in the app's order (NSE: the indices, then one tab
+ * for all the shares; MCX: one tab per contract loaded). Markets on one exchange share a group,
+ * at the first one's place. A group with no tabs is left out.
  */
 export function tabGroups(
   markets: readonly {
@@ -21,17 +22,23 @@ export function tabGroups(
     labels?: Readonly<Record<string, string>> | undefined
   }[],
 ): TabGroup[] {
-  return markets
-    .filter((m) => m.tabs.length > 0)
-    .map((m) => ({
-      exchange: m.exchange,
-      tabs: m.tabs.map((id) => ({ id, label: m.labels?.[id] ?? id })),
-    }))
+  const groups = new Map<Exchange, Tab[]>()
+  for (const m of markets) {
+    if (m.tabs.length === 0) continue
+    const tabs = m.tabs.map((id) => ({ id, label: m.labels?.[id] ?? id }))
+    groups.set(m.exchange, [...(groups.get(m.exchange) ?? []), ...tabs])
+  }
+  return [...groups].map(([exchange, tabs]) => ({ exchange, tabs }))
 }
 
 /** Every tab's id, in order: what the rates strip may open. */
 export function tabIds(groups: TabGroup[]): string[] {
   return groups.flatMap((g) => g.tabs.map((t) => t.id))
+}
+
+/** One tab's name on the bar; null when no market offers it. */
+export function tabLabel(groups: TabGroup[], id: string): string | null {
+  return groups.flatMap((g) => g.tabs).find((t) => t.id === id)?.label ?? null
 }
 
 /** an exchange's name as its market module gives it ('NSE', 'MCX') */

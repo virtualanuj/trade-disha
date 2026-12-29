@@ -11,7 +11,7 @@ export interface Shown {
   /** the module's page shown, and the hash it was opened on; none on the dashboard */
   page: PageEntry | undefined
   hash: string
-  /** the dashboard's open tab; null while no market has one */
+  /** the dashboard's open tab, by its name on the bar; null while no market has one */
   tab: string | null
 }
 

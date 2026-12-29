@@ -103,7 +103,7 @@ that read it. What follows is the full app.
   - Bank statement: every movement of money, with the cash and the balance after it.
   - Every trade has a chart: its price from entry to exit with its levels and hints, the
     underlying alongside, and the market's bias along the top.
-- **Screen:** tabs in groups, NSE (NIFTY), shares (NSE shares) and MCX (GOLD, GOLDM, SILVER,
+- **Screen:** tabs in groups, NSE (NIFTY and Equity, the shares) and MCX (GOLD, GOLDM, SILVER,
   SILVERM), each hidden or shown from its label; panels that resize, minimise and re-order; dark
   and light themes; DD/MM/YYYY dates.
   - The top bar has the market and feed status, the open tab's prices (marked at the day's

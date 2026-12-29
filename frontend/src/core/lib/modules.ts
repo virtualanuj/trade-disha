@@ -112,7 +112,7 @@ export interface RatesPartProps {
 
 /** A market with tabs on the dashboard: what it shows when one of its tabs is open. */
 export interface MarketContribution {
-  /** the exchange its tabs are grouped under ('NSE', 'MCX') */
+  /** the exchange its tabs are grouped under ('NSE', 'MCX'), with any other market's on it */
   exchange: string
   /** its tabs' names where they are not their ids */
   tabLabels?: Readonly<Record<string, string>>

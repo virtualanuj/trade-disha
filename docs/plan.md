@@ -4428,6 +4428,18 @@ refresh, and in the chain only the strikes that moved.
 **Demo:** after a release, Admin → Latency in NSE's hours: the loop's lag (p95) against 10 to
 24 ms on 28/12/2026.
 
+## Milestone E130 — The shares' tab, Equity, under NSE (29/12/2026, enhancement 130)
+
+**Goal:** the dashboard's tabs grouped by exchange alone: NSE with NIFTY and Equity, then MCX.
+
+- **One group per exchange** (`core/lib/tabs.ts:tabGroups`; spec §11.2): markets that name the same
+  exchange share its group. The shares module names NSE, and its tab Equity.
+- The browser's title takes the tab's name on the bar (`tabLabel`), not its id.
+- **Tests:** two markets on one exchange, side by side and not; the shares hidden with NIFTY, and
+  the open tab moved to MCX; the title.
+
+**Demo:** `make try`: NSE shows NIFTY and Equity; its label hides both.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

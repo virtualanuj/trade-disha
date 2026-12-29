@@ -5,7 +5,7 @@ describe('the full app’s modules and connectors', () => {
   it('lists the markets, features and connectors in the backend’s order', () => {
     expect(APP.modules.map((m) => m.name)).toEqual(['nse', 'shares', 'bullion', 'macro', 'trade'])
     expect(APP.connectors.map((c) => c.name)).toEqual(['upstox', 'ctrader', 'coinbase'])
-    expect(marketsOf(APP.modules).map((m) => m.exchange)).toEqual(['NSE', 'Shares', 'MCX'])
+    expect(marketsOf(APP.modules).map((m) => m.exchange)).toEqual(['NSE', 'NSE', 'MCX'])
   })
 })
 

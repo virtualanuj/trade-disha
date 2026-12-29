@@ -20,9 +20,9 @@ function applyList(p: SharesOut, settle: boolean) {
 }
 
 /**
- * The shares module (the backend's `tradedisha.shares`): one tab for every share, with the
- * list and its search on the right and one share open on the left. Shares have no signals
- * and no bias, so the tab has none of those panels.
+ * The shares module (the backend's `tradedisha.shares`): one tab for every share, Equity
+ * beside NSE's indices, with the list and its search on the right and one share open on the
+ * left. Shares have no signals and no bias, so the tab has none of those panels.
  */
 export const SHARES: FrontendModule = {
   name: 'shares',
@@ -42,8 +42,8 @@ export const SHARES: FrontendModule = {
     share_list: line((f: ShareListFrame) => `${String(f.payload.shares.length)} shares listed`),
   },
   market: {
-    exchange: 'Shares',
-    tabLabels: { [SHARES_TAB]: 'NSE shares' },
+    exchange: 'NSE',
+    tabLabels: { [SHARES_TAB]: 'Equity' },
     absent: ['signal', 'bias', 'trades', 'history'],
     claims: (name) => name === SHARES_TAB,
     markets: [],

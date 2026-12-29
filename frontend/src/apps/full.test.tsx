@@ -98,7 +98,7 @@ describe('App', () => {
     expect(chartRenders()).toBe(before)
     expect(FakeSocket.made).toEqual([]) // NIFTY is open: no share has a socket
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Shares NSE shares' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'NSE Equity' }))
     expect(screen.queryByTestId('panel-signal')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'NSE NIFTY' }))
     expect(latest().closed).toBe(true) // the share's went with its tab
@@ -110,9 +110,14 @@ describe('App', () => {
     load({
       parameters: { version: 1, tag: 'x', created_ts: 0, params: {}, sections: [] },
       bullion: { metals: [makeMetal({ metal: 'SILVER' })], ratio: null },
+      shares: makeShares(),
     })
     render(<App app={APP} />)
     expect(document.title).toBe('TradeDisha · NIFTY')
+    act(() => {
+      useMarketStore.getState().selectIndex('SHARES')
+    })
+    expect(document.title).toBe('TradeDisha · Equity') // the tab's name, not its id
     act(() => {
       useMarketStore.getState().selectIndex('SILVER')
     })
@@ -560,6 +565,19 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show the NSE tabs (1)' }))
     expect(screen.getByRole('tab', { name: 'NSE NIFTY' })).toBeInTheDocument()
     expect(screen.getByTestId('rate-NIFTY')).toBeInTheDocument()
+    localStorage.removeItem('tradedisha.hiddenExchanges')
+  })
+
+  it('hides the shares with the NSE tabs, and moves off them to MCX', () => {
+    localStorage.removeItem('tradedisha.hiddenExchanges')
+    load({ shares: makeShares(), bullion: { metals: [makeMetal()], ratio: null } })
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'NSE Equity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the NSE tabs' }))
+    expect(screen.queryByRole('tab', { name: 'NSE Equity' })).not.toBeInTheDocument()
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+    fireEvent.click(screen.getByRole('button', { name: 'Show the NSE tabs (2)' }))
+    expect(screen.getByRole('tab', { name: 'NSE Equity' })).toBeInTheDocument()
     localStorage.removeItem('tradedisha.hiddenExchanges')
   })
 

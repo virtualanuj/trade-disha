@@ -39,6 +39,8 @@ No release places a real order: there is no order code in TradeDisha.
 
 ### Changed
 
+- The shares' tab is "Equity", under NSE beside NIFTY, in place of a group of its own. The NSE label
+  hides or shows both.
 - The app refuses to open a database that a later build has upgraded.
 - Admin → Data is Admin → Live Feeds, with the live prices alone; its own tab is `#feeds` (`#data`
   still opens it).

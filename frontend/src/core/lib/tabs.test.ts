@@ -38,6 +38,30 @@ describe('tabGroups', () => {
       },
     ])
   })
+
+  it('puts two markets of one exchange in one group, at the first one’s place', () => {
+    const shares = { exchange: 'NSE', tabs: ['SHARES'], labels: { SHARES: 'Equity' } }
+    const joined = [
+      {
+        exchange: 'NSE',
+        tabs: [
+          { id: 'NIFTY', label: 'NIFTY' },
+          { id: 'FINNIFTY', label: 'FINNIFTY' },
+          { id: 'SHARES', label: 'Equity' },
+        ],
+      },
+      {
+        exchange: 'MCX',
+        tabs: [
+          { id: 'GOLD', label: 'GOLD' },
+          { id: 'SILVER', label: 'SILVER' },
+        ],
+      },
+    ]
+    expect(tabGroups([TWO[0], shares, TWO[1]])).toEqual(joined)
+    expect(tabGroups([TWO[0], TWO[1], shares])).toEqual(joined) // not side by side
+    expect(tabGroups([...TWO, { ...shares, tabs: [] }])).toEqual(tabGroups(TWO))
+  })
 })
 
 describe('hiding an exchange’s tabs', () => {
