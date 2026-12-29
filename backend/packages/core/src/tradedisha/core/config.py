@@ -158,6 +158,10 @@ class CoreSettings(BaseSettings):
     replay_from: time | None = None
     """The IST time from which a replay keeps its speed (HH:MM); the hours before it are
     played as fast as possible, every tick of them. Unset, the whole day is at its speed."""
+    replay_follow: Path | None = None
+    """A database another app is recording into, for a replay of today that goes on: what is
+    recorded is played flat out, then each tick as it is written. It is only read, and has to
+    be on this machine."""
     replay_drop: list[str] = []
     """Fault injection: IST time ranges whose ticks a replay withholds, e.g.
     ["10:05:00-10:07:30"]."""

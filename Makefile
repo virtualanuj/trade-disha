@@ -31,30 +31,31 @@ dev:            ## run both (backend in background; it stops when the frontend d
 
 try:            ## uncommitted code from source in a throwaway home, page on :5174, no build: DAY=2026-12-24 replays that day
                 ## (APP=, SPEED=; FROM=11:00 gets there flat out); without DAY the synthetic feed;
-                ## BOOKS=1 with the live app's trades, bank and parameters
-	@$(APP_ENV)DAY='$(DAY)' SPEED='$(SPEED)' FROM='$(FROM)' BOOKS='$(BOOKS)' ./scripts/try.sh
+                ## BOOKS=1 with the live app's trades, bank and parameters; LIVE=1 beside the live
+                ## app on its prices, read from its recording
+	@$(APP_ENV)LIVE='$(LIVE)' DAY='$(DAY)' SPEED='$(SPEED)' FROM='$(FROM)' BOOKS='$(BOOKS)' ./scripts/try.sh
 
 # The live app on this Mac (docs/deploy.md, Part 5): its home is LIVE_HOME, apart from the repository
 LIVE_HOME ?= $(HOME)/apps/tradedisha
-LIVE = TRADEDISHA_HOME='$(LIVE_HOME)' YES='$(YES)' ./deploy/mac/live.sh
+LIVE_SH = TRADEDISHA_HOME='$(LIVE_HOME)' YES='$(YES)' ./deploy/mac/live.sh
 
 release:        ## put a commit on the live app (COMMIT=, default HEAD; APP= to change the app too)
-	@$(LIVE) release '$(or $(COMMIT),HEAD)' $(if $(APP),'$(APP)')
+	@$(LIVE_SH) release '$(or $(COMMIT),HEAD)' $(if $(APP),'$(APP)')
 
 live-app:       ## switch the live app to another app at the commit that runs (APP=nse, full, ...)
-	@$(LIVE) app '$(or $(APP),$(error APP=full, nse, shares, bullion or a list))'
+	@$(LIVE_SH) app '$(or $(APP),$(error APP=full, nse, shares, bullion or a list))'
 
 rollback:       ## the live app back to the release before (TO=<release> a named one)
-	@$(LIVE) rollback $(TO)
+	@$(LIVE_SH) rollback $(TO)
 
 releases:       ## the live app's releases, and which runs
-	@$(LIVE) list
+	@$(LIVE_SH) list
 
 live-check:     ## do what the page asked for and look for updates now (the updater does it every 5 minutes)
-	@$(LIVE) tick
+	@$(LIVE_SH) tick
 
 live-status live-logs live-start live-stop live-install:  ## the live app: what runs, its console, start, stop, the service
-	@$(LIVE) $(subst live-,,$@)
+	@$(LIVE_SH) $(subst live-,,$@)
 
 build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, run.sh)
 	./scripts/build.sh '$(APP)'

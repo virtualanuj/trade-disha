@@ -13,7 +13,6 @@ from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bias_common import BiasStore
 from tradedisha.core.engine.trading import TradeSource
-from tradedisha.core.store.ticks import TickStore
 from tradedisha.trade.api.trades import HintChangeOut, PaperTradeOut, find_trade, trade_out
 from tradedisha.trade.paper_trade import PaperTrade
 from tradedisha.trade.trade_store import PaperTradeStore
@@ -91,14 +90,12 @@ async def trade_path(trade_id: str, state: State) -> TradePathOut:
     end = now if t.exit_ts is None else min(t.exit_ts + PATH_PAD_MS, max(now, t.exit_ts))
     step = path_step(end - start)
     source = _source(state, t)
-    points = TickStore(state.conn, table=source.table).price_path(
-        t.instrument_key, start, end, step
-    )
+    points = s.recorded_ticks(source.table).price_path(t.instrument_key, start, end, step)
     under = source.underlying
     underlying = None
     if under is not None:
         name, key, utable = under
-        rows = TickStore(state.conn, table=utable).price_path(key, start, end, step)
+        rows = s.recorded_ticks(utable).price_path(key, start, end, step)
         underlying = UnderlyingOut(name=name, key=key, points=_points(rows))
     return TradePathOut(
         trade=trade_out(state, t),

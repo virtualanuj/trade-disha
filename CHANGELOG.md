@@ -51,7 +51,8 @@ No release places a real order: there is no order code in TradeDisha.
 - A backup of the books put back without the recorded file beside it (a lost disk) starts the app: the
   recorded tables are made again, empty. It stopped at "no such table" before.
 - `make try` takes `FROM=11:00` (the hours before are replayed flat out) and `BOOKS=1` (your trades,
-  bank, signals and parameters, without a login). A change to the Python code during a replay plays
+  bank, signals and parameters, without a login). `LIVE=1` runs beside the live app on its prices, read
+  from what it records, with no connection or login of its own. A change to the Python code during a replay plays
   the day again from a clean start; its signals and trades were there twice before.
 
 **Speed**

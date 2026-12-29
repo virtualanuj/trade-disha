@@ -8,6 +8,9 @@
 #   BOOKS=1                              with the trades, the bank, the signals and the parameters
 #                                        of that home (no login); in a replay, as they were
 #                                        before its day (from the daily backups)
+#   LIVE=1                               beside the live app, on its prices: a replay of today
+#                                        that goes on as that app records it, with the books
+#                                        as they were before today. Its files are only read.
 #   APP=nse SPEED=20 PORT=8011 PAGE=5174 the app, the replay's speed, the backend's port and
 #                                        the page's
 #
@@ -24,6 +27,14 @@ from_db="${RECORDED_DB:-$from_home/data/live.sqlite}"
 port="${PORT:-8011}"
 page="${PAGE:-5174}"
 app="${APP:-${TRADEDISHA_APP:-full}}"
+if [[ "${LIVE:-}" == 1 ]]; then
+    [[ -z "${DAY:-}${FROM:-}${SPEED:-}" ]] ||
+        { echo "LIVE is today as it goes on: without DAY, FROM or SPEED" >&2; exit 1; }
+    DAY="$(TZ=Asia/Kolkata date +%F)" BOOKS=1
+    [[ -f "$from_db" ]] || { echo "no live database at $from_db" >&2; exit 1; }
+    compgen -G "$(dirname "$from_db")/*instruments-$DAY.json.gz" >/dev/null ||
+        { echo "the live app has no instrument file of $DAY yet: start it first" >&2; exit 1; }
+fi
 if [[ -n "${FROM:-}" ]]; then
     [[ -n "${DAY:-}" ]] || { echo "FROM is a replay's: give its DAY too" >&2; exit 1; }
     [[ "$FROM" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] ||
@@ -56,7 +67,7 @@ fi
 run=(tradedisha)
 if [[ -n "${DAY:-}" ]]; then
     days="${from_db%.sqlite}.days"
-    [[ -f "$days/ticks/$DAY.parquet" || -f "$days/bullion_ticks/$DAY.parquet" ]] ||
+    [[ "${LIVE:-}" == 1 || -f "$days/ticks/$DAY.parquet" || -f "$days/bullion_ticks/$DAY.parquet" ]] ||
         { echo "no day file of $DAY under $days (today's is moved tomorrow)" >&2; exit 1; }
     for table in ticks bullion_ticks; do # shares' are many times the size: REPLAY_SHARES=1
         if [[ -f "$days/$table/$DAY.parquet" ]]; then
@@ -69,7 +80,12 @@ if [[ -n "${DAY:-}" ]]; then
         cp -c "$days/share_ticks/$DAY.parquet" "$home/data/try.days/share_ticks/"
         export TRADEDISHA_REPLAY_SHARES=true
     fi
-    for f in "$(dirname "$from_db")"/*instruments-"$DAY".json.gz; do
+    if [[ "${LIVE:-}" == 1 ]]; then
+        export TRADEDISHA_REPLAY_FOLLOW="$from_db"
+        [[ "$app" == full ]] && export TRADEDISHA_REPLAY_BULLION=true
+        [[ "${REPLAY_SHARES:-}" == 1 ]] && export TRADEDISHA_REPLAY_SHARES=true
+    fi
+    for f in "$(dirname "$from_db")"/*-"$DAY".json.gz; do # instruments, and the shares' margins
         [[ -f "$f" ]] && cp -c "$f" "$home/data/"
     done
     # what the day's votes read beside its ticks: GIFT Nifty, FII and DII, the market's days
@@ -116,5 +132,6 @@ done
 curl -sf -X POST "http://127.0.0.1:$port/api/disclaimer/accept" \
     -H 'content-type: application/json' -d '{"accepted":true}' >/dev/null
 [[ -n "${FROM:-}" ]] && echo "-- $DAY is played flat out to $FROM, then at ${SPEED:-10}x"
+[[ "${LIVE:-}" == 1 ]] && echo "-- today is caught up flat out, then goes on with the live app's prices"
 echo "-- $app from source: http://localhost:$page (backend on $port, home $home)"
 cd "$root/frontend" && npx vite --port "$page" --strictPort

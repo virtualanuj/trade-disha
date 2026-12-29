@@ -123,6 +123,60 @@ async def test_replay_plays_flat_out_to_its_first_minute_and_then_at_its_speed(
     assert waits == [3.0, 6.0]  # half a minute from 09:17:30, then a whole one, at 10x
 
 
+async def test_a_followed_day_goes_on_as_it_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = connect(":memory:")
+    ticks, side = TickStore(conn), TickStore(conn, table="bullion_ticks")
+    t0 = ist_ms(TODAY, 9, 15)
+
+    def recorded(store: TickStore, at: int, ltp: float) -> None:
+        store.add(Tick(key="A", ts=t0 + at, ltp=ltp))
+        store.flush()
+
+    recorded(ticks, 0, 1.0)
+    recorded(ticks, 60_000, 2.0)
+    wall = [t0 + 120_000]
+    turns = 0
+
+    async def turn(seconds: float) -> None:
+        """Between two reads: what the other app records meanwhile."""
+        nonlocal turns
+        if seconds == 0:
+            return
+        turns += 1
+        wall[0] += 1_000
+        if turns == 1:
+            recorded(side, 121_500, 5.0)
+            recorded(ticks, 121_000, 4.0)
+        elif turns == 6:
+            await p.close()
+
+    monkeypatch.setattr("tradedisha.core.feed.replay.asyncio.sleep", turn)
+    monkeypatch.setattr("tradedisha.core.feed.replay.epoch_ms_now", lambda: wall[0])
+    clock = DrivenClock(datetime(2026, 11, 12, 8, 0, tzinfo=IST))
+    p = ReplayProvider([ticks, side], TODAY, speed=1, clock=clock, follow=True)
+    out: list[float] = []
+    times: list[datetime] = []
+    async for t in p.ticks():
+        if t.ltp == 1.0:  # recorded while the morning is played
+            recorded(ticks, 119_000, 3.0)
+        out.append(t.ltp)
+        times.append(clock())
+    times.append(clock())
+
+    assert out == [1.0, 2.0, 3.0, 4.0, 5.0]  # each once, both tables by time
+    assert times == sorted(times)
+    assert times[-1] > times[-2]  # it goes on while no tick comes
+
+
+async def test_a_followed_day_ends_with_the_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = TickStore(connect(":memory:"))
+    monkeypatch.setattr(
+        "tradedisha.core.feed.replay.epoch_ms_now", lambda: ist_ms(TODAY, 23, 59) + 61_000
+    )
+    p = ReplayProvider([store], TODAY, follow=True)
+    assert [t async for t in p.ticks()] == []
+
+
 async def test_replay_filters_to_subscribed_keys() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)

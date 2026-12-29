@@ -32,7 +32,9 @@ make try        # see a change in the browser: the app from source in a throwawa
                 # on :5174, nothing built. DAY=2026-12-24 replays that day, cloned from the live
                 # home (read only); APP=, SPEED=, FROM=11:00 (the hours before it flat
                 # out), BOOKS=1 (the live trades, bank and parameters, no login; in a replay the
-                # last backup before its day). Ctrl-C removes the home
+                # last backup before its day). LIVE=1: beside the live app on its prices, today
+                # replayed and going on from its recording, which is only read; REPLAY_SHARES=1
+                # adds the shares. Ctrl-C removes the home
                 # (uncommitted code runs with try, dev and start; only a release needs a commit)
 make release    # put HEAD on the owner's live app (COMMIT=, APP= to change the app): built from the
                 # commit in a worktree, backed up, switched, restarted; rollback, releases,

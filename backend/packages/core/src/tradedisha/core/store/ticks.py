@@ -150,6 +150,9 @@ class TickStore:
             f"INSERT INTO {table} ({', '.join(self._cols)})"
             f" VALUES ({', '.join('?' * len(self._cols))})"
         )
+        # the columns the file has: another app's, of an earlier build, can lack the newest
+        there = {str(r[0]) for r in conn.execute("SELECT name FROM pragma_table_info(?)", (table,))}
+        self._here = tuple(c for c in self._cols if c in there) if there else self._cols
         self._batch_size = batch_size
         self._buffer: list[tuple[object, ...]] = []
         # what this table stores only on a change, and each key's last stored values
@@ -228,9 +231,11 @@ class TickStore:
         sql += " ORDER BY ts, rowid"
         return [self._to_tick(r) for r in self._conn.execute(sql, params)]
 
-    def iter_day(self, day: date, keys: Sequence[str] | None = None) -> Iterator[Tick]:
+    def iter_day(
+        self, day: date, keys: Sequence[str] | None = None, *, upto: int | None = None
+    ) -> Iterator[Tick]:
         """`read_day`'s ticks a few seconds at a time: the caller holds only those in memory,
-        and no read is left open on the database it writes to."""
+        and no read is left open on the database it writes to. `upto`: as `iter_key`'s."""
         only = "" if keys is None else f" AND key IN ({','.join('?' * len(keys))})"
         picked = list(keys or [])
         if self._days.has(day):
@@ -241,13 +246,18 @@ class TickStore:
                 yield from [self._to_tick(dict(zip(cols, r, strict=True))) for r in chunk]
             return
         start, end = day_bounds_ms(day)
+        if upto is not None:
+            only += " AND rowid <= ?"
+            picked_too: list[object] = [*picked, upto]
+        else:
+            picked_too = [*picked]
         sql = f"SELECT * FROM {self._table} WHERE ts >= ? AND ts < ?{only} ORDER BY ts, rowid"
         lo, last = self._conn.execute(
             f"SELECT MIN(ts), MAX(ts) FROM {self._table} WHERE ts >= ? AND ts < ?", (start, end)
         ).fetchone()
         while lo is not None and lo <= last:
             hi = min(lo + READ_SPAN_MS, end)
-            rows = self._conn.execute(sql, (lo, hi, *picked)).fetchall()
+            rows = self._conn.execute(sql, (lo, hi, *picked_too)).fetchall()
             yield from [self._to_tick(r) for r in rows]
             lo = hi
 
@@ -266,7 +276,7 @@ class TickStore:
             for t in self.iter_day(day, [key]) if whole else self._share_key(day, key, upto):
                 yield t if picked is None else _only(t, picked)
             return
-        have = set(self._cols) if cols is None else {*ALWAYS, *cols} & set(self._cols)
+        have = set(self._here) if cols is None else {*ALWAYS, *cols} & set(self._here)
         fields_ = ", ".join(f if f in have else "NULL" for f in TICK_FIELDS)
         start, end = day_bounds_ms(day)
         sql = f"SELECT {fields_} FROM {self._table} WHERE key = ? AND ts >= ? AND ts < ?"
@@ -300,6 +310,21 @@ class TickStore:
         later, beside the app as it records, is what was here at this moment. 0 with none."""
         row = self._conn.execute(f"SELECT MAX(rowid) FROM {self._table}").fetchone()
         return int(row[0] or 0)
+
+    def read_new(self, day: date, after: int) -> tuple[list[Tick], int]:
+        """The day's ticks recorded after a `mark()`, in the order they were recorded, and the
+        mark to go on from: for reading beside the app that records them. A table emptied
+        meanwhile (the morning's move) counts its rows from 1 again, and is read from there."""
+        top = self.mark()
+        if top == after:
+            return [], after
+        start, end = day_bounds_ms(day)
+        rows = self._conn.execute(
+            f"SELECT * FROM {self._table} WHERE rowid > ? AND rowid <= ?"
+            " AND +ts >= ? AND +ts < ? ORDER BY rowid",  # by the row numbers, not the ts index
+            (after if top > after else 0, top, start, end),
+        ).fetchall()
+        return [self._to_tick(r) for r in rows], top
 
     def minute_ends(self, keys: Sequence[str], start_ms: int, end_ms: int) -> list[Tick]:
         """Each key's last tick of each minute in [start_ms, end_ms), by time: all that a
@@ -423,6 +448,13 @@ class TickStore:
         ).fetchone()
         return self._to_tick(row) if row is not None else None
 
+    def last_before(self, day: date, key: str) -> Tick | None:
+        """An instrument's last tick on the newest earlier day that has one."""
+        for earlier in self.recorded_days():
+            if earlier < day and (ticks := self.read_day(earlier, [key])):
+                return ticks[-1]
+        return None
+
     def price_path(
         self, key: str, start_ms: int, end_ms: int, step_ms: int
     ) -> list[tuple[int, float]]:
@@ -498,7 +530,7 @@ class TickStore:
         return out
 
     def _to_tick(self, r: sqlite3.Row | Mapping[str, Any]) -> Tick:
-        row = {c: r[c] for c in self._cols}
+        row = {c: r[c] for c in self._here}
         if self._table == "share_ticks":
             row["depth"] = unpack_book(row["depth"])
             row.update(book_quote(row["depth"]))

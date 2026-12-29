@@ -382,3 +382,61 @@ def test_a_share_with_no_book_reads_back_without_one() -> None:
 )
 def test_each_segments_ticks_have_a_table(key: str, table: TickTable) -> None:
     assert table_for(key) == table
+
+
+def test_a_days_rows_go_on_from_a_mark_without_one_missed_or_twice() -> None:
+    conn = connect(":memory:")
+    store = TickStore(conn)
+    d = date(2026, 11, 12)
+    store.add(Tick(key="A", ts=ist_ms(date(2026, 11, 11), 15), ltp=0.5))  # the day before
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 15, 1), ltp=1.0))
+    store.flush()
+    mark = store.mark()
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 15, 2), ltp=2.0))
+    store.add(Tick(key="B", ts=ist_ms(d, 9, 15, 0), ltp=3.0))  # late, and still new
+    store.flush()
+
+    assert [t.ltp for t in store.iter_day(d, upto=mark)] == [1.0]
+    new, mark = store.read_new(d, mark)
+    assert [t.ltp for t in new] == [2.0, 3.0]
+    assert store.read_new(d, mark) == ([], mark)
+
+    # the morning's move empties the table, and SQLite counts its rows from 1 again
+    conn.execute("DELETE FROM ticks")
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 16), ltp=4.0))
+    store.flush()
+    assert store.mark() < mark
+    assert [t.ltp for t in store.read_new(d, mark)[0]] == [4.0]
+
+
+@pytest.mark.parametrize("table", ["ticks", "share_ticks"])
+def test_a_column_the_file_has_not_got_yet_reads_as_none(table: TickTable) -> None:
+    """The file of an app of an earlier build, read by this one (`replay_follow`)."""
+    conn = connect(":memory:")
+    lacks = "rho" if table == "ticks" else "ref_price"
+    store = TickStore(conn, table=table)
+    d = date(2026, 11, 12)
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 15), ltp=1.0, volume=7))
+    store.flush()
+    conn.execute(f"ALTER TABLE {table} DROP COLUMN {lacks}")
+
+    earlier = TickStore(conn, table=table)
+
+    for got in (
+        earlier.read_day(d),
+        list(earlier.iter_key(d, "A")),
+        earlier.read_new(d, 0)[0],
+    ):
+        assert [(t.ltp, t.volume, getattr(t, lacks)) for t in got] == [(1.0, 7, None)]
+
+
+def test_the_last_tick_from_before_a_moment() -> None:
+    store = TickStore(connect(":memory:"))
+    d = date(2026, 11, 12)
+    store.add(Tick(key="A", ts=ist_ms(date(2026, 11, 10), 15, 29), ltp=1.0))
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 15), ltp=2.0))
+    store.flush()
+    before = store.last_before(d, "A")
+    assert before is not None
+    assert before.ltp == 1.0  # of the last day that has one, not the day's own
+    assert store.last_before(d, "B") is None

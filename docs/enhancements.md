@@ -615,6 +615,26 @@ later in item 122), and a trial can have the live app's books.
 **Built:** `scripts/try.sh`, `core:tools/copy_books.py`, `core:feed/replay.py`, `core:store/db.py`,
 `core:store/backup.py`; spec §6.3 and §9.3; plan.md, Milestone E131.
 
+### 132. A trial beside the live app, on its prices (29/12/2026)
+
+**Asked:** can unreleased code be used with the live database, read only?
+
+**Decided with the owner:** not on the live files themselves, as the app writes from its first second.
+The owner's idea: the books are a copy, and the trial reads the live feed's recording, read only, as
+the live app writes it. So it takes no second connection from the two Upstox allows, and has no login.
+A change to the tables is no obstacle: it is made in the copy.
+
+**The builder's calls:**
+- It is a replay of today that goes on, so the new code works out the whole day's bias and signals.
+- The books are the last backup's from before today, or today's signals and trades would be there
+  twice. Trades made in the live app today are not in it.
+- The shares are left out unless `REPLAY_SHARES=1`: each change to the Python code plays the day again.
+- Prices are about a second behind, for what the live app streams; no headlines. After an outage the
+  trial has the gap that the live app filled over REST, so its signals can differ.
+
+**Built:** `core:feed/replay.py`, `core:store/ticks.py`, `core:market/session.py`, `scripts/try.sh`;
+spec §6.3; plan.md, Milestone E132.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build

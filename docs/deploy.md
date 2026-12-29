@@ -440,9 +440,12 @@ the live app runs commits GitHub's `main` lacks, no upgrade is offered even if G
   day's files into a throwaway home (a clone takes no space on this disk) and runs the app from source:
   no bundle, no page build. `FROM=11:00` plays the hours before flat out; `BOOKS=1` copies the live
   app's trades, bank, signals and parameters in too, without a login (in a replay, from the last
-  backup before its day). The tools that read recordings take `--db ~/apps/tradedisha/data/live.sqlite`.
+  backup before its day). `make try LIVE=1` runs beside the live app on its prices: it reads the
+  ticks that app records, a second later, with the books as they were before today. It opens no
+  connection to a broker and has no login. The tools that read recordings take `--db ~/apps/tradedisha/data/live.sqlite`.
 - **Code not yet committed** runs from the working folder, beside the live app, on the synthetic feed
-  or a replayed day, never the live feed or database: `make try` (a throwaway home, page on 5174),
+  or a replayed day (today's included, as the live app records it), never on the live feed, and it
+  never writes to the live database: `make try` (a throwaway home, page on 5174),
   `make dev` (the repository as home, backend on its `.env`'s port 8001, page on 5173) and
   `make start` (a bundle built from the working folder, on 8001). Only a release needs a commit.
 - **A first move** from a repository that was the home: `deploy/mac/move-home.sh`, with the app stopped.

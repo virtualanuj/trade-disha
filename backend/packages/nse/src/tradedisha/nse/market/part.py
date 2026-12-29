@@ -306,7 +306,10 @@ class NseMarket(MarketPart):
             if recorded is not None:  # a recorded live session: use that day's instruments
                 spots: dict[str, float] = {}
                 for index in s.indices:
-                    first = self.session.tick_store.first_tick(day, _spot_key(recorded, index))
+                    key = _spot_key(recorded, index)
+                    first = self.session.tick_store.first_tick(day, key)
+                    if first is None and self.session.follows:  # before the day's first tick
+                        first = self.session.tick_store.last_before(day, key)
                     if first is not None:
                         spots[index] = first.ltp
                 if len(spots) == len(s.indices):

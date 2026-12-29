@@ -435,7 +435,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `risk_free_rate` | core | 0.065 | for computed delta |
 | `sign_in` | core | false | people sign in (§10.6), for a server; on with no user, the app does not start |
 | `users` | core | none | users to add to the database at the start, name to authenticator key as JSON; `make user-new` writes it (§10.6) |
-| `replay_date`, `replay_speed`, `replay_from`, `replay_drop`, `replay_bullion` | core | latest, 1.0, none, none, false | §6.3, §23.2; the replay reads `replay_bullion` to choose its tables, so it is core's |
+| `replay_date`, `replay_speed`, `replay_from`, `replay_follow`, `replay_drop`, `replay_bullion` | core | latest, 1.0, none, none, none, false | §6.3, §23.2; the replay reads `replay_bullion` to choose its tables, so it is core's |
 | `synthetic_ticks_per_second`, `synthetic_seed`, `synthetic_trend_per_tick` | core | 2.0, none, 0.0 | synthetic feed |
 | `synthetic_mcx` | core | true | the synthetic feed has MCX bullion and the macro contracts too (§6.2); the tests turn it off |
 | `ws_tick_hz`, `ws_chain_hz` | core | 20, 2 | WebSocket throttles (§10.2) |
@@ -1022,6 +1022,15 @@ no one-year range, so those read "—".
   be told to drop (withhold) time ranges (`replay_drop`). With `replay_from` (HH:MM, IST) the hours
   before that time are played flat out and the rest at the replay's speed: every tick is played, so
   the bias, the signals and the trades stand as they did by then.
+  With `replay_follow`, the path of a database another app on the machine is recording into, the
+  replay is of today and goes on: what is recorded is played flat out up to a mark in each table, then
+  the rows after it are read four times a second (`TickStore.read_new`) and played as they come, until
+  the day is over. The clock is then the wall clock's, 1.5 s behind, so that a minute is not closed
+  before its last ticks are read. The session's tick stores are that database's, on a read-only
+  connection (`Session.recorded_ticks`); nothing is written there, and nothing recorded here. A column
+  an earlier build has not made reads as None. Before the day's first index tick, the last price of
+  an earlier day picks the strikes. What the other app put back over REST after an outage is candles,
+  not ticks, so a replay of such a day has its gaps.
 - A replay plays the tables of the app's markets, merged by time: NSE's `ticks`, and the
   side markets' `bullion_ticks` (MCX, currency, crude and the recorded `CT|` spot prices)
   with `replay_bullion`, which the bullion app, having no market on `ticks`, always does

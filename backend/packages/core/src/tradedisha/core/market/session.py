@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import TYPE_CHECKING, cast
 
-from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
+from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.config import CoreSettings, hours_enforced
 from tradedisha.core.connections.connector import (
     EXCHANGE_FEED,
@@ -110,6 +110,18 @@ def parse_drop_ranges(specs: list[str], day: date) -> list[tuple[int, int]]:
     return out
 
 
+def _follow(settings: CoreSettings) -> sqlite3.Connection | None:
+    """A reader's connection to the recording a replay follows (`replay_follow`), which can
+    write nothing there; None without one."""
+    if settings.feed_provider != "replay" or settings.replay_follow is None:
+        return None
+    if not settings.replay_follow.is_file():
+        raise RuntimeError(f"replay_follow: no database at {settings.replay_follow}")
+    conn = read_only(settings.replay_follow)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
 def _default_modules(settings: CoreSettings) -> list[AppModule]:
     """The settings' app's markets (`TRADEDISHA_APP`), for a session built on its own."""
     from tradedisha.core.modules import app_modules, select_app  # noqa: PLC0415
@@ -158,7 +170,9 @@ class Session:
         # The version number of `params()`, when whoever built the session versions them.
         self.config_version: Callable[[], int | None] = lambda: None
         self.tick_bus = TickBus()
-        self.tick_store = TickStore(conn)
+        # what a replay plays may be another app's recording, going on beside this one (§6.3)
+        self._followed = _follow(settings)
+        self.tick_store = TickStore(self._followed or conn)
         self.feed_log = FeedEventLog(conn, settings.app)
         self.prices = LatestPrices()
         self.candle_store = CandleStore(conn)
@@ -364,6 +378,8 @@ class Session:
         self.flush_ticks()
         for part in self.parts:
             part.stop()
+        if self._followed is not None:
+            self._followed.close()
         self.feed_log.write(
             epoch_ms_now(), "session_stop", f"ticks_written={self.tick_store.written}"
         )
@@ -390,19 +406,32 @@ class Session:
     def conn(self) -> sqlite3.Connection:
         return self._conn
 
+    @property
+    def _ticks_conn(self) -> sqlite3.Connection:
+        """Where the recorded ticks are: the followed recording, or the app's own."""
+        return self._conn if self._followed is None else self._followed
+
+    @property
+    def follows(self) -> bool:
+        """A replay of today, going on as another app records it (`replay_follow`)."""
+        return self._followed is not None
+
     def recorded_day(self) -> date:
-        """The day a replay plays: `replay_date` if set, else the latest recorded day in the
+        """The day a replay plays: today by the wall clock when it follows another app's
+        recording; `replay_date` if set, else the latest recorded day in the
         app's first market's table (NSE's `ticks`; `share_ticks` in the shares app,
         `bullion_ticks` in the bullion app).
         Kept in `replay_day` once read."""
         if self.replay_day is None:
-            if self.settings.replay_date:
+            if self.follows:
+                self.replay_day = ms_to_ist(epoch_ms_now()).date()
+            elif self.settings.replay_date:
                 self.replay_day = date.fromisoformat(self.settings.replay_date)
             else:
                 first: TickTable = next(
                     (p.table for p in self.parts if p.table is not None), "ticks"
                 )
-                days = self._store(first).recorded_days()
+                days = self.recorded_ticks(first).recorded_days()
                 if not days:
                     raise RuntimeError("replay requested but no recorded ticks exist")
                 self.replay_day = days[0]
@@ -543,7 +572,8 @@ class Session:
     def uses_side_ticks(self) -> bool:
         return any(p.uses_side_ticks() for p in self.parts)
 
-    def _store(self, table: TickTable) -> TickStore:
+    def recorded_ticks(self, table: TickTable) -> TickStore:
+        """A table's recorded ticks, wherever this session's are."""
         return {
             "ticks": self.tick_store,
             "bullion_ticks": self.bullion_tick_store,
@@ -562,7 +592,7 @@ class Session:
             tables.append("bullion_ticks")
         if any(p.uses_share_ticks() for p in self.parts):
             tables.append("share_ticks")
-        return [self._store(t) for t in tables]
+        return [self.recorded_ticks(t) for t in tables]
 
     def replays_side_markets(self) -> bool:
         """A replay plays the side markets (`bullion_ticks`): with `replay_bullion`, or
@@ -602,6 +632,7 @@ class Session:
                 ),
                 clock=self._driven_clock,
                 drop_ranges=parse_drop_ranges(s.replay_drop, day),
+                follow=self.follows,
             )
         raise RuntimeError(f"no stand-in stream for the {s.feed_provider} feed")
 
@@ -709,7 +740,7 @@ class Session:
     ) -> dict[Interval, CandleBuilder]:
         """In the thread: the keys' recorded ticks, a key at a time, into builders of their
         own. Its own read-only connection, as WAL lets it read beside the app's writes."""
-        conn = read_only(self.settings.db_path)
+        conn = read_only((self.follows and self.settings.replay_follow) or self.settings.db_path)
         try:
             return self.chart.seeded(
                 t
@@ -744,11 +775,11 @@ class Session:
 
     @functools.cached_property
     def bullion_tick_store(self) -> TickStore:
-        return TickStore(self._conn, table="bullion_ticks")
+        return TickStore(self._ticks_conn, table="bullion_ticks")
 
     @functools.cached_property
     def share_tick_store(self) -> TickStore:
-        return TickStore(self._conn, table="share_ticks")
+        return TickStore(self._ticks_conn, table="share_ticks")
 
     @functools.cached_property
     def tick_owners(self) -> TickOwners:

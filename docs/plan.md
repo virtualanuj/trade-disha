@@ -4456,6 +4456,26 @@ refresh, and in the chain only the strikes that moved.
 
 **Demo:** `make try DAY=2026-12-28 FROM=11:00 BOOKS=1`.
 
+## Milestone E132 — A trial beside the live app, on its prices (29/12/2026, enhancement 132)
+
+**Goal:** unreleased code used on live prices and real books, with the live app untouched.
+
+- **A replay that goes on** (`replay_follow`; `core:feed/replay.py`, `TickStore.read_new`; spec §6.3).
+- **`make try LIVE=1`**: today, the last backup's books, the live app's kept files of the day.
+- A trade's chart reads the session's recorded ticks (`Session.recorded_ticks`), wherever they are.
+- **Tests:** rows recorded during the catch-up and after it, once each and by time; the clock never
+  back; the table emptied by the morning's move; a column missing; a whole session following a second
+  database, which refuses a write.
+- **Beside the live app** on 29/12/2026: its prices are 0.3 to 1 s old, as the live app's are 0.3 to
+  0.7 s; GOLD read the same on both pages; no more connections to Upstox. Caught up at 22:12 in 98 s,
+  in 121 s with the shares. That day has few ticks (below): 28/12 whole takes 150 s without them.
+- **The day's signals against the live app's:** NIFTY's four the same. Of the metals' 59, 39 the same
+  to the minute, the rest mostly a minute or two apart. The Mac slept from 10:20 to 19:37, and the live
+  app then fetched the missing candles, which a replay has not got. The votes behind the signals both
+  raised differ by 0.03 at most on average.
+
+**Demo:** `make try LIVE=1` with a market open, beside http://localhost:8000.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).
