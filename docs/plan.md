@@ -1093,3 +1093,19 @@ price (enhancements.md, request 2; spec §30.7, §30.2).
   split done in between, a new ISIN, a close not recorded).
 - **Demo.** Hold a share overnight and correct the holding to a fifth with the rest in cash: Equity →
   Performance stays where it was, where it had fallen by 80 %.
+
+### Milestone 53. The research tools work on the live record as it lies
+
+**Goal.** Every command of `nse:tools/research.py` runs, and it and `nse:tools/score.py` read another
+home's record with nothing copied first (enhancements.md, request 2; spec §20.3).
+
+- `fit` reads the bias parameters through the stored set's sections, says when no day is rebuilt, and
+  prints how often its threshold and the app's are reached.
+- `nse:tools/instrument_files.py`: the folders an instrument file is looked for in. `find_master`,
+  `plan_for` and `pull` take them in order; `score` copies the day's file into its scratch folder.
+- `nse:research/signal_report.py:read_signals` takes the days asked for, so what could not be scored is
+  counted in them alone.
+- **Tests.** `nse:tests/tools/test_research_fit.py`, `test_instrument_files.py`,
+  `test_research_signals.py`; `nse:tests/research/test_pull.py`, `test_signal_report.py`.
+- **Demo.** `score --db ~/apps/tradedisha/data/live.sqlite --days 2026-12-24` prints that day's
+  scorecard, where it said "no signals"; `research fit --train-until 2026-12-05` prints the weights.

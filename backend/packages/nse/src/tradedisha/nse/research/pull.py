@@ -52,12 +52,17 @@ class DayReport:
     note: str = ""
 
 
-def find_master(instruments: InstrumentSource, day: date) -> date | None:
-    """The day whose instrument file serves `day`: its own, else the nearest earlier."""
-    kept = set(instruments.recorded_days("NSE_FO"))
+def find_master(
+    instruments: Sequence[InstrumentSource], day: date
+) -> tuple[date, InstrumentSource] | None:
+    """The day whose instrument file serves `day`, its own, else the nearest earlier, and the
+    first of the sources that has it."""
+    kept = [(src, set(src.recorded_days("NSE_FO"))) for src in instruments]
     for back in range(MASTER_LOOKBACK_DAYS + 1):
-        if day - timedelta(days=back) in kept:
-            return day - timedelta(days=back)
+        on = day - timedelta(days=back)
+        for src, days in kept:
+            if on in days:
+                return on, src
     return None
 
 
@@ -97,22 +102,19 @@ def plan_for(
     store: HistoryStore,
     day: date,
     *,
-    instruments: InstrumentSource,
+    instruments: Sequence[InstrumentSource],
     out_dir: Path,
-    kept: InstrumentSource | None = None,
 ) -> DayPlan | str:
-    """The day's plan from its pulled spot candles, or why there is none. `kept` is the
-    files an earlier pull copied into the research folder: the app's own file for a day
-    goes when that day's ticks are pruned, and the copy still serves. Of the two, the file
-    nearer the day is used, the app's on a tie."""
+    """The day's plan from its pulled spot candles, or why there is none. The app's own file for
+    a day goes when that day's ticks are pruned, so `instruments` ends with the copies earlier
+    pulls kept in the research folder. The file nearest the day is used."""
     spot = store.day_candles(SPOT_KEY, day)
     if not spot:
         return "no spot candles"
-    found = [(find_master(src, day), src) for src in (instruments, kept) if src is not None]
-    masters = [(m, src) for m, src in found if m is not None]
-    if not masters:
+    found = find_master(instruments, day)
+    if found is None:
         return "no instrument master"
-    master, source = max(masters, key=lambda found: found[0])
+    master, source = found
     return plan_day(
         day, source, master, out_dir, spot[0].o, min(c.l for c in spot), max(c.h for c in spot)
     )
@@ -139,10 +141,9 @@ def pull(
     store: HistoryStore,
     days: Sequence[date],
     *,
-    instruments: InstrumentSource,
+    instruments: Sequence[InstrumentSource],
     out_dir: Path,
     today: date,
-    kept: InstrumentSource | None = None,
 ) -> list[DayReport]:
     """Pull every day's contracts into `store`, skipping what is already there; a report
     per day."""
@@ -153,7 +154,7 @@ def pull(
     plans: list[DayPlan] = []
     reports: dict[date, DayReport] = {}
     for day in days:
-        plan = plan_for(store, day, instruments=instruments, out_dir=out_dir, kept=kept)
+        plan = plan_for(store, day, instruments=instruments, out_dir=out_dir)
         if isinstance(plan, str):
             reports[day] = DayReport(day, len(store.day_candles(SPOT_KEY, day)), 0, 0, 0, plan)
         else:

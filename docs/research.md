@@ -350,21 +350,20 @@ research score --split 2026-12-05
   (`data/research/`): `research.sqlite` (the pulled candles), a copy of each day's instrument
   file, `rebuilt/<day>.sqlite` (the last rebuild run, one database a day) and
   `data/research/challenger.json`.
-- **The instrument files come from that data folder too,** not from beside `--db`. A day with
-  no file of its own takes the nearest earlier one, up to ten days back, of that folder or of
-  the copies in the research folder. So before a pull of newer days from a development folder,
-  copy the live app's `data/instruments-<day>.json.gz` into it; without one the day is reported
-  as "no instrument master".
+- **The instrument files are looked for** beside `--db`, where the app that recorded it keeps
+  them, then in the data folder of the settings in force, then among the copies in the research
+  folder. They are only read there. A day with no file of its own takes the nearest earlier one,
+  up to ten days back; with none the day is reported as "no instrument master".
 - **A range that takes in today** is fetched again the next time: today may not have closed.
 - **A trial change** goes on the app's parameters with
   `rebuild --set bias.entry_threshold=0.5`. The name is a group and a field of NIFTY's
   section; a name the section does not have is refused.
-- **`fit` stops with `KeyError: 'bias'`** (checked on 30/12/2026). It reads the app's entry
-  threshold and neutral band from the first rebuilt day's parameters, at the top level of the
-  stored set, and a rebuilt day's set is stored by section, with them under `nse`. The fault is
-  in `nse:tools/research.py:_app_bias_params` and is listed in [future.md](future.md). The
-  challenger of section 1.5 is still in the file its study wrote, and a challenger can be written
-  by hand: `weights` (factor name to weight), `entry_threshold` and `neutral_band`.
+- **`fit` writes over `data/research/challenger.json`,** the challenger of section 1.5: keep a
+  copy of it first. It takes the app's entry threshold and neutral band from the first rebuilt
+  day's parameters, and prints how many minutes its own threshold and the app's are reached in. With
+  few factors the two can be far apart: they are often all at their limit in the same minutes, and no
+  threshold divides those. A challenger can be written by hand too: `weights` (factor name to
+  weight), `entry_threshold` and `neutral_band`.
 
 ---
 
@@ -728,8 +727,8 @@ research signals --rebuilt --cost 60 --brief --horizon 120 --stop-pct 20 --rewar
 
 - **The record goes on growing.** `--to 2026-12-24` gives the tables of this part again: on
   30/12/2026 the reports and the live factor table did, figure for figure.
-- **The count that "could not be scored"** in a report's first line is of the whole record,
-  whatever `--from` and `--to` say.
+- **The count that "could not be scored"** in a report's first line is of the days asked for, as
+  the rest of the report is.
 
 ## MCX: gold and silver futures
 

@@ -52,7 +52,7 @@ def _pulled(tmp_path: Path) -> tuple[HistoryStore, DayPlan]:
     store.add(VIX_KEY, DAY, DAY, [r for r in rows if r.key == VIX_KEY])
     store.add("NSE_FO|40001", DAY, DAY, [r for r in rows if r.key == "NSE_FO|40001"])
     plan = plan_for(
-        store, DAY, instruments=UpstoxInstruments(tmp_path / "data"), out_dir=tmp_path / "out"
+        store, DAY, instruments=[UpstoxInstruments(tmp_path / "data")], out_dir=tmp_path / "out"
     )
     assert isinstance(plan, DayPlan)
     expiry = ist_ms(date(2026, 11, 17), 15, 30)

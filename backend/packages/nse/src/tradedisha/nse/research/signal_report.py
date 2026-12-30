@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
+from tradedisha.core.store.ticks import day_bounds_ms
 
 MINUTE_MS = 60_000
 OPTIONS = ("BUY_CE", "BUY_PE")
@@ -146,10 +147,13 @@ def read_signals(
     *,
     shadow: bool = False,
     above_ceiling: bool = False,
+    first: date | None = None,
+    last: date | None = None,
 ) -> list[Signal]:
     """An index's or a contract's signals of one kind, oldest first: the live rule's, with
     `shadow` the other rule's, or with `above_ceiling` those the entry ceiling held back
-    (spec §7.4), which are in neither of the others."""
+    (spec §7.4), which are in neither of the others. `first` and `last` are the days they
+    fired on, both included."""
     marks = ", ".join("?" for _ in directions)
     rows = conn.execute(
         "SELECT id, ts_fired, minute_ts, direction, instrument_key, strike, expiry, lot_size,"
@@ -158,6 +162,8 @@ def read_signals(
         f" AND direction IN ({marks}) ORDER BY ts_fired",
         (index, int(shadow or above_ceiling), int(above_ceiling), *directions),
     ).fetchall()
+    since = 0 if first is None else day_bounds_ms(first)[0]
+    until = math.inf if last is None else day_bounds_ms(last)[1]
     out: list[Signal] = []
     for (
         sid,
@@ -176,6 +182,8 @@ def read_signals(
         delta,
         raw,
     ) in rows:
+        if not since <= ts < until:
+            continue
         b = json.loads(raw)
         factors = {
             i["name"]: float(i["score"])
@@ -652,13 +660,27 @@ def _option_facts(
 
 
 def option_rows(
-    conn: sqlite3.Connection, index: str, spot_key: str, rules: Rules, session: tuple[time, time]
+    conn: sqlite3.Connection,
+    index: str,
+    spot_key: str,
+    rules: Rules,
+    session: tuple[time, time],
+    *,
+    first: date | None = None,
+    last: date | None = None,
 ) -> tuple[list[Scored], int]:
-    """An index's options signals scored under `rules`, and how many could not be: no
-    outcome recorded, no chain minute to walk, or a contract that had already expired (one
-    fired at the open on the day before's series: nothing a trader could have bought)."""
+    """An index's options signals from `first` to `last` scored under `rules`, and how many of
+    them could not be: no outcome recorded, no chain minute to walk, or a contract that had
+    already expired (one fired at the open on the day before's series: nothing a trader could
+    have bought)."""
     signals = read_signals(
-        conn, index, OPTIONS, shadow=rules.shadow, above_ceiling=rules.above_ceiling
+        conn,
+        index,
+        OPTIONS,
+        shadow=rules.shadow,
+        above_ceiling=rules.above_ceiling,
+        first=first,
+        last=last,
     )
     recorded = recorded_outcomes(conn, signals)
     spot = read_bars(conn, spot_key)
@@ -696,12 +718,24 @@ def option_rows(
 
 
 def future_rows(
-    conn: sqlite3.Connection, index: str, rules: Rules, session: tuple[time, time]
+    conn: sqlite3.Connection,
+    index: str,
+    rules: Rules,
+    session: tuple[time, time],
+    *,
+    first: date | None = None,
+    last: date | None = None,
 ) -> tuple[list[Scored], int]:
-    """A contract's futures signals walked under `rules`, and how many had no candle to
-    walk."""
+    """A contract's futures signals from `first` to `last` walked under `rules`, and how many
+    of them had no candle to walk."""
     signals = read_signals(
-        conn, index, FUTURES, shadow=rules.shadow, above_ceiling=rules.above_ceiling
+        conn,
+        index,
+        FUTURES,
+        shadow=rules.shadow,
+        above_ceiling=rules.above_ceiling,
+        first=first,
+        last=last,
     )
     bars: dict[str, list[Bar]] = {}
     rows: list[Scored] = []

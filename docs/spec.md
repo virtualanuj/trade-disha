@@ -4449,8 +4449,8 @@ average lateness; one row for everything and one per index.
 recorded days at full speed, each in a scratch database, with the given parameter file, and
 prints the scorecard. The recorded database (`--db`, default `TRADEDISHA_DB_PATH`) is opened
 read-only. Running it with the current file and with a trial file is how a parameter change
-is judged. It copies the day's `ticks`, GIFT Nifty's row and the institutions' figures, and
-no macro contracts: the bias it replays has no rupee, crude or gold vote, and GIFT Nifty's
+is judged. It copies the day's `ticks`, GIFT Nifty's row, the institutions' figures and the day's
+instrument file, and no macro contracts: the bias it replays has no rupee, crude or gold vote, and GIFT Nifty's
 carries the whole macro group in the first half-hour. So compare a trial with the current
 file replayed the same way, not with the scorecard of the live day.
 
@@ -4469,7 +4469,9 @@ did not record:
   5, 15 and 30 minutes on, over the period (t by leave-one-day-out jackknife) and within
   each day. It reads the rebuilt days, or with `--live` the app's own record, for NIFTY or a
   metal (`--index`).
-- `fit` weights the factors with evidence.
+- `fit` weights the factors with evidence, and finds the threshold at which that bias fires as often
+  as the app's did over the training days. It prints how often each fires: a bias of few factors is
+  often at its very limit, where no threshold can match the app's.
 - `rebuild --challenger` runs a `SignalEngine` on that re-weighted bias beside the app's, as
   a shadow.
 - `score` gives net rupees per signal for both.
@@ -4482,6 +4484,9 @@ did not record:
   both is a stop. Either can be scored again on other levels or a longer hold (an option over
   its minute closes in the chain). Each signal is one lot after a flat cost, and an average's
   error is a leave-one-day-out jackknife. The two kinds are never in one table.
+- Both tools look for a day's instrument file beside `--db`, in the data folder of the app that
+  recorded it, and then in the data folder of their own settings (`nse:tools/instrument_files.py`).
+  They read it there and write nothing: a replay runs on a copy in a folder of its own.
 - A day whose ticks were pruned has lost its instrument file (§8.2): the rebuild then reads the
   copy an earlier pull kept in the research folder, and a metal's minutes are priced on the
   contract that day's signals named.

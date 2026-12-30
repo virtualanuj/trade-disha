@@ -40,6 +40,9 @@ No release places a real order: there is no order code in TradeDisha.
 - **Selling shares after a bonus** takes them in the order they came into the account. The bonus
   shares were sold before shares you had bought ahead of their listing, which could put a cost in the
   wrong tax year.
+- **The research tools:** `fit` stopped with an error every time and runs again. `research` and `score`
+  find a day's instrument file beside the database you give with `--db`; a live day had said "no
+  signals". The count of signals that could not be scored follows `--from` and `--to`.
 
 ## [Version 1] - 2026-12-30
 

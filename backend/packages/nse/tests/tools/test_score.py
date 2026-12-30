@@ -16,6 +16,7 @@ from tradedisha.nse.store.institutions import InstitutionStore
 from tradedisha.nse.tools.score import copy_day, copy_past_chains, format_rows, score_days
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
+from tradedisha.upstox.instruments.master import UpstoxInstruments
 
 DAY = date(2026, 11, 13)
 REPO_PARAMS = REPO_ROOT / "config" / "nse" / "params.toml"
@@ -99,7 +100,7 @@ async def test_score_days_replays_without_touching_the_recorded_database(tmp_pat
     rows = await score_days(
         [DAY],
         db_path=src,
-        data_dir=tmp_path,
+        files=[UpstoxInstruments(tmp_path)],
         params_path=REPO_PARAMS,
         base=NseSettings(_env_file=None, indices=["NIFTY"]),
     )

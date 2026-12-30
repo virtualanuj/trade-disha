@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tradedisha.core.modules import AppModule
 from tradedisha.core.store.db import connect
 from tradedisha.nse.research.signal_report import Line, Spread
 from tradedisha.nse.tools import research
@@ -134,7 +135,54 @@ def test_the_report_runs_on_the_index_and_refuses_what_is_no_market(
     assert "a stop of 10.0%, the target as fired, walked on minute closes to 60 minutes" in brief
     assert "expiry day" not in brief
 
+    # one that cannot be scored, on another day: it counts only where that day is asked for
+    conn = connect(db)
+    _signal(conn, "no outcome", D3)
+    conn.close()
+    for days, missed in (
+        ([], 1),
+        (["--from", "2026-12-03", "--to", "2026-12-07"], 0),
+        (["--from", "2026-12-08"], None),
+        (["--to", "2026-12-08"], 1),
+    ):
+        if missed is None:
+            with pytest.raises(SystemExit, match="no scored signals"):
+                research.main(["signals", "--db", str(db), "--brief", *days])
+            continue
+        research.main(["signals", "--db", str(db), "--brief", *days])
+        first = capsys.readouterr().out.splitlines()[0]
+        assert "1 scored over 1 days, 2026-12-03 to 2026-12-03" in first
+        assert first.endswith(f"; {missed} could not be scored")
+
     with pytest.raises(SystemExit, match="not an index"):
         research.main(["signals", "--db", str(db), "--index", "NOSUCH"])
     with pytest.raises(SystemExit, match="no scored signals"):
         research.main(["signals", "--db", str(db), "--from", "2027-01-01"])
+
+
+class Metals(AppModule):
+    def research_names(self) -> tuple[str, ...]:
+        return ("GOLD",)
+
+
+def test_a_metals_report_counts_what_it_could_not_score_in_the_days_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(research, "installed_modules", lambda: {"metals": Metals()})
+    db = tmp_path / "a.sqlite"
+    conn = connect(db)
+    for sid, day in (("walked", D1), ("no candle", D3)):
+        _signal(conn, sid, day, idx="GOLD", direction="BUY_FUT", instrument_key="MCX_FO|1")
+    conn.execute(
+        "INSERT INTO candles_1m (key, minute_ts, o, h, l, c, v)"
+        " VALUES ('MCX_FO|1', ?, 100, 121, 99, 110, 5)",
+        (ist_ms(D1, 10, 1),),
+    )
+    conn.close()
+    for days, missed in (([], 1), (["--to", D2.isoformat()], 0)):
+        research.main(["signals", "--index", "GOLD", "--db", str(db), "--brief", *days])
+        first = capsys.readouterr().out.splitlines()[0]
+        assert "GOLD futures signals" in first
+        assert first.endswith(
+            f"1 scored over 1 days, 2026-12-03 to 2026-12-03; {missed} could not be scored"
+        )

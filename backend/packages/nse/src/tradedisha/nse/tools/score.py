@@ -7,7 +7,8 @@ Each day's ticks are copied into a scratch database and replayed as fast as poss
 through the same pipeline the app runs, with the given NIFTY parameter file (the format of
 `config/nse/params.toml`, its default; the shared section is `config/core/params.toml`).
 The recorded database is opened read-only and never written to, so trying a parameter
-change costs nothing. Run it twice, with the current file and a trial one, to compare.
+change costs nothing. Run it twice, with the current file and a trial one, to compare. The
+days' instrument files are read from beside it (`nse:tools/instrument_files.py`).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from pathlib import Path
 from tradedisha.core.appsettings import as_app, load_settings
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.config import settings_as
+from tradedisha.core.connections.sources import InstrumentSource
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.events import EventBus
 from tradedisha.core.market.days import NSE, MarketDays
@@ -37,6 +39,7 @@ from tradedisha.core.store.ticks import COLS, TickStore, day_bounds_ms, stored_r
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.outcomes import Outcome, ScoreRow, scorecard
 from tradedisha.nse.market.part import NseMarket
+from tradedisha.nse.tools.instrument_files import instrument_files
 
 COPY_BATCH = 20_000
 HEADINGS = (
@@ -198,11 +201,12 @@ async def score_days(
     days: Sequence[date],
     *,
     db_path: Path,
-    data_dir: Path,
+    files: Sequence[InstrumentSource],
     params_path: Path,
     base: NseSettings | None = None,
 ) -> list[ScoreRow]:
-    """Replay each day in its own scratch database and score them all together."""
+    """Replay each day in its own scratch database and score them all together. The day's
+    instrument file, of the first of `files` that has it, is copied beside that database."""
     signals: list[Signal] = []
     outcomes: dict[str, Outcome] = {}
     base = base or settings_as(load_settings(), NseSettings)
@@ -210,10 +214,11 @@ async def score_days(
         with tempfile.TemporaryDirectory(prefix="tradedisha-score-") as scratch:
             scratch_db = Path(scratch) / "day.sqlite"
             copy_day(db_path, scratch_db, day)
+            any(src.copy_day(day, day, Path(scratch)) for src in files)  # the first is enough
             settings = base.model_copy(
                 update={
                     "db_path": scratch_db,
-                    "data_dir": data_dir,
+                    "data_dir": Path(scratch),
                     "feed_provider": "replay",
                     "replay_date": day.isoformat(),
                     "replay_speed": 0.0,
@@ -262,13 +267,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     days = args.days or recorded_days(args.db)
     if not days:
         raise SystemExit(f"no recorded ticks in {args.db}")
+    settings = settings_as(base, NseSettings)
     rows = asyncio.run(
         score_days(
             days,
             db_path=args.db,
-            data_dir=base.data_dir,
+            files=instrument_files(settings, args.db),
             params_path=args.params,
-            base=settings_as(base, NseSettings),
+            base=settings,
         )
     )
     span = f"{days[0].isoformat()} to {days[-1].isoformat()}"

@@ -7,9 +7,9 @@ builder's own calls) and where it is built. intent.md is not edited for a reques
 owner merges an item into intent.md, intent.md and this file together are the requirements.
 
 "Open" is what waits for a decision or for a look at a live market, some of it built and switched
-off; "Deferred" is what was considered and left for later, and is not built. The builder's own
-recommendations, and the defects found while the documents were checked against the code, are in
-[future.md](future.md).
+off; "Bugs" is the defects the owner has parked, known and not fixed; "Deferred" is what was
+considered and left for later, and is not built. The builder's own recommendations, and the defects
+found while the documents were checked against the code, are in [future.md](future.md).
 
 The next request is **3**.
 
@@ -47,7 +47,7 @@ milestone 47.
 **Asked** (30/12/2026): take up the defects listed in [future.md](future.md) one by one.
 
 **Decided:** in the file's order, each with its own tests and commit; a fixed one is taken out of the
-file.
+file. The owner parked D7: it is under "Bugs" below.
 
 - **D1, a signal left waiting by a restart stayed "active" for ever** (spec §20.1; milestone 48). It
   is not on offer after a restart, as before (intent.md), and the history now lists it as lapsed
@@ -76,6 +76,12 @@ file.
   correction's cash is money put in or taken out, not a dividend, and its profit is realised, so the
   figures add up with the bank's. Found with it and put right too: shares bought and corrected on one
   day had read as a gain of their whole worth.
+- **D6, the research tool's `fit` always stopped with an error** (spec §20.3; milestone 53). It reads
+  NIFTY's bias parameters where they are stored now. The two faults beside it are put right too: the
+  count that "could not be scored" is of the days asked for, and the instrument files are found beside
+  the database given. The builder's calls: `score`, which had the second fault as well, finds them the
+  same way, so a live day can be scored without copying files first; and `fit` prints how often its
+  threshold and the app's are reached, since they cannot always be made equal.
 
 ## Open
 
@@ -171,6 +177,20 @@ for those of the market):
 - the disclaimer's wording read by a lawyer, before anyone else relies on the app;
 - GIFT Nifty's move in the spot card before 09:15, which a replay cannot show;
 - the service after a crash and after a login to the Mac.
+
+## Bugs
+
+### D7. Intraday and margin orders for shares can be refused all evening
+
+Parked by the owner on 30/12/2026. The code says so; it was not seen to happen.
+
+The broker's two lists of margins are read at the start, and again only with the circuit limits, which
+are not asked for while the market is shut (`shares:market/part.py:_quote_poll`). If both reads fail
+when the app is started in the evening, an intraday or margin-funded order for the next day is refused
+until the pre-open. Orders for delivery are not touched. Until it is fixed, starting the app again
+reads the lists again.
+
+*Fix:* ask again every few minutes until the lists are there, whatever the hour.
 
 ## Deferred
 

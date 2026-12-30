@@ -45,6 +45,7 @@ from tradedisha.nse.research.stats import MCX_SESSION, NSE_SESSION
 from tradedisha.testsupport.clock import M, ist_ms
 
 DAY = date(2026, 12, 8)
+NEXT = date(2026, 12, 9)
 T0 = ist_ms(DAY, 10, 0)
 
 
@@ -577,6 +578,10 @@ def test_a_futures_run_walks_each_signal_to_its_sessions_close(tmp_path: Path) -
     assert long.facts["move_15"] == pytest.approx(0.5)
     assert long.facts["move_close"] == pytest.approx(0.5)  # the day's last close, 1005
     assert (short.outcome.result, short.net, short.r) == ("stop", -1100.0, -1.1)
+    # the days asked for, both included: the late one is counted with its own day alone
+    for first, last, want in ((DAY, DAY, (2, 1)), (NEXT, None, (0, 0)), (None, DAY, (2, 1))):
+        some, lost = future_rows(conn, "GOLD", Rules(), MCX_SESSION, first=first, last=last)
+        assert (len(some), lost) == want
     # half an hour only: the long has not reached its target and is closed at 1005
     brief, _ = future_rows(conn, "GOLD", Rules(horizon=30), MCX_SESSION)
     assert brief[0].outcome == Outcome("neither", 1005.0, T0 + 15 * M, 1006.0, 999.0)

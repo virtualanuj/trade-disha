@@ -50,9 +50,9 @@ class FakeUpstox:
 def test_a_day_without_its_master_takes_the_nearest_earlier(tmp_path: Path) -> None:
     write_nse_master(tmp_path, D16)
     files = UpstoxInstruments(tmp_path)
-    assert find_master(files, D16) == D16
-    assert find_master(files, D18) == D16
-    assert find_master(files, date(2026, 11, 1)) is None
+    assert find_master([files], D16) == (D16, files)
+    assert find_master([files], D18) == (D16, files)
+    assert find_master([files], date(2026, 11, 1)) is None
 
 
 def test_a_day_the_app_pruned_takes_the_copy_the_research_folder_kept(tmp_path: Path) -> None:
@@ -69,14 +69,14 @@ def test_a_day_the_app_pruned_takes_the_copy_the_research_folder_kept(tmp_path: 
             SPOT_KEY, day, day, [HistCandle(SPOT_KEY, t, 25e3, 25_010.0, 24_990.0, 25e3, 0, None)]
         )
 
-    assert plan_for(store, D17, instruments=app, out_dir=out) == "no instrument master"
+    assert plan_for(store, D17, instruments=[app], out_dir=out) == "no instrument master"
     for day in (D16, D17):  # its own copy, then the day before's
-        plan = plan_for(store, day, instruments=app, out_dir=out, kept=kept)
+        plan = plan_for(store, day, instruments=[app, kept], out_dir=out)
         assert isinstance(plan, DayPlan)
         assert plan.future.expiry == date(2026, 11, 23)
     assert master_path(out, D17).exists()
     # the app's own file for the day is used when it is there
-    assert isinstance(plan_for(store, D18, instruments=app, out_dir=out, kept=kept), DayPlan)
+    assert isinstance(plan_for(store, D18, instruments=[app, kept], out_dir=out), DayPlan)
     assert master_path(out, D18).read_bytes() == master_path(tmp_path / "data", D18).read_bytes()
 
 
@@ -112,7 +112,7 @@ def test_the_pull_fetches_each_contract_once_over_its_days(tmp_path: Path) -> No
         up,
         store,
         [D16, D17],
-        instruments=UpstoxInstruments(tmp_path / "data"),
+        instruments=[UpstoxInstruments(tmp_path / "data")],
         out_dir=tmp_path / "out",
         today=date(2026, 12, 16),
     )
@@ -133,7 +133,7 @@ def test_the_pull_fetches_each_contract_once_over_its_days(tmp_path: Path) -> No
         again,
         store,
         [D16, D17],
-        instruments=UpstoxInstruments(tmp_path / "data"),
+        instruments=[UpstoxInstruments(tmp_path / "data")],
         out_dir=tmp_path / "out",
         today=date(2026, 12, 16),
     )
@@ -153,7 +153,7 @@ def test_a_day_with_no_spot_is_reported_not_planned(tmp_path: Path) -> None:
         Empty(),
         store,
         [D16],
-        instruments=UpstoxInstruments(tmp_path),
+        instruments=[UpstoxInstruments(tmp_path)],
         out_dir=tmp_path / "out",
         today=date(2026, 12, 16),
     )
@@ -170,7 +170,7 @@ def test_a_range_that_takes_in_today_is_fetched_again(tmp_path: Path) -> None:
             up,
             store,
             [D16],
-            instruments=UpstoxInstruments(tmp_path / "data"),
+            instruments=[UpstoxInstruments(tmp_path / "data")],
             out_dir=tmp_path / "out",
             today=D16,
         )

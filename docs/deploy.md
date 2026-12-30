@@ -375,10 +375,8 @@ in a release that then did not start, leaves no trace.
   login (in a replay, from the last backup before its day). `make try LIVE=1` runs beside the
   live app on its prices: it reads the ticks that app records, with the books as they were
   before today. It opens no connection to a broker and has no login. The tools that read
-  recordings take `--db ~/apps/tradedisha/data/live.sqlite`, but look for each day's
-  `instruments-<day>.json.gz` in the data folder of the settings in force: copy it from the live
-  home into the repository's `data/` first. Without it the score tool replays the day on made-up
-  contracts and finds no signals.
+  recordings take `--db ~/apps/tradedisha/data/live.sqlite`, find each day's
+  `instruments-<day>.json.gz` beside it, and write nothing there.
 - **Code not yet committed** runs from the working folder, beside the live app, on the synthetic
   feed or a replayed day, and never writes to the live database: `make try` (a throwaway home,
   page on 5174), `make dev` (the repository as home, backend on its `.env`'s port, page on 5173)

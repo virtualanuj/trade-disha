@@ -13,7 +13,8 @@ through the real pipeline, and measure how well each factor predicts.
     uv run python -m tradedisha.nse.tools.research signals --index GOLD --one-at-a-time
 
 Everything is written under `data/research/`. The recorded database is only read: the
-pull takes the app's current Upstox login from it, and never prints or logs the token.
+pull takes the app's current Upstox login from it, and never prints or logs the token. The
+days' instrument files are read from beside it (`nse:tools/instrument_files.py`).
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ from typing import Any
 from tradedisha.core.appsettings import load_settings
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections.connector import ConnectorDeclaration, installed_connectors
 from tradedisha.core.connections.sources import InstrumentSource, LoginNeededError
 from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.modules import AppModule, installed_modules
@@ -44,7 +44,7 @@ from tradedisha.nse.config import NseSettings
 from tradedisha.nse.research.challenger import Challenger
 from tradedisha.nse.research.history import HistoryStore, trading_days
 from tradedisha.nse.research.pull import SPOT_KEY, plan_for, pull
-from tradedisha.nse.research.rebuild import rebuild_day
+from tradedisha.nse.research.rebuild import by_section, rebuild_day
 from tradedisha.nse.research.scoring import ModelScore, Trade, read_trades, score
 from tradedisha.nse.research.signal_report import (
     FUTURE_MOVES,
@@ -80,6 +80,7 @@ from tradedisha.nse.research.stats import (
     read_minutes,
     source_symbol,
 )
+from tradedisha.nse.tools.instrument_files import exchange_connector, files_in, instrument_files
 
 
 def research_dir(settings: NseSettings) -> Path:
@@ -95,26 +96,11 @@ def read_only(path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def _connector(settings: NseSettings) -> ConnectorDeclaration:
-    """The exchange connector's offline sources (its history and its kept files)."""
-    decl = installed_connectors().get(settings.exchange_feed)
-    if decl is None or decl.history is None or decl.instruments is None:
-        raise SystemExit(f"no connector {settings.exchange_feed!r} with history installed")
-    return decl
-
-
-def instrument_files(settings: NseSettings) -> InstrumentSource:
-    make = _connector(settings).instruments
-    assert make is not None
-    return make(settings.data_dir)
-
-
-def kept_files(settings: NseSettings) -> InstrumentSource:
-    """The instrument files earlier pulls copied into the research folder: they outlast
-    the app's own, which go when a day's ticks are pruned."""
-    make = _connector(settings).instruments
-    assert make is not None
-    return make(research_dir(settings))
+def all_files(settings: NseSettings, db: Path) -> list[InstrumentSource]:
+    """The instrument files for the days `db` recorded, and last those earlier pulls copied
+    into the research folder: they outlast the app's own, which go when a day's ticks are
+    pruned."""
+    return [*instrument_files(settings, db), *files_in(settings, research_dir(settings))]
 
 
 def rebuilt_days(settings: NseSettings) -> list[tuple[date, Path]]:
@@ -133,7 +119,7 @@ def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
     with read_only(args.db) as db:
         calendar = MarketDays(db).source(NSE, settings.holidays_file)()
     days = trading_days(args.frm, args.to, calendar.holidays)
-    history = _connector(settings).history
+    history = exchange_connector(settings).history
     assert history is not None
     client = history(args.db, args.per_second)
     store = HistoryStore(sqlite3.connect(out / "research.sqlite"))
@@ -142,10 +128,9 @@ def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
             client,
             store,
             days,
-            instruments=instrument_files(settings),
+            instruments=all_files(settings, args.db),
             out_dir=out,
             today=ms_to_ist(epoch_ms_now()).date(),
-            kept=kept_files(settings),
         )
     except LoginNeededError as e:
         raise SystemExit(str(e)) from None
@@ -183,9 +168,9 @@ def _rebuild(args: argparse.Namespace, settings: NseSettings) -> None:
     challenger = load_challenger(args.challenger) if args.challenger else None
     days = args.days or store.days(SPOT_KEY)
     sys.stdout.write("day         ticks  minutes  signals  challenger\n")
-    files, kept = instrument_files(settings), kept_files(settings)
+    files = all_files(settings, args.db)
     for day in days:
-        plan = plan_for(store, day, instruments=files, out_dir=out, kept=kept)
+        plan = plan_for(store, day, instruments=files, out_dir=out)
         if isinstance(plan, str):
             sys.stdout.write(f"{day}  {plan}\n")
             continue
@@ -254,9 +239,9 @@ def _named_near(named: Sequence[tuple[date, str, str]], day: date) -> str:
     return before[-1] if before else (named[0][1] if named else "")
 
 
-def _with_sources(
+def with_sources(
     minutes: list[Minute],
-    files: InstrumentSource,
+    files: Sequence[InstrumentSource],
     module: AppModule,
     name: str,
     named: Sequence[tuple[date, str, str]],
@@ -264,7 +249,11 @@ def _with_sources(
     """Minutes stored before the evidence named its source get the near future: from the
     day's instrument file, else the contract that day's signals named."""
     days = {ms_to_ist(m.ts).date() for m in minutes if not source_symbol(m)}
-    near = {d: module.near_symbol(files, d, name) or _named_near(named, d) for d in days}
+    near = {
+        d: next((s for f in files if (s := module.near_symbol(f, d, name))), "")
+        or _named_near(named, d)
+        for d in days
+    }
     return [
         m if source_symbol(m) else replace(m, source=near[ms_to_ist(m.ts).date()]) for m in minutes
     ]
@@ -280,10 +269,12 @@ def live_minutes(settings: NseSettings, db: Path, index: str) -> tuple[list[Minu
         minutes = read_minutes(conn, index, MCX_SESSION if module else NSE_SESSION)
         if module is None:
             return minutes, moves_from(read_closes(conn, SPOT_KEY))
-        files = instrument_files(settings)
+        files = instrument_files(settings, db)
         named = signalled_contracts(conn, index)
-        minutes = _with_sources(minutes, files, module, index, named)
-        keys = {symbol.upper(): key for _, symbol, key in named} | module.symbol_keys(files)
+        minutes = with_sources(minutes, files, module, index, named)
+        keys = {symbol.upper(): key for _, symbol, key in named}
+        for source in reversed(files):  # the first has the last word
+            keys |= module.symbol_keys(source)
         series = {
             sym: read_closes(conn, keys[sym.upper()])
             for sym in {source_symbol(m) for m in minutes}
@@ -338,18 +329,21 @@ def _factors(args: argparse.Namespace, settings: NseSettings) -> None:
 
 
 def _app_bias_params(settings: NseSettings) -> dict[str, Any]:
+    """NIFTY's bias parameters the days were rebuilt under."""
     _, path = rebuilt_days(settings)[0]
     with read_only(path) as conn:
         raw = conn.execute(
             "SELECT params_json FROM config_versions ORDER BY version DESC LIMIT 1"
         ).fetchone()[0]
-    bias: dict[str, Any] = json.loads(raw)["bias"]
+    bias: dict[str, Any] = by_section(json.loads(raw))["nse"]["bias"]
     return bias
 
 
 def _fit(args: argparse.Namespace, settings: NseSettings) -> None:
     """`fit`: work out a challenger's weights and thresholds from the training days."""
     minutes, move = rebuilt_minutes(settings, to=args.train_until)
+    if not minutes:
+        raise SystemExit(f"no rebuilt day to {args.train_until}: rebuild first")
     rows = ic_table(minutes, move, horizons=(args.horizon,))
     weights = fit(rows, horizon=args.horizon, min_t=args.min_t)
     if not weights:
@@ -372,8 +366,12 @@ def _fit(args: argparse.Namespace, settings: NseSettings) -> None:
     sys.stdout.write(f"trained on {len({ms_to_ist(m.ts).date() for m in minutes})} days to ")
     sys.stdout.write(f"{args.train_until}, {args.horizon}-minute horizon, |t| >= {args.min_t}\n")
     sys.stdout.write(f"written to {path}\n\n[challenger]\n")
-    sys.stdout.write(f"entry_threshold = {thr}  # fires as often as the app at ")
-    sys.stdout.write(f"{app['entry_threshold']}\nneutral_band = {out['neutral_band']}\n\n")
+    # few factors are often all at their limit at once: no threshold then fires as the app does
+    fires = sum(abs(v) >= thr for v in mine)
+    app_fires = sum(abs(v) >= app["entry_threshold"] for v in champion)
+    sys.stdout.write(f"entry_threshold = {thr}  # reached in {fires} of {len(mine)} minutes; ")
+    sys.stdout.write(f"the app's {app['entry_threshold']} in {app_fires} of {len(champion)}\n")
+    sys.stdout.write(f"neutral_band = {out['neutral_band']}\n\n")
     sys.stdout.write("[challenger.weights]\n")
     for name, w in sorted(weights.items(), key=lambda kv: -abs(kv[1])):
         sys.stdout.write(f"{name} = {w:+.2f}\n")
@@ -471,17 +469,15 @@ def _signal_rows(
     for path in [p for _, p in rebuilt_days(settings)] if args.rebuilt else [args.db]:
         with read_only(path) as conn:
             if futures:
-                found, lost = future_rows(conn, args.index, rules, MCX_SESSION)
+                found, lost = future_rows(
+                    conn, args.index, rules, MCX_SESSION, first=args.frm, last=args.to
+                )
             else:
-                found, lost = option_rows(conn, args.index, SPOT_KEY, rules, NSE_SESSION)
+                found, lost = option_rows(
+                    conn, args.index, SPOT_KEY, rules, NSE_SESSION, first=args.frm, last=args.to
+                )
         rows += found
         missed += lost
-    rows = [
-        r
-        for r in rows
-        if (args.frm is None or r.signal.day >= args.frm)
-        and (args.to is None or r.signal.day <= args.to)
-    ]
     return (one_at_a_time(rows) if args.one_at_a_time else rows), missed, futures
 
 

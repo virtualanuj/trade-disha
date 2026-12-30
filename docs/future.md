@@ -10,31 +10,13 @@ Each defect says what the trader sees, where it is in the code, and what would p
 
 ## 1. Defects
 
-None of them places an order, loses a recorded tick or changes the paper bank. D6 is the one to fix
-first.
-
-### D6. The research tool's `fit` command always stops with an error
-
-*Reproduced.* `nse:tools/research.py:_app_bias_params` reads the bias parameters where they were
-before the sections; they are under `nse`. No test runs the command.
-
-*Fix:* read them through the section, and test the command. In the same tool, the count of signals
-that "could not be scored" ignores `--from` and `--to`, and the instrument files are looked for in
-the settings' data folder, not beside the `--db` given (research.md, section 1.9, has the way round
-it).
-
-### D7. Intraday and margin orders for shares can be refused all evening
-
-*Read.* The lists of margins are read at the start, and again only with the poll of the circuit
-limits, which rests while the market is shut (`shares:market/part.py:_quote_poll`). After an evening
-start whose read failed, an intraday or margin-funded order for the next day is refused until the
-pre-open.
-
-*Fix:* ask again every few minutes until the lists are there, whatever the hour.
+None of them places an order, loses a recorded tick or changes the paper bank. One the owner has
+parked is in [enhancements.md](enhancements.md), under "Bugs", with its number.
 
 ### D8. A replay without the day's instrument file uses made-up contracts
 
-*Reproduced with `nse:tools/score.py`: "no signals", without a warning.*
+*Reproduced with `nse:tools/score.py` on a day whose file is nowhere: "no signals", without a
+warning.*
 `shares:market/part.py:_instruments` and `nse:market/part.py:_load_instruments` fall through to the
 generated instruments without a word, so recorded ticks would play against the wrong contracts.
 NIFTY's does the same when the day has no first tick of its spot. A replay of a synthetic recording

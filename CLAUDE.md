@@ -136,8 +136,8 @@ because synthetic and live data use the same instrument keys. `data/` is gitigno
 `~/apps/tradedisha` (`.env` with the credentials, `config/`, `data/live.sqlite` and its day files,
 logs in `data/logs/`, its releases and the link to the one that runs). The repository's `.env` is a development one. Read the
 live home, never write to it: a tool that needs the recordings takes
-`--db ~/apps/tradedisha/data/live.sqlite` (and finds a day's instrument file in the data folder of
-its own settings, not beside that file), and only `make release` and its companions change what
+`--db ~/apps/tradedisha/data/live.sqlite` (and finds a day's instrument file beside it,
+`nse:tools/instrument_files.py`), and only `make release` and its companions change what
 runs. A restart while a market is open is the owner's decision.
 
 ## Backend architecture (`backend/packages/`)
