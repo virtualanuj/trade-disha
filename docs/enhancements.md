@@ -59,6 +59,10 @@ file.
   when one order sells both. This takes the place of what intent.md says of bonus shares under "Tax
   report"; the holding spreads the cost over all of them, as before. The builder's call: the
   purchase's charges stay with the shares bought, as part of what buying them cost.
+- **D17, a sale took bonus shares too early** (spec §30.1; milestone 50). Found with D2, and taken up
+  after it. Bonus shares had the purchase date of the shares they came from, so they were sold before
+  shares bought later that were in the account first. A sale now takes shares in the order they came
+  into the account. This changes the profit the book shows for such a sale too, and never the total.
 
 ## Open
 

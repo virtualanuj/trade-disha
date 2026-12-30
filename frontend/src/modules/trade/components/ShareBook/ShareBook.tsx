@@ -528,8 +528,8 @@ function Note({ p }: { p: PositionOut }) {
   )
 }
 
-/** A share's purchases, the first bought first: the order a sale takes them in. What is held for
- * delivery can be set by hand, for an event the broker never listed. */
+/** A share's purchases as they came into the account: the order a sale takes them in. What is held
+ * for delivery can be set by hand, for an event the broker never listed. */
 function Lots({
   held,
   today,

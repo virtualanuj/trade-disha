@@ -6136,7 +6136,10 @@ has filled.
 
 **Lots** (`trade:shares/lots.py`, rows of `share_lots`). Shares bought at one price by one order are
 a lot. A sale takes those bought today first, as only the day's difference settles, then the first
-bought; it takes whole lots and splits the last. The average is what the lots left cost.
+into the account (`arrival`), as an account gives them up and a tax return counts them: a purchase
+came on the day it settled, and shares a bonus gave on the day they were listed (§30.2), after what
+else came that day. It takes whole lots and splits the last. The page lists a holding's lots in the
+same order. The average is what the lots left cost.
 
 **What is held** (`trade:shares/positions.py`): holdings and positions are the open lots added up,
 and are never stored. In continuous trading they are worth what the best buyer pays (a short is

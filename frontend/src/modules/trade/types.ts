@@ -508,7 +508,7 @@ export interface PositionOut {
   call_short: number | null
   target: number | null
   stop: number | null
-  /** first bought first */
+  /** as they came into the account: the order they are sold in */
   lots: ShareLotOut[]
   ltp: number | null
   ltp_ts: number | null

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -48,6 +50,15 @@ def test_a_sale_takes_todays_shares_then_the_oldest(
 ) -> None:
     got = take(HELD, qty, TUESDAY, settled_only=settled_only)
     assert [(held.id, n) for held, n in got] == want
+
+
+def test_bonus_shares_go_in_their_turn_from_the_day_they_are_listed() -> None:
+    """An account gives up shares in the order they came in: a bonus on shares bought long ago is
+    after what was in the account by the day it was listed, and before what came later."""
+    bonus = replace(lot("bonus", OLD, 10), event_id=7, settles_on=TUESDAY)
+    for held in ([*HELD, bonus], [bonus, *HELD]):
+        got = take(held, 29, WEDNESDAY)
+        assert [(x.id, n) for x, n in got] == [("a", 10), ("b", 5), ("bonus", 10), ("c", 4)]
 
 
 def test_more_than_is_held_cannot_be_taken() -> None:

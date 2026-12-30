@@ -29,6 +29,9 @@ No release places a real order: there is no order code in TradeDisha.
 - **Tax report:** shares a bonus gave now cost nothing, and the shares they came from carry the whole
   purchase with its charges. The two have a row each, even when one order sold both. It had split the
   cost between them, which could put a gain in the wrong group. Holdings and profits are as before.
+- **Selling shares after a bonus** takes them in the order they came into the account. The bonus
+  shares were sold before shares you had bought ahead of their listing, which could put a cost in the
+  wrong tax year.
 
 ## [Version 1] - 2026-12-30
 

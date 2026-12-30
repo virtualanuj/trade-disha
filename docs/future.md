@@ -130,6 +130,9 @@ streaming until the next start, though it is still on the list.
   beside Admin says so. Not certain.
 - **A share on the list only because it is held** is reported as added by hand
   (`shares:api/shares.py`).
+- **Bonus shares, once listed,** are not marked in a holding's purchases or under "Sold today"
+  (`frontend/src/modules/trade/components/ShareBook/ShareBook.tsx`): they show the date of the
+  purchase they came from and "short term" beside it. The tax report marks them.
 - **A small loss** reads "0.0 R" in a trade's detail, without its sign.
 - **The log** fills with "Future exception was never retrieved" while the network is down (305 lines
   in the live log). Not traced.
@@ -150,19 +153,6 @@ so works with the default name, `com.tradedisha.live`: an upgrade asked for in t
 would stop and start the first home's service.
 
 *Fix:* pass the name on in the template, with a test that the filled-in agent holds it.
-
-### D17. A sale takes bonus shares before shares bought earlier than they came
-
-*Reproduced.* A sale takes the first bought first, and bonus shares keep the purchase date of the
-shares they came from (`trade:shares/lots.py:take`), so they go before shares bought after that
-purchase and before the bonus was listed. An account gives up its shares in the order they came in,
-and a tax return counts them so. Ten shares bought on the 10th and ten on the 11th, with a 1:1 bonus
-listed on the 16th: a sale of twenty takes the first ten and their bonus, where the account gives up
-the twenty bought. The tax report then shows a cost of ₹10,000 in place of ₹20,500 in that year, and
-the rest in the year the others are sold.
-
-*Fix:* order the lots by the day they came into the account, the bonus shares' being the day they are
-listed (`trade:shares/tax.py:held_from`). Then spec §30.1.
 
 ### Suspected and not confirmed
 

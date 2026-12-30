@@ -96,14 +96,21 @@ class Lot:
         return self.product == "INTRADAY" or self.sold_day == self.day
 
 
+def arrival(x: Lot) -> tuple[str, bool, str, int]:
+    """Sorts lots as they came into the account, which gives them up in that order: a purchase on
+    the day it settles, and the shares a bonus gave on the day they are listed, after what else
+    came that day."""
+    return x.settles_on, x.event_id is not None, x.day, x.ts
+
+
 def take(
     lots: Iterable[Lot], qty: int, today: str, *, settled_only: bool = False
 ) -> list[tuple[Lot, int]]:
     """The open lots a sale of `qty` is filled from, and how many of each: those bought today,
-    as a contract note nets them, then the first bought. `settled_only` leaves out shares not
-    in the account yet (a trade-to-trade share); bonus shares not listed yet always wait."""
+    as a contract note nets them, then the first into the account. `settled_only` leaves out
+    shares not in it yet (a trade-to-trade share); bonus shares not listed yet always wait."""
     pool = [x for x in lots if not x.locked(today) and (not settled_only or x.settles_on <= today)]
-    pool.sort(key=lambda x: (x.day != today, x.day, x.ts))
+    pool.sort(key=lambda x: (x.day != today, arrival(x)))
     out, left = [], qty
     for x in pool:
         if left <= 0:

@@ -1046,3 +1046,16 @@ given, the whole purchase on those they came from (enhancements.md, request 2; s
   one short-term); `apps/shares/tests/test_share_events.py` (the report through the API).
 - **Demo.** Ten shares bought, a 1:1 bonus, all twenty sold by one order: Equity → Tax report lists ten
   with the whole cost and ten marked "bonus" that cost nothing.
+
+### Milestone 50. A sale takes shares in the order they came into the account
+
+**Goal.** After a bonus, a sale gives up the lots a real account would, so the tax report has each cost
+in its year (enhancements.md, request 2; spec §30.1).
+
+- `trade:shares/lots.py:arrival` orders the lots, by the day each is in the account; `take` sells by it
+  and `trade:shares/positions.py` lists by it.
+- **Tests.** `trade:tests/shares/test_lots.py` (a bonus between purchases, and one listed the day a
+  purchase settles); `test_events.py` (shares bought on the ex-date are sold, and listed, before the
+  bonus).
+- **Demo.** Hold a share, buy more on the ex-date of its bonus, and sell once the bonus is listed: the
+  Tax report has both purchases, and the bonus shares are still held.

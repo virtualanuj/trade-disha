@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from tradedisha.trade.shares.lots import Lot, Product
+from tradedisha.trade.shares.lots import Lot, Product, arrival
 from tradedisha.trade.shares.store import Levels
 
 if TYPE_CHECKING:
@@ -34,7 +34,7 @@ class Position:
     margin: float  # held in the bank (intraday, or behind a loan)
     target: float | None
     stop: float | None
-    lots: tuple[Lot, ...]  # first bought first
+    lots: tuple[Lot, ...]  # as they came into the account: the order they are sold in
     ltp: float | None = None
     ltp_ts: int | None = None
     # what a sale gets now, the bid, or buying back takes, the ask; None: nobody is there
@@ -85,7 +85,7 @@ def held_position(
         margin=round(sum(x.margin for x in lots), 2),
         target=levels.target,
         stop=levels.stop,
-        lots=tuple(lots),
+        lots=tuple(sorted(lots, key=arrival)),
         locked=sum(x.qty for x in lots if x.locked(today)),
         paused=paused,
         short=lots[0].short,

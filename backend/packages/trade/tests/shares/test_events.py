@@ -118,6 +118,29 @@ def test_one_sale_keeps_bonus_shares_apart_from_those_they_came_from(h: ShareHar
     h.check()
 
 
+def test_shares_bought_before_the_bonus_was_listed_are_sold_before_it(h: ShareHarness) -> None:
+    """They were in the account first (spec §30.1), so a tax return counts them as sold."""
+    next_day(h)
+    h.book.on_events("BOSCHLTD", [BONUS])
+    h.at(WEDNESDAY, 9, 15)
+    h.price(12_499.0, 12_500.0, terms=BOSCH)
+    h.buy(5, symbol="BOSCHLTD")
+    next_day(h, MONDAY)
+    h.at(MONDAY, 9, 15)
+    h.price(12_499.0, 12_500.0, terms=BOSCH)
+    [held] = h.book.positions("DELIVERY")
+    assert [x.qty for x in held.lots] == [10, 5, 30]  # listed in the order they are sold
+    h.sell(15, symbol="BOSCHLTD")
+    gone = h.book.store.closed_lots()
+    assert [(x.qty, x.day, x.event_id, x.tax_cost) for x in gone] == [
+        (10, TUESDAY.isoformat(), None, 500_000.0),
+        (5, WEDNESDAY.isoformat(), None, 62_500.0),
+    ]
+    [left] = h.book.store.open_lots()
+    assert (left.qty, left.event_id is not None) == (30, True)
+    h.check()
+
+
 def test_a_stop_waits_while_a_fall_may_be_a_split_nobody_has_told_of(h: ShareHarness) -> None:
     h.book.set_levels("BOSCHLTD", "DELIVERY", target=None, stop=45_000.0)
     h.terms["BOSCHLTD"] = AFTER
