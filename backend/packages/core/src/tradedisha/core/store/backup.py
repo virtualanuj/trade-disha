@@ -13,7 +13,7 @@ import asyncio
 import logging
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import date
 from pathlib import Path
 
@@ -24,6 +24,14 @@ log = logging.getLogger(__name__)
 
 class BackupError(RuntimeError):
     """No backup can be taken of the database as it stands."""
+
+
+class OneFileError(BackupError):
+    """The database is one file from before the books and the recorded data were two."""
+
+
+class DamagedError(BackupError):
+    """The copy did not check out, so the books themselves may be damaged."""
 
 
 def backup_name(db: Path, day: date) -> str:
@@ -44,6 +52,7 @@ def back_up(db: Path, folder: Path, day: date, *, keep: int) -> Path | None:
         part = final.with_name(f".{final.name}.part")
         part.unlink(missing_ok=True)
         try:
+            part.touch()  # why a file cannot be made here, which SQLite does not say
             copy = sqlite3.connect(part)
             try:
                 source.backup(copy)
@@ -53,7 +62,7 @@ def back_up(db: Path, folder: Path, day: date, *, keep: int) -> Path | None:
             finally:
                 copy.close()
             if checked != "ok":
-                raise BackupError(f"the copy of {db} did not check out: {checked}")
+                raise DamagedError(f"the copy of {db} did not check out: {checked}")
             part.replace(final)
         finally:
             part.unlink(missing_ok=True)
@@ -67,7 +76,7 @@ def _refuse_one_file(source: sqlite3.Connection, db: Path) -> None:
     """A database from before the two files holds every tick: not what a backup is for."""
     held = {str(r[0]) for r in source.execute("SELECT name FROM sqlite_master")}
     if held & recorded_tables():
-        raise BackupError(
+        raise OneFileError(
             f"{db} is one file from before the books and the recorded data were two: no"
             " backup is taken until it is divided with `make split`, the app stopped"
         )
@@ -89,21 +98,33 @@ def _let_go(db: Path, folder: Path, keep: int) -> None:
 
 
 async def keep_backing_up(
-    db: Path, folder: Path, *, keep: int, every_s: float, today: Callable[[], date]
+    db: Path,
+    folder: Path,
+    *,
+    keep: int,
+    every_s: float,
+    today: Callable[[], date],
+    ended: Callable[[Exception | None], Awaitable[None]] | None = None,
 ) -> None:
     """Back the books up now and every `every_s` seconds, off the event loop, for as long as
-    the app runs. One that fails is logged and tried again at the next turn."""
+    the app runs. One that fails is logged and tried again at the next turn. `ended` is told how
+    each ended: what stopped it, or None."""
     if keep <= 0 or str(db) == MEMORY:
         return
     warned = False
     while True:
+        failed: Exception | None = None
         try:
             made = await asyncio.to_thread(back_up, db, folder, today(), keep=keep)
             log.debug("the books are backed up to %s", made)
-        except BackupError as exc:
-            if not warned:  # the same answer every hour: said once
+        except OneFileError as exc:
+            failed = exc
+            if not warned:  # the same answer every hour: logged once
                 log.warning("%s", exc)
                 warned = True
-        except Exception:
+        except Exception as exc:
+            failed = exc
             log.exception("the books' backup failed; it is tried again in %.0f s", every_s)
+        if ended is not None:
+            await ended(failed)
         await asyncio.sleep(every_s)

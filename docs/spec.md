@@ -1594,6 +1594,20 @@ A failure is logged and tried again at the next turn. The recorded file is not b
 database in one file (§8.1) is not backed up either, which the log says once: its
 copy would be every tick, every hour.
 
+Until a backup is good again the failure is an **alert** in the Ops pane (§10.2) too
+(`core:ops_alerts.py:BackupFailed`, `AppState.backup_failed`, `/health`'s `backup_failed`), apart from
+the move's (§8.4), which are replaced at every move. It holds the error, the folder with what is free
+on its disk, when the newest backup there was made, and when the next try is. Its reason decides what
+the admin is asked to do:
+
+| Reason | From | What the admin is asked to do |
+|---|---|---|
+| `disk_full` | no space or quota left, from the system or SQLite | Free space on the disk that holds the backups |
+| `not_writable` | permission denied, or a read-only disk | Let the app write to the folder, or connect its disk |
+| `damaged` | the copy did not check out, or SQLite cannot read the books as a database | Keep the backups there are, then the log: the books themselves may be damaged |
+| `one_file` | a database not yet divided | Stop the app and run `make split` |
+| `other` | anything else | The log |
+
 `make backup` (`tradedisha.core.tools.backup`) takes the day's backup now, the app running or not,
 and with `backup_keep_days` 0 too (the newest one is then kept). To go back to one: stop the app and
 copy the backup over the books' file; the recorded file stays as it is. Where that file is lost too,
@@ -1786,7 +1800,7 @@ parameters and charts, signals, data, app, logs and quotes.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | `status`, `app` (the app it runs: `full`, `nse`, `shares`, `bullion` or a list), `version`, `build` (the bundle's; a page of another reloads itself, §2.5), the market clock's `market_status` and `now_ms`, `replay_day`, auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §13.4), cTrader's credential state (`ctrader`, §14.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets in its order, then its features), feed live, the banner, `serves_frontend`, the `bullion` (§26.1) and `shares` (§27.2) statuses, the app's `update` state (§2.6), and the Ops pane's `alerts` and `move_done` (§8.4) |
+| GET | `/health` | `status`, `app` (the app it runs: `full`, `nse`, `shares`, `bullion` or a list), `version`, `build` (the bundle's; a page of another reloads itself, §2.5), the market clock's `market_status` and `now_ms`, `replay_day`, auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §13.4), cTrader's credential state (`ctrader`, §14.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets in its order, then its features), feed live, the banner, `serves_frontend`, the `bullion` (§26.1) and `shares` (§27.2) statuses, the app's `update` state (§2.6), and the Ops pane's `alerts` and `move_done` (§8.4) and `backup_failed` (§8.3) |
 | POST | `/disclaimer/accept` | body `{accepted: true}` → the day's disclaimer, accepted (§9.5). Until then every other route that is not a GET answers 403, but `/session` and `/metrics/client` |
 | GET | `/session` | `sign_in`, whether people sign in here (§9.6), and `name`, whose browser this is |
 | POST | `/session` | `{name, code}` → 204 and the cookie, in place of the browser's earlier sign-in; 401 for a wrong one, 429 with `Retry-After` while no code is taken; 404 with the sign-in off, as for DELETE |
@@ -2846,8 +2860,9 @@ NIFTY tab                           Headlines minimised
   A read that fails says why and keeps the figures it had.
 - **Ops drawer** (`OpsDrawer`): what needs the admin's attention, from the health frame's `alerts`,
   so it follows them while it is open. One block for each: what happened, what to do, the days
-  and tables not moved with the error of each, when it failed and when it is tried again (§8.4).
-  An alert cannot be dismissed: it goes when a move succeeds. Information is marked "Info" in a
+  and tables not moved with the error of each, when it failed and when it is tried again (§8.4). A
+  backup of the books that failed comes first, with the time of the newest one there is (§8.3). An
+  alert cannot be dismissed: it goes when a move, or a backup, succeeds. Information is marked "Info" in a
   plain frame: a file that did not match, and the last move that went well, with what it moved.
   "No alerts." when there is neither.
 - **Config drawer** (`ConfigDrawer`, from Admin → Config): its header reads "Config  in

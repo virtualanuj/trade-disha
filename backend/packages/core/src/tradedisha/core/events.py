@@ -69,8 +69,8 @@ class CandlesRepaired:
 
 @dataclass(frozen=True)
 class AlertsChanged:
-    """What the Ops pane shows changed (`AppState.alerts`, `move_done`): the health frame
-    follows."""
+    """What the Ops pane shows changed (`AppState.alerts`, `backup_failed`, `move_done`):
+    the health frame follows."""
 
 
 @dataclass(frozen=True)

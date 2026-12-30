@@ -4,13 +4,19 @@ beside the running app, the newest days kept."""
 from __future__ import annotations
 
 import asyncio
+import logging
 import sqlite3
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-from tradedisha.core.store.backup import BackupError, back_up, keep_backing_up
+from tradedisha.core.store.backup import (
+    DamagedError,
+    OneFileError,
+    back_up,
+    keep_backing_up,
+)
 from tradedisha.core.store.db import connect, installed_schemas, migrate
 from tradedisha.testsupport.app import eventually
 
@@ -98,15 +104,20 @@ def test_no_days_kept_is_no_backup(tmp_path: Path) -> None:
     conn.close()
 
 
-def test_a_database_in_one_file_is_not_backed_up(tmp_path: Path) -> None:
-    """From before the two files: its backup would be every tick, every hour."""
+def _one_file(tmp_path: Path) -> Path:
     db = tmp_path / "live.sqlite"
     raw = sqlite3.connect(db, isolation_level=None)
     migrate(raw, installed_schemas())
     raw.execute("INSERT INTO bullion_ticks (key, ts, ltp) VALUES ('MCX_FO|1', 1, 9.5)")
     raw.close()
+    return db
 
-    with pytest.raises(BackupError, match="make split"):
+
+def test_a_database_in_one_file_is_not_backed_up(tmp_path: Path) -> None:
+    """From before the two files: its backup would be every tick, every hour."""
+    db = _one_file(tmp_path)
+
+    with pytest.raises(OneFileError, match="make split"):
         back_up(db, tmp_path / "backups", DAY, keep=14)
 
     assert not (tmp_path / "backups").exists()
@@ -125,6 +136,35 @@ def test_a_backup_that_fails_leaves_the_one_before(tmp_path: Path) -> None:
 
     assert _versions(made) == [1]
     assert [f.name for f in folder.iterdir()] == ["live-2026-12-28.sqlite"]
+
+
+def test_books_that_are_damaged_leave_the_backup_before(tmp_path: Path) -> None:
+    db, conn = _books(tmp_path)
+    folder = tmp_path / "backups"
+    made = back_up(db, folder, DAY, keep=14)
+    assert made is not None
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    conn.close()
+    page = 5 * 4096
+    data = bytearray(db.read_bytes())
+    data[page : page + 200] = b"\xff" * 200
+    db.write_bytes(data)
+
+    with pytest.raises(DamagedError, match="did not check out"):
+        back_up(db, folder, DAY, keep=14)
+
+    assert _versions(made) == [1]
+    assert [f.name for f in folder.iterdir()] == ["live-2026-12-28.sqlite"]
+
+
+def test_a_folder_the_app_may_not_write_to_says_so(tmp_path: Path) -> None:
+    """SQLite would say only that it could not open the file."""
+    db, conn = _books(tmp_path)
+    folder = tmp_path / "backups"
+    folder.mkdir(mode=0o500)
+    with pytest.raises(PermissionError):
+        back_up(db, folder, DAY, keep=14)
+    conn.close()
 
 
 async def test_the_app_backs_up_at_its_start_and_again_as_time_passes(tmp_path: Path) -> None:
@@ -156,3 +196,49 @@ async def test_a_backup_that_fails_is_tried_again(tmp_path: Path) -> None:
     finally:
         task.cancel()
     conn.close()
+
+
+async def test_how_each_backup_ended_is_told(tmp_path: Path) -> None:
+    """The one that failed with what stopped it, the good one after it with None."""
+    db = tmp_path / "data" / "live.sqlite"  # not there yet
+    heard: list[Exception | None] = []
+
+    async def ended(failed: Exception | None) -> None:
+        heard.append(failed)
+
+    task = asyncio.create_task(
+        keep_backing_up(
+            db, tmp_path / "backups", keep=14, every_s=0.01, today=lambda: DAY, ended=ended
+        )
+    )
+    try:
+        await eventually(lambda: bool(heard), "the first try to end")
+        assert isinstance(heard[0], sqlite3.OperationalError)
+        _, conn = _books(tmp_path)
+        await eventually(lambda: heard[-1] is None, "a good backup to be told")
+    finally:
+        task.cancel()
+    conn.close()
+
+
+async def test_one_file_is_told_every_time_and_logged_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    db = _one_file(tmp_path)
+    heard: list[Exception | None] = []
+
+    async def ended(failed: Exception | None) -> None:
+        heard.append(failed)
+
+    with caplog.at_level(logging.WARNING):
+        task = asyncio.create_task(
+            keep_backing_up(
+                db, tmp_path / "backups", keep=14, every_s=0.01, today=lambda: DAY, ended=ended
+            )
+        )
+        try:
+            await eventually(lambda: len(heard) >= 3, "a few tries")
+        finally:
+            task.cancel()
+    assert all(isinstance(x, OneFileError) for x in heard)
+    assert len([r for r in caplog.records if "make split" in r.getMessage()]) == 1

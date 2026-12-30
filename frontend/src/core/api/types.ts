@@ -85,6 +85,23 @@ export interface OpsAlertOut {
   retry_ms: number
 }
 
+/** why the books were not backed up (`core:ops_alerts.py:BackupReason`) */
+export type BackupReason = 'disk_full' | 'not_writable' | 'damaged' | 'one_file' | 'other'
+
+/** the books' last backup failed (`BackupFailedOut`): for the admin to see to, in the Ops pane */
+export interface BackupFailedOut {
+  reason: BackupReason
+  error: string
+  /** where the backups go */
+  folder: string
+  /** on the folder's disk after the failure; null: it could not be read */
+  free_bytes: number | null
+  /** when the newest backup in the folder was made; null: there is none */
+  newest_ms: number | null
+  at_ms: number
+  retry_ms: number
+}
+
 /** one day of one table now in its day file */
 export interface MovedOut {
   /** ISO */
@@ -126,6 +143,8 @@ export interface HealthResponse {
   modules: string[]
   /** what the admin has to see to; empty when all is well */
   alerts: OpsAlertOut[]
+  /** null: the last backup of the books was good, or none is due */
+  backup_failed: BackupFailedOut | null
   /** null: nothing moved since the app started */
   move_done: MoveDoneOut | null
   /** the app's updates (spec §2.6): `none` where no deployment tells of them */

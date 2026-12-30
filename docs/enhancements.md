@@ -63,6 +63,11 @@ file.
   after it. Bonus shares had the purchase date of the shares they came from, so they were sold before
   shares bought later that were in the account first. A sale now takes shares in the order they came
   into the account. This changes the profit the book shows for such a sale too, and never the total.
+- **D4, a failed backup of the books was in the log alone** (spec §8.3; milestone 51). It is now an
+  alert in Admin → Ops and in the number on the Admin button, until a backup is good. The builder's
+  calls: it says how old the newest good backup is, which is what the failure can cost; books that may
+  themselves be damaged have words of their own; and a database still in one file, which is never
+  backed up, is an alert too.
 
 ## Open
 

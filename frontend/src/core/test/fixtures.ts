@@ -5,6 +5,7 @@
  */
 import type {
   AppInfoOut,
+  BackupFailedOut,
   BiasOut,
   CandleOut,
   DisclaimerOut,
@@ -188,6 +189,21 @@ export function makeAlert(over: Partial<OpsAlertOut> = {}): OpsAlertOut {
   }
 }
 
+/** An hourly backup of the books that failed on a full disk, an hour after a good one. */
+export function makeBackupFailed(over: Partial<BackupFailedOut> = {}): BackupFailedOut {
+  const at = Date.UTC(2026, 11, 28, 2, 35)
+  return {
+    reason: 'disk_full',
+    error: 'OperationalError: database or disk is full',
+    folder: '/home/data/backups',
+    free_bytes: 1_048_576,
+    newest_ms: at - 60 * MIN,
+    at_ms: at,
+    retry_ms: at + 60 * MIN,
+    ...over,
+  }
+}
+
 /** The backend's health on the synthetic feed, all well, running the full app's markets. */
 export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
   return {
@@ -213,6 +229,7 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
     feed_live: true,
     banner: null,
     alerts: [],
+    backup_failed: null,
     move_done: null,
     serves_frontend: false,
     build: '',

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 
-import type { MoveReason } from '../../api/types'
-import { makeAlert } from '../../test/fixtures'
+import type { BackupReason, MoveReason } from '../../api/types'
+import { makeAlert, makeBackupFailed } from '../../test/fixtures'
 import { OpsDrawer } from './OpsDrawer'
 
 describe('OpsDrawer', () => {
@@ -52,6 +52,38 @@ describe('OpsDrawer', () => {
     expect(info).toHaveTextContent('28/12/2026 08:05:00')
     expect(info).toHaveTextContent('26/12/2026ticks50')
     expect(screen.queryByText('No alerts.')).not.toBeInTheDocument()
+  })
+
+  it('says a backup of the books failed, how old the newest one is, and when it is tried again', () => {
+    render(<OpsDrawer alerts={[]} backup={makeBackupFailed()} onClose={vi.fn()} />)
+    const alert = screen.getByTestId('ops-alert')
+    expect(alert).toHaveTextContent('The books were not backed up: the disk is full')
+    expect(alert).toHaveTextContent(
+      'Free some space on the disk that holds /home/data/backups (1.0 MB was free).',
+    )
+    expect(alert).toHaveTextContent('The newest backup is from 28/12/2026 07:05:00')
+    expect(alert).toHaveTextContent('Failed 28/12/2026 08:05:00')
+    expect(alert).toHaveTextContent('tries again after 28/12/2026 09:05:00')
+    expect(alert).toHaveTextContent('OperationalError: database or disk is full')
+    expect(screen.queryByText('No alerts.')).not.toBeInTheDocument()
+  })
+
+  it.each<[BackupReason, string]>([
+    ['not_writable', 'Let the app write to /home/data/backups'],
+    ['damaged', 'The books themselves may be damaged: keep the backups there are'],
+    ['one_file', 'Stop the app and divide the database with make split'],
+    ['other', 'Admin → Logs has the details'],
+  ])('says what to do about the backup when the reason is %s', (reason, todo) => {
+    render(<OpsDrawer alerts={[]} backup={makeBackupFailed({ reason })} onClose={vi.fn()} />)
+    expect(screen.getByTestId('ops-alert')).toHaveTextContent(todo)
+  })
+
+  it('says there is no backup at all, beside what else there is to see to', () => {
+    const backup = makeBackupFailed({ newest_ms: null })
+    render(<OpsDrawer alerts={[makeAlert()]} backup={backup} onClose={vi.fn()} />)
+    const [books, move] = screen.getAllByTestId('ops-alert')
+    expect(books).toHaveTextContent('There is no backup in that folder yet')
+    expect(move).toHaveTextContent('Earlier market data was not moved')
   })
 
   it('shows a move that failed as a whole without a day', () => {

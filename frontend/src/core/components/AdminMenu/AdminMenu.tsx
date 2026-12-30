@@ -82,7 +82,8 @@ export function AdminMenu(props: Props) {
   const { tools = NO_TOOLS, health = null, packages, onDrawer } = props
   const alerts = health?.alerts ?? NO_ALERTS
   /** what there is something to do about: information is in the pane alone */
-  const toDo = alerts.filter((a) => a.level === 'alert').length
+  const backup = health?.backup_failed ?? null
+  const toDo = alerts.filter((a) => a.level === 'alert').length + (backup === null ? 0 : 1)
   const update = health?.update ?? 'none'
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState<Open>(null)
@@ -273,7 +274,12 @@ export function AdminMenu(props: Props) {
         ) : null}
         {open === 'latency' ? <LatencyDrawer onClose={close} /> : null}
         {open === 'ops' ? (
-          <OpsDrawer alerts={alerts} done={health?.move_done ?? null} onClose={close} />
+          <OpsDrawer
+            alerts={alerts}
+            backup={backup}
+            done={health?.move_done ?? null}
+            onClose={close}
+          />
         ) : null}
         {open === 'app' ? <AppDrawer update={update} onClose={close} /> : null}
         {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}

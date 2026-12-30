@@ -19,6 +19,9 @@ No release places a real order: there is no order code in TradeDisha.
 - **An upgrade that fails no longer needs you.** The data is set aside before each upgrade. If the new
   release does not start, the one before runs again with your trades, settings and recordings exactly
   as they were, even when the upgrade had already changed them. Admin → App says so.
+- **A backup of your books that fails** is now an alert in Admin → Ops, counted on the Admin button. It
+  says why, what to do, how old the newest backup is and when the next try is. It was in the log
+  alone.
 - After an upgrade that changed the database, the data from before it is kept until the next one.
   `make rollback RESTORE=1` goes back to it, and asks first: what was done since is lost.
 

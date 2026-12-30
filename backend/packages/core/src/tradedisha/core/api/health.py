@@ -117,6 +117,7 @@ def build_health(state: AppState) -> HealthResponse:
         "update": update_state(state.settings),
         "modules": [m.name for m in s.modules],
         "alerts": [asdict(a) for a in state.alerts],
+        "backup_failed": asdict(state.backup_failed) if state.backup_failed else None,
         "move_done": asdict(state.move_done) if state.move_done else None,
     }
     return HealthResponse.model_validate(body | market_parts(state))

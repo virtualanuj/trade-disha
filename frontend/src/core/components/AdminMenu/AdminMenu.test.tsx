@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { CtraderState, OpsAlertOut, ParametersOut } from '../../api/types'
 import { APP } from '../../../apps/full'
-import { makeAlert, makeAppInfo, makeHealth } from '../../test/fixtures'
+import { makeAlert, makeAppInfo, makeBackupFailed, makeHealth } from '../../test/fixtures'
 import { FakeSocket } from '../../test/socket'
 import { fetchApp } from '../../api/client'
 import { AdminMenu } from './AdminMenu'
@@ -193,6 +193,24 @@ describe('AdminMenu', () => {
     expect(screen.getByTestId('ops-info')).toBeInTheDocument()
 
     rerender(menu([])) // a health frame after a move that succeeded
+    expect(screen.getByRole('button', { name: 'Admin' })).toHaveTextContent(/^Admin$/)
+    expect(screen.getByRole('dialog', { name: 'Ops' })).toHaveTextContent('No alerts.')
+  })
+
+  it('counts a backup of the books that failed among the alerts', async () => {
+    const menu = (health: ReturnType<typeof makeHealth>) => (
+      <AdminMenu parameters={params} effectiveFrom={null} onSaved={vi.fn()} health={health} />
+    )
+    const failed = { backup_failed: makeBackupFailed() }
+    const { rerender } = render(menu(makeHealth(failed)))
+    fireEvent.click(screen.getByRole('button', { name: /^Admin.*1 alert$/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Ops.*1 alert$/ }))
+    expect(await screen.findByTestId('ops-alert')).toHaveTextContent('The books were not backed up')
+
+    rerender(menu(makeHealth({ ...failed, alerts: [makeAlert()] })))
+    expect(screen.getByRole('button', { name: /^Admin.*2 alerts$/ })).toBeInTheDocument()
+
+    rerender(menu(makeHealth())) // a health frame after a good backup
     expect(screen.getByRole('button', { name: 'Admin' })).toHaveTextContent(/^Admin$/)
     expect(screen.getByRole('dialog', { name: 'Ops' })).toHaveTextContent('No alerts.')
   })

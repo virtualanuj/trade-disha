@@ -58,7 +58,7 @@ from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
-from tradedisha.core.ops_alerts import move_alerts, move_done
+from tradedisha.core.ops_alerts import backup_failed, move_alerts, move_done
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.backup import keep_backing_up
@@ -268,15 +268,32 @@ async def beside(work: Coroutine[None, None, None], name: str) -> AsyncIterator[
             await task
 
 
-def back_up_books(cfg: CoreSettings) -> Coroutine[None, None, None]:
+def back_up_books(state: AppState) -> Coroutine[None, None, None]:
     """The books' daily backup for as long as the app runs (spec §8.3), named by the IST day
-    of the wall clock, in a replay too: it is this machine's safeguard, not the market's."""
+    of the wall clock, in a replay too: it is this machine's safeguard, not the market's. One that
+    fails is an alert in the Ops pane until one is good."""
+    cfg = state.settings
+    db, folder, every_s = cfg.db_path, cfg.backup_dir, cfg.backup_minutes * 60.0
+
+    async def ended(exc: Exception | None) -> None:
+        failed = None
+        if exc is not None:
+            at_ms = epoch_ms_now()
+            retry_ms = at_ms + int(every_s * 1000)
+            failed = await asyncio.to_thread(
+                backup_failed, exc, db, folder.resolve(), at_ms=at_ms, retry_ms=retry_ms
+            )
+        if failed != state.backup_failed:
+            state.backup_failed = failed
+            await state.events.publish(AlertsChanged())
+
     return keep_backing_up(
-        cfg.db_path,
-        cfg.backup_dir,
+        db,
+        folder,
         keep=cfg.backup_keep_days,
-        every_s=cfg.backup_minutes * 60.0,
+        every_s=every_s,
         today=lambda: ms_to_ist(epoch_ms_now()).date(),
+        ended=ended,
     )
 
 
@@ -544,7 +561,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         try:
             async with (
                 beside(watch_new_day(state), "new-day"),  # ends before the rest stops
-                beside(back_up_books(cfg), "backup"),
+                beside(back_up_books(state), "backup"),
                 beside(move_earlier_days(state), "move-days"),
                 beside(watch_updates(state), "updates"),
             ):

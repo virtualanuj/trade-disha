@@ -89,6 +89,21 @@ class OpsAlertOut(BaseModel):
     retry_ms: int
 
 
+class BackupFailedOut(BaseModel):
+    """The books' last backup failed, for the admin to see to in the Ops pane (spec §8.3):
+    `reason` is disk_full, not_writable, damaged, one_file or other; `newest_ms` is when the
+    newest backup in `folder` was made (None: there is none), and the next try is at
+    `retry_ms`."""
+
+    reason: str
+    error: str
+    folder: str
+    free_bytes: int | None
+    newest_ms: int | None
+    at_ms: int
+    retry_ms: int
+
+
 class MovedOut(BaseModel):
     """One day (ISO) of one table now in its day file."""
 
@@ -132,6 +147,7 @@ class HealthResponse(BaseModel):
     update: str = "none"  # none, available, upgrading or failed (spec §2.6)
     modules: list[str] = []  # the app's markets, in its order
     alerts: list[OpsAlertOut] = []  # what the admin has to see to; empty when all is well
+    backup_failed: BackupFailedOut | None = None  # None: the last backup was good, or none is due
     move_done: MoveDoneOut | None = None  # None: nothing moved since the app started
 
 

@@ -11,15 +11,7 @@ Each defect says what the trader sees, where it is in the code, and what would p
 ## 1. Defects
 
 None of them places an order or loses a recorded tick, and only D5's second part touches the paper
-bank, by the price of a part of a share. D4 to D6 are the ones to fix first.
-
-### D4. A backup of the books that fails says so in the log alone
-
-*Read.* `core:store/backup.py` logs the failure and tries again an hour later. A failed move of the
-day's market data raises an alert in Admin → Ops (`core:main.py`); a failed backup does not, so
-backups can stop without the trader knowing.
-
-*Fix:* an Ops alert of its own, cleared by the next good backup.
+bank, by the price of a part of a share. D5 and D6 are the ones to fix first.
 
 ### D5. Two sums in the share book leave cash out
 

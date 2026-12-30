@@ -1059,3 +1059,18 @@ in its year (enhancements.md, request 2; spec §30.1).
   bonus).
 - **Demo.** Hold a share, buy more on the ex-date of its bonus, and sell once the bonus is listed: the
   Tax report has both purchases, and the bonus shares are still held.
+
+### Milestone 51. A failed backup of the books is an alert
+
+**Goal.** Backups cannot stop without the trader knowing (enhancements.md, request 2; spec §8.3).
+
+- `core:store/backup.py:keep_backing_up` tells how each backup ended; `core:main.py:back_up_books` keeps
+  the failure (`core:ops_alerts.py:backup_failed`) and tells the pages. `back_up` makes its file before
+  SQLite does, so that a folder it may not write to is named as such.
+- The page: `OpsDrawer` and the number on the Admin button.
+- **Tests.** `core:tests/store/test_backup.py` (damaged books, a folder closed to the app, how each try
+  ended); `core:tests/test_ops_alerts.py` (each reason, the newest backup's time);
+  `apps/nse/tests/test_books_backup.py` (the running app raises it, a move leaves it, a good backup
+  takes it away and the page is told); `OpsDrawer.test.tsx`, `AdminMenu.test.tsx`.
+- **Demo.** Take away the app's right to write to its backups folder and start it: Admin shows 1, and
+  Ops says why and how old the newest backup is. Give the right back: the alert goes at the next try.
