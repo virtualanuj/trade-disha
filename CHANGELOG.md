@@ -54,6 +54,8 @@ No release places a real order: there is no order code in TradeDisha.
   of the day. The app now asks again until it has the figure, also after a login that had run out.
 - **An option that has expired** is no longer signalled, and no paper trade opens in one. It could
   happen in an app left running overnight, before the day's login. The signal card says why.
+- **`make try` with several apps** (`APP=nse,bullion`) replays the MCX prices too and reads that list's
+  own settings file. The MCX tabs were empty.
 
 ## [Version 1] - 2026-12-30
 

@@ -268,7 +268,7 @@ one is run or built.
 |---|---|
 | `make setup` | the libraries of both sides and the git hook |
 | `make dev`, `make backend`, `make frontend` | the app from source, reloading, with the repository as its home |
-| `make try` | the app from source in a throwaway home (`scripts/try.sh`): on the synthetic feed, replaying a recorded day (`DAY=`), or beside the live app on its prices (`LIVE=1`; §6.3) |
+| `make try` | the app from source in a throwaway home (`scripts/try.sh`): on the synthetic feed, replaying a recorded day (`DAY=`), or beside the live app on its prices (`LIVE=1`; §6.3). `APP=` is an app or a list (§2.2); the recorded MCX ticks play when it has bullion |
 | `make test`, `make check`, `make gate` | the tests a change needs, every gate, one app's gate (§32) |
 | `make build`, `make start` | a bundle, and the bundle run (§2.3) |
 | `make release`, `make live-app`, `make rollback`, `make releases`, `make live-status` and its like | the owner's live app (§2.5; [deploy.md](deploy.md), Part 5) |

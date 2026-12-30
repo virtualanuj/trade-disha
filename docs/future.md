@@ -13,14 +13,6 @@ Each defect says what the trader sees, where it is in the code, and what would p
 None of them places an order, loses a recorded tick or changes the paper bank. One the owner has
 parked is in [enhancements.md](enhancements.md), under "Bugs", with its number.
 
-### D11. `make try` with a list of apps
-
-*Read.* `scripts/try.sh` replays bullion only when the app is exactly `full`, so `make try
-APP=nse,bullion DAY=...` has an empty MCX tab; and it looks for the list's settings file by its name
-with commas, where the file is named with hyphens.
-
-*Fix:* ask whether the app's list holds bullion, and make the file's name as the app does.
-
 ### D12. A rollback asked from the page after the app was changed
 
 *Read.* After `make release APP=nse` over a full release, Admin → App offers a rollback
@@ -73,6 +65,9 @@ streaming until the next start, though it is still on the list.
 - **A synthetic recording in the folder of a live one** replays on the real contracts where that
   folder has the day's instrument file (`nse:market/part.py:_load_instruments`, the shares' the same),
   so its options have no prices. Not seen: no such day is kept here.
+- **`make try APP=nse DAY=...`** leaves out the recorded USD/INR, crude, gold and silver
+  (`scripts/try.sh` plays the MCX ticks only for an app with bullion), so NIFTY's view lacks their
+  votes, which it had live. Replaying them would make that trial last until MCX's close.
 - **The log** fills with "Future exception was never retrieved" while the network is down (305 lines
   in the live log). Not traced.
 

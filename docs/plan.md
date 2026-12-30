@@ -1157,3 +1157,15 @@ request 2; spec §20.1, §28.1).
   `SignalCard.test.tsx`.
 - **Demo.** On the synthetic feed past midnight of an expiry day: the signal card says that the options
   on the chain have expired, and a ticket on one says that the contract has stopped trading.
+
+### Milestone 57. A trial of several apps as one
+
+**Goal.** `make try` runs a list of apps as the app itself does (enhancements.md, request 2; spec §2.1,
+§2.2).
+
+- `scripts/try.sh`: the app's name and its name in files come from `core:tools/app_name.py`, as in
+  `scripts/build.sh`; the recorded MCX ticks play when the app is the full one or its list has bullion,
+  in a replayed day and with `LIVE=1`.
+- **Tests.** `apps/full/tests/test_try_script.py`: the real script on a made-up recording, with
+  stand-ins for the programs it starts, which write down the settings they were given.
+- **Demo.** `make try APP=nse,bullion DAY=2026-12-24`: the GOLD tab has its prices and chart.

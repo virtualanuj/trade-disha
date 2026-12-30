@@ -102,6 +102,10 @@ The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue cor
   expired option, with the reason under the signal card, and no paper trade opens in an expired
   contract, from a signal or by hand, on any market. The builder's call: this holds on the synthetic
   feed too, where hours are not kept. How such a session comes about is a defect of its own, D18.
+- **D11, `make try` did not know a list of apps** (spec §2.1, §2.2; milestone 57). With `APP=nse,bullion` a
+  replayed day, or today beside the live app, had empty MCX tabs, and the list's own settings file was
+  not found. Both work now, whatever the order the apps are typed in. The builder's call: an app that
+  cannot run is refused with the reason before anything is made for the trial.
 
 ## Open
 

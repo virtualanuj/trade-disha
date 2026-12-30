@@ -11,8 +11,8 @@
 #   LIVE=1                               beside the live app, on its prices: a replay of today
 #                                        that goes on as that app records it, with the books
 #                                        as they were before today. Its files are only read.
-#   APP=nse SPEED=20 PORT=8011 PAGE=5174 the app, the replay's speed, the backend's port and
-#                                        the page's
+#   APP=nse SPEED=20 PORT=8011 PAGE=5174 the app (or a list run as one: APP=nse,bullion), the
+#                                        replay's speed, the backend's port and the page's
 #
 # A recorded day is cloned from the home that holds the recordings (TRADEDISHA_RECORDED_HOME,
 # else ~/apps/tradedisha), which is only read. The home made here is removed at the end.
@@ -29,7 +29,12 @@ from_home="${TRADEDISHA_RECORDED_HOME:-$HOME/apps/tradedisha}"
 from_db="${RECORDED_DB:-$from_home/data/live.sqlite}"
 port="${PORT:-8011}"
 page="${PAGE:-5174}"
-app="${APP:-${TRADEDISHA_APP:-full}}"
+# the app's name, a list in its one order, and its name in files: nse,bullion nse-bullion
+resolved="$(cd "$root/backend" && uv run --quiet python -m tradedisha.core.tools.app_name \
+    "${APP:-${TRADEDISHA_APP:-full}}")"
+read -r app file <<<"$resolved"
+bullion=0 # whether the app has it, and so plays the recorded MCX ticks
+[[ "$app" == full || ",$app," == *,bullion,* ]] && bullion=1
 shares="${REPLAY_SHARES:-1}" # most of a day's ticks: 0 leaves them out, for a quicker start
 if [[ "${LIVE:-}" == 1 ]]; then
     [[ -z "${DAY:-}${FROM:-}${SPEED:-}" ]] ||
@@ -86,11 +91,11 @@ if [[ -n "${DAY:-}" ]]; then
     fi
     if [[ "${LIVE:-}" == 1 ]]; then
         export TRADEDISHA_REPLAY_FOLLOW="$from_db"
-        [[ "$app" == full ]] && export TRADEDISHA_REPLAY_BULLION=true
+        [[ "$bullion" == 1 ]] && export TRADEDISHA_REPLAY_BULLION=true
         [[ "$shares" == 1 ]] && export TRADEDISHA_REPLAY_SHARES=true
     fi
     for key in TRADEDISHA_MCX_OPEN TRADEDISHA_MCX_CLOSE; do # they change with the season, by hand
-        for env in "$from_home/.env.$app" "$from_home/.env"; do
+        for env in "$from_home/.env.$file" "$from_home/.env"; do
             [[ -z "${!key:-}" && -f "$env" ]] || continue
             value="$(sed -n "s/^$key=//p" "$env" | tail -1 | tr -d "\"' ")"
             [[ -n "$value" ]] && export "$key=$value"
@@ -121,7 +126,7 @@ PY
     export TRADEDISHA_FEED_PROVIDER=replay TRADEDISHA_REPLAY_DATE="$DAY" \
         TRADEDISHA_REPLAY_SPEED="${SPEED:-10}"
     [[ -n "${FROM:-}" ]] && export TRADEDISHA_REPLAY_FROM="$FROM"
-    [[ "$app" == full && -f "$home/data/try.days/bullion_ticks/$DAY.parquet" ]] &&
+    [[ "$bullion" == 1 && -f "$home/data/try.days/bullion_ticks/$DAY.parquet" ]] &&
         export TRADEDISHA_REPLAY_BULLION=true
     (cd "$root/backend" &&
         uv run --quiet python -m tradedisha.core.tools.accept_disclaimer --yes >/dev/null)

@@ -66,6 +66,7 @@ READS: dict[str, tuple[str, ...]] = {
     f"{_FULL}/test_page_types.py": ("frontend/src/*types.ts",),
     f"{_FULL}/test_param_sections.py": ("docs/*",),
     f"{_FULL}/test_app_gates.py": ("scripts/*",),
+    f"{_FULL}/test_try_script.py": ("scripts/*",),
     f"{_FULL}/test_settings.py": (".env.example", "backend/*/config.py"),
     "backend/packages/coinbase/tests/test_coinbase_connection.py": ("backend/packages/coinbase/*",),
     "backend/packages/ctrader/tests/feed/test_ctrader.py": ("backend/packages/ctrader/*",),
