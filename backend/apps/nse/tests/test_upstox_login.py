@@ -24,8 +24,18 @@ from fastapi.testclient import TestClient
 from tradedisha.core import main
 from tradedisha.core.clock import IST, DrivenClock
 from tradedisha.core.connections.connector import ConnectorContext
+from tradedisha.core.connections.sources import OptionSnapshot
+from tradedisha.core.feed.bus import StampedTick
+from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.market import part as part_module
-from tradedisha.testsupport.app import accept_disclaimer, app_state, wait_until
+from tradedisha.testsupport.app import (
+    accept_disclaimer,
+    app_state,
+    on_loop,
+    publish,
+    stand_in,
+    wait_until,
+)
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.macro import macro_of
@@ -295,6 +305,113 @@ def test_a_start_after_the_open_reads_the_opening_oi_once(
     _come_back_from_upstox(live_client)
     time.sleep(0.1)
     assert (_chain_calls(upstox), _oi_change(live_client)) == (1, 1_000)
+
+
+@pytest.fixture
+def small_chain(before_the_open: DrivenClock, live_client: TestClient) -> TestClient:
+    """The feed live since 11:00 on three strikes a side of 25,000, its opening OI read, so that
+    a move of the index brings strikes into the chain (the file has six a side)."""
+    before_the_open.set_ms(ist_ms(DAY, 11, 0))
+    params = live_client.get("/api/parameters").json()["params"]
+    params["nse"]["chain"]["strike_window"] = 3
+    body = {"tag": "three strikes", "params": params}
+    assert live_client.put("/api/parameters", json=body).status_code == 200
+    _come_back_from_upstox(live_client)
+    chain = live_client.get("/api/chain/NIFTY").json()
+    assert [chain["rows"][0]["strike"], chain["rows"][-1]["strike"]] == [24_850, 25_150]
+    return live_client
+
+
+def _index_moves(client: TestClient, spot: float) -> None:
+    """The index goes to `spot`, and the call three strikes above it trades with an OI of 5,300."""
+    now = ist_ms(DAY, 11, 0, 1)
+    publish(client, Tick(key=SPOT, ts=now, ltp=spot), now)
+    chain = on_loop(client, lambda: nse(client).chains)
+    assert chain is not None
+    row = chain.chains["NIFTY"].rows[spot + 150]
+    publish(client, Tick(key=row.ce.key, ts=now, ltp=40.0, oi=5_300), now)
+
+
+def _top_call(client: TestClient) -> tuple[float, int | None, str]:
+    """The highest strike, its call's OI change since the open, and what that is measured from."""
+    chain = client.get("/api/chain/NIFTY").json()
+    top = chain["rows"][-1]
+    return top["strike"], top["ce"]["oi_chg_open"], chain["oi_baseline"]
+
+
+def test_a_failed_read_for_strikes_that_enter_late_is_tried_again(
+    small_chain: TestClient, upstox: FakeUpstox
+) -> None:
+    """Spec §5.3: their OI change counted from the first tick for the rest of the day."""
+    upstox.down = {"/option/chain"}
+    _index_moves(small_chain, 25_150)
+    wait_until(lambda: _chain_calls(upstox) > 3, what="the failed read to be tried again")
+    assert _top_call(small_chain) == (25_300, 0, "partial")
+    upstox.down = set()
+    wait_until(
+        lambda: _top_call(small_chain) == (25_300, 1_300, "session_open"),
+        what="the new strikes' opening OI",
+    )
+    asked = _chain_calls(upstox)
+    time.sleep(0.1)
+    assert _chain_calls(upstox) == asked  # read once it has come, and left alone
+
+
+def test_strikes_that_enter_without_a_login_get_their_opening_oi_with_the_next(
+    small_chain: TestClient, upstox: FakeUpstox
+) -> None:
+    """The token was refused and the socket still delivers: nothing can be asked, and the chain
+    does not pass the change since the first tick off as the day's."""
+    connection = app_state(small_chain).connections["upstox"]
+    assert isinstance(connection, UpstoxConnection)
+    assert small_chain.portal is not None
+    small_chain.portal.call(connection.mark_expired)
+    _index_moves(small_chain, 25_150)
+    wait_until(lambda: _top_call(small_chain)[2] == "partial", what="the chain to say so")
+    assert _top_call(small_chain) == (25_300, 0, "partial")
+    assert _chain_calls(upstox) == 1  # the start's
+    _come_back_from_upstox(small_chain)
+    wait_until(
+        lambda: _top_call(small_chain) == (25_300, 1_300, "session_open"),
+        what="the new strikes' opening OI",
+    )
+
+
+def test_a_read_that_fails_while_the_poll_reads_another_chain_is_not_forgotten(
+    before_the_open: DrivenClock, small_chain: TestClient, upstox: FakeUpstox
+) -> None:
+    """The poll has done the current chain and waits for the next expiry's when a strike enters
+    the current one: ending, it must not count the day as read."""
+    market = nse(small_chain)
+    connection = app_state(small_chain).connections["upstox"]
+    assert isinstance(connection, UpstoxConnection)
+    on_loop(small_chain, market.watch_next_chain, "NIFTY")
+    wait_until(lambda: _chain_calls(upstox) == 2, what="the next chain's own read")
+    read = connection.snapshot
+    asked: list[date] = []
+    failed = asyncio.Event()
+
+    async def snapshot(key: str, expiry: date) -> dict[str, OptionSnapshot]:
+        asked.append(expiry)
+        if len(asked) == 2:  # the poll at the next expiry's: held until the re-centre's fails
+            now = ist_ms(DAY, 11, 0, 1)
+            app_state(small_chain).session.tick_bus.publish(
+                StampedTick(Tick(key=SPOT, ts=now, ltp=25_150.0), now)
+            )
+            await failed.wait()
+        elif len(asked) in (3, 4):  # the new strikes of the two chains
+            if len(asked) == 4:
+                failed.set()
+            raise httpx.ConnectError("no answer")
+        return await read(key, expiry)
+
+    stand_in(connection, "snapshot", snapshot)
+    on_loop(small_chain, stand_in, market, "_oi_day", None)  # the poll is due
+    wait_until(
+        lambda: _top_call(small_chain)[::2] == (25_300, "session_open"),
+        what="the new strikes' opening OI",
+    )
+    assert asked[:2] == [date(2026, 11, 17), date(2026, 11, 23)]
 
 
 def test_a_login_whose_feed_cannot_start_says_so_and_is_kept(

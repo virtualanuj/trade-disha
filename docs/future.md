@@ -13,14 +13,6 @@ Each defect says what the trader sees, where it is in the code, and what would p
 None of them places an order, loses a recorded tick or changes the paper bank. One the owner has
 parked is in [enhancements.md](enhancements.md), under "Bugs", with its number.
 
-### D9. The OI of strikes that enter late is not asked for again
-
-*Read.* When the chain moves its centre, the opening OI of the new strikes is read once
-(`nse:market/part.py:_baseline_new_strikes`). If that read fails after the open, their OI change is
-measured from the first tick seen and the chain reads "partial" for the rest of the day.
-
-*Fix:* let the poll that reads the opening OI at 09:15 cover them too.
-
 ### D10. A signal on an option past its expiry is not refused
 
 *Read; seen once, on 18/11/2026.* Nothing in the gates of `nse:engine/signals.py` looks at the

@@ -1017,7 +1017,8 @@ broker for the day so far (`NseMarket._backfill`): the four requests of an index
    takes the first OI the feed sends as its opening one, and the chain's `oi_baseline` reads
    `partial` until every contract in the window has the close's, then `session_open` (§18.1).
    Strikes that enter on a re-centre, and a next expiry's chain when it opens (§17.3), get theirs
-   the same way at that moment; when that read fails the chain stays `partial`.
+   the same way at that moment. When that read fails, or there is no login to ask with, the chain
+   reads `partial` and the poll below reads it.
 3. **The year's range.** One year of daily candles of the index
    (`GET /v3/historical-candle/{key}/days/1/{to_date}/{from_date}`, from 365 days ago to
    yesterday) gives the highest high and lowest low before today (§18.3). When it fails the
@@ -1032,7 +1033,9 @@ before the open (seen between 09:08 and 09:12). A start before that reads the cl
 which would count a whole session's change as today's. So on a trading day, once the market has
 opened, every chain's opening OI is read afresh, a watched next expiry's too; a read that fails is
 tried again every 5 s. A start after the open has read the right one already and asks again
-only if that read failed.
+only if that read failed. So it goes for the rest of the day: strikes that enter and miss their
+opening OI make it due again (`_baseline_new_strikes`), even while the poll is reading, and every
+chain's is then read once more. Without a login nothing is asked until there is one.
 
 **After a feed gap** (`core:market/gap_backfill.py`, the live feed only). While the socket is down,
 each quiet minute becomes a carried-forward candle (§5.2), or, for a key that has not
@@ -4010,14 +4013,16 @@ put price) is appended on each minute close, and the legs are persisted to `chai
 §5.3); until a leg has one, its opening OI is the first value seen. `oi_baseline` says whether
 the change can be read as the day's. It is `session_open` from the start, and `partial`:
 after a start more than a minute past the open, until a snapshot has set every leg; after a
-snapshot that left a leg without one; and after a re-centre whose snapshot failed. The page
-then says that the OI change is measured from the app's start.
+snapshot that left a leg without one; and after a re-centre whose snapshot failed or could not
+be asked for, until the next one that comes. The page then says that the OI change is measured
+from the app's start.
 
 Upstox's previous-day OI rolls on only shortly before the open, so a snapshot
 read earlier that morning is a session old. On the live feed `NseMarket._opening_oi_poll`
 therefore looks every 5 s and, once the market has opened on a trading day, reads the
 snapshot again for every chain (a next expiry's being watched with them), once a day,
-trying again until it comes. A start after the open has read it already.
+trying again until it comes. A start after the open has read it already. A read that failed for
+strikes that entered later is made up by the same poll (§5.3).
 
 ### 18.2 IV and Greeks
 

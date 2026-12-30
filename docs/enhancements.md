@@ -89,6 +89,12 @@ file. The owner parked D7: it is under "Bugs" below.
   day with its file but no index tick keeps its own contracts, and picks its strikes by an earlier
   price. Found with it and put right too: a synthetic day replayed on a later day had that day's
   contracts, so once its expiry had passed its options had no prices.
+- **D9, the opening OI of strikes that enter late was asked for once** (spec §5.3, §18.1; milestone
+  55). When that read failed, their OI change was counted from the first tick for the rest of the day.
+  It is now tried again every 5 seconds until it comes. Found with it and put right too: strikes that
+  entered while the login had gone were not asked for at all, and the chain did not say so; it says so
+  now, and they are read once there is a login. The builder's call: the poll that reads the opening OI
+  at 09:15 does it, for every chain at once, so there is one way of asking again.
 
 ## Open
 

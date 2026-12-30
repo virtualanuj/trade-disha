@@ -47,6 +47,9 @@ No release places a real order: there is no order code in TradeDisha.
   contracts cannot be known, so NIFTY has its index but no option or future prices and no signals.
   Made-up shares are no longer listed for it. A synthetic day replayed after its expiry has its
   options again.
+- **The change in open interest** of strikes that enter NIFTY's chain during the day: when Upstox did
+  not answer at that moment, it was counted from then on instead of from the last close, for the rest
+  of the day. The app now asks again until it has the figure, also after a login that had run out.
 
 ## [Version 1] - 2026-12-30
 

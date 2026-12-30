@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from tradedisha.core.clock import IST, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections.connector import EXCHANGE_FEED, Role
-from tradedisha.core.connections.sources import OptionChainSource
+from tradedisha.core.connections.sources import LoginNeededError, OptionChainSource
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import (
     BookSpec,
@@ -431,14 +431,16 @@ class NseMarket(MarketPart):
             rest = self.session.rest()
             if rest is None or not self._opening_oi_due():
                 continue
+            # before the reads: strikes that enter meanwhile and miss theirs make it due again
+            self._oi_day = self.clock.today()
             try:
                 await self._renew_opening_oi(rest)
             except Exception as exc:
+                self._oi_day = None
                 log.warning("opening OI failed: %s", type(exc).__name__)
 
     async def _renew_opening_oi(self, rest: OptionChainSource) -> None:
         """Every chain's opening OI afresh, a next expiry's being watched with them."""
-        today = self.clock.today()
         nexts: NextExpiryChains | None = self.__dict__.get("next_expiry")
         managers = [self.chains, *(nexts.chains.values() if nexts is not None else ())]
         for mgr in managers:
@@ -446,7 +448,6 @@ class NseMarket(MarketPart):
                 spot = self.resolved[index].spot.instrument_key
                 legs = apply_baseline(chain, await rest.snapshot(spot, chain.expiry))
                 log.info("opening OI of %s %s: %d legs", index, chain.expiry, legs)
-        self._oi_day = today
 
     # -- the tick path ----------------------------------------------------------------
 
@@ -765,9 +766,9 @@ class NseMarket(MarketPart):
 
     async def _baseline_new_strikes(self, change: SubscriptionChange) -> None:
         """Strikes that entered the window on a re-centre need an opening OI too; so do the
-        next expiry's chain when it opens and its own re-centres."""
-        rest = self.session.rest()
-        if rest is None or self.chains is None:
+        next expiry's chain when it opens and its own re-centres. One that cannot be read now,
+        the login gone included, is the poll's to read (`_opening_oi_poll`)."""
+        if self.session.exchange() is None or self.chains is None:
             return
         if change.index.endswith(NEXT_LABEL):
             index = change.index.removesuffix(NEXT_LABEL)
@@ -782,10 +783,14 @@ class NseMarket(MarketPart):
         if chain is None or r is None:
             return
         try:
+            rest = self.session.rest()
+            if rest is None:
+                raise LoginNeededError
             snaps = await rest.snapshot(r.spot.instrument_key, r.options_expiry)
             apply_baseline(chain, snaps, only=set(change.add))
         except Exception as exc:
             chain.oi_baseline = "partial"
+            self._oi_day = None
             log.warning("OI baseline for new strikes failed: %s", type(exc).__name__)
 
     # -- liveness ---------------------------------------------------------------------

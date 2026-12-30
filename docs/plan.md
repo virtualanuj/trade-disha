@@ -1128,3 +1128,16 @@ home's record with nothing copied first (enhancements.md, request 2; spec §20.3
   the shares' `status.test.ts`, `shares.test.tsx` (the whole page without a share).
 - **Demo.** Replay a recorded day with its `instruments-<day>.json.gz` taken away: the page says "No
   instrument file", NIFTY's index moves, and no share is listed.
+
+### Milestone 55. The opening OI of strikes that enter late is asked for again
+
+**Goal.** A read that fails once does not leave a strike's OI change wrong for the day (enhancements.md,
+request 2; spec §5.3, §18.1).
+
+- `nse:market/part.py:_baseline_new_strikes`: a failed read, or no login to ask with, marks the chain
+  `partial` and the opening OI as due; `_opening_oi_poll` marks the day as read before it reads, so
+  that what fails meanwhile makes it due again.
+- **Tests.** `apps/nse/tests/test_upstox_login.py`: a failed read tried again and then left alone, a
+  re-centre without a login, one that fails while the poll reads the next expiry's chain.
+- **Demo.** On the live feed with the option chain's address blocked, let the index move two strikes: the
+  chain says that the OI change is not from the open. Unblock it, and within 5 seconds the line goes.
