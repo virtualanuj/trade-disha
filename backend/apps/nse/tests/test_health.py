@@ -6,9 +6,24 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.engine.signal_common import SignalStore
-from tradedisha.testsupport.app import app_state, feed_session, on_loop, read_hello, wait_until
-from tradedisha.testsupport.nse import nse_of, wait_for_chain
+from tradedisha.core.main import create_app
+from tradedisha.testsupport.app import (
+    accept_disclaimer,
+    app_state,
+    feed_session,
+    on_loop,
+    read_hello,
+    wait_until,
+)
+from tradedisha.testsupport.nse import (
+    fire_index_signal,
+    fire_shadow_signal,
+    hold_option_prices,
+    nse_of,
+    wait_for_chain,
+)
 from tradedisha.testsupport.outcomes import make_signal
 
 
@@ -181,3 +196,18 @@ def test_stored_signals_are_served_before_the_feed_starts(client: TestClient) ->
     assert "stored-1" in {x["id"] for x in client.get("/api/signals").json()}
     assert client.get("/api/signals/stored-1").json()["status"] == "lapsed"
     assert client.get("/api/signals/scorecard").status_code == 200
+
+
+def test_a_signal_waiting_as_the_app_stops_has_lapsed_at_the_next_start(
+    settings: CoreSettings,
+) -> None:
+    """The live rule's and the shadow rule's alike: neither is on offer again (spec §20.1)."""
+    with TestClient(create_app(settings)) as c:
+        accept_disclaimer(c)
+        hold_option_prices(c)
+        left = {fire_index_signal(c), fire_shadow_signal(c)}
+        assert left <= {x["id"] for x in c.get("/api/signals", params={"status": "active"}).json()}
+    with TestClient(create_app(settings)) as c:
+        listed = {x["id"]: x["status"] for x in c.get("/api/signals").json()}
+        assert {listed[i] for i in left} == {"lapsed"}
+        assert not left & {x["id"] for x in c.get("/api/signals/active").json()}

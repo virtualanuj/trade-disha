@@ -11,17 +11,7 @@ Each defect says what the trader sees, where it is in the code, and what would p
 ## 1. Defects
 
 None of them places an order or loses a recorded tick, and only D5's second part touches the paper
-bank, by the price of a part of a share. D1 to D6 are the ones to fix first.
-
-### D1. A signal that was waiting when the app stopped stays "active" for ever
-
-*Reproduced.* The signal engines start with nothing active (`nse:engine/signals.py`,
-`bullion:engine/signals.py`), and nothing reads back or ends the rows of the run before. The live
-database has 99 such rows, nearly all long over and the oldest from 16/11/2026. The signal history shows them as active, and
-any count by status is off by them.
-
-*Fix:* at the start, end every stored signal still active (or take up one whose time has not run
-out), and close the old rows once. Test it by a restart with a signal waiting.
+bank, by the price of a part of a share. D2 to D6 are the ones to fix first.
 
 ### D2. The tax report gives bonus shares a cost
 
@@ -299,7 +289,7 @@ Each when its part is next changed for a feature, not before.
 - **The settlement out of `PaperTradeManager`**, in the shape of the shares' `LoanDesk`; the share
   book's sessions and read-only views likewise.
 - **One signal lifecycle for NIFTY and the metals**: the two engines share how a signal ends,
-  expires and is re-armed. D1 and D15 are in both, and D10 would be asked in one place, which is the
+  expires and is re-armed. D15 is in both, and D10 would be asked in one place, which is the
   argument for it.
 - **One reconnecting socket on the page**: `MarketSocket`, `OwnSocket` and `RawFeedSocket` each have
   their own.

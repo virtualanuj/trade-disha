@@ -816,7 +816,7 @@ re-arm block for that side.
 | Status | When | Where |
 |---|---|---|
 | `traded` | the trader paper-trades it | `mark_traded` |
-| `lapsed` | `expires_at` passed (5 min) | `_expire_lapsed`, at each minute close and from housekeeping (`SignalEngine.tick`, every 0.5 s) |
+| `lapsed` | `expires_at` passed (5 min) | `_expire_lapsed`, at each minute close and from housekeeping (`SignalEngine.tick`, every 0.5 s); one left waiting as the app stopped, `lapse_left_waiting` at the next start |
 | `reversed` | bias inside the neutral band or on the other side | `on_bias` → `_reversed` |
 
 Only one signal can be active per index; the next one can fire once it has ended.

@@ -978,7 +978,7 @@ From here a demo may need a broker account. No test does: they fake Upstox's RES
 - [ ] The app left running overnight on the Analytics Token starts the new day at 08:45 without a
       login, the chain resolves, and the pre-open shows.
 - [ ] A start in the middle of the session: candles, the bias and the chain's opening OI come from
-      the backfill, and open trades and waiting signals from the database.
+      the backfill, and open trades from the database; a signal that was waiting has lapsed.
 - [ ] A feed outage in market hours: the banner, no signals, entry refused, the gap in the log, its
       minutes filled after.
 - [ ] NIFTY's close and MCX's evening: intraday trades squared off, carried ones settled once.
@@ -1017,3 +1017,16 @@ it was, whatever its migrations did (enhancements.md, request 1; spec §2.5).
 - **Demo.** In a throwaway home, release a commit whose migration changes rows and whose app does not
   start: the release before answers again and the rows are as they were. Release a good migration, then
   `make rollback RESTORE=1`.
+
+### Milestone 48. A signal left waiting by a restart has lapsed
+
+**Goal.** No signal stays "active" after the app that offered it has stopped (enhancements.md,
+request 2; spec §20.1).
+
+- `core:engine/signal_common.py:SignalStore.lapse_left_waiting`, called by `core:main.py` as the app
+  starts, before the feed. The rows of earlier runs are ended by the same call.
+- **Tests.** `core:tests/test_signal_common.py` (when each ends, and that an ended one is left alone);
+  `apps/nse/tests/test_health.py` (the app stopped with a live and a shadow signal waiting, and
+  started again) and `test_upstox_app.py` (started with nobody logged in).
+- **Demo.** Stop the app while a signal waits and start it: the history lists it as lapsed, and the
+  log says how many were.

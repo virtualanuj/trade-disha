@@ -2,6 +2,7 @@
 
 import functools
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -9,20 +10,24 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core import main
+from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections.connector import ConnectorContext
+from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.main import create_app
+from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import accept_disclaimer, read_hello
 from tradedisha.testsupport.apps import app_settings
+from tradedisha.testsupport.outcomes import make_signal
 
 
 @pytest.fixture
-def live_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def live_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CoreSettings:
     # no network: the one call made without a login, for the holidays, is answered here
     nothing = httpx.MockTransport(lambda _req: httpx.Response(200, json={"data": []}))
     context = functools.partial(ConnectorContext, transport=nothing)
     monkeypatch.setattr(main, "ConnectorContext", context)
-    settings = app_settings(
+    return app_settings(
         "nse",
         tmp_path,
         data_dir=tmp_path,
@@ -30,7 +35,11 @@ def live_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Tes
         upstox_api_key="the-key",
         upstox_api_secret="the-secret",
     )
-    with TestClient(create_app(settings)) as c:
+
+
+@pytest.fixture
+def live_client(live_settings: CoreSettings) -> Iterator[TestClient]:
+    with TestClient(create_app(live_settings)) as c:
         accept_disclaimer(c)
         yield c
 
@@ -61,6 +70,16 @@ def test_app_serves_and_asks_for_login(live_client: TestClient) -> None:
         hello = read_hello(ws)
     assert hello["type"] == "hello"
     assert hello["payload"]["instruments"] == []
+
+
+def test_a_signal_left_waiting_has_lapsed_before_anyone_logs_in(
+    live_settings: CoreSettings,
+) -> None:
+    with closing(connect(live_settings.db_path)) as books:
+        SignalStore(books).upsert(make_signal("left", fired=epoch_ms_now()))
+    with TestClient(create_app(live_settings)) as c:
+        assert c.get("/api/health").json()["auth"] == "missing"
+        assert c.get("/api/signals/left").json()["status"] == "lapsed"
 
 
 def test_login_redirects_to_upstox(live_client: TestClient) -> None:

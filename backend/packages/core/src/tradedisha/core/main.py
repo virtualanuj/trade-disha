@@ -50,6 +50,7 @@ from tradedisha.core.connections.connector import (
     installed_connectors,
 )
 from tradedisha.core.disclaimer import Disclaimer
+from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.events import AlertsChanged, EventBus, UpdatesChanged
 from tradedisha.core.logs import setup_logging
 from tradedisha.core.market.days import MarketDays
@@ -213,8 +214,18 @@ def build_news(
     )
 
 
+def lapse_left_waiting(state: AppState) -> None:
+    """End the signals an earlier run left waiting (spec §20.1), whether or not the feed can
+    start: the page lists the day's signals without it too."""
+    left = SignalStore(state.conn).lapse_left_waiting(state.clock.now_ms())
+    if left:
+        log.info("signals left waiting by an earlier run, now lapsed: %d", left)
+
+
 async def start_feed(state: AppState) -> None:
-    """Start the feed now if we can; a live feed without a login waits for the callback."""
+    """Start the feed now if we can; a live feed without a login waits for the callback. The
+    signals an earlier run left are ended first, either way."""
+    lapse_left_waiting(state)
     cfg = state.settings
     if state.exchange_auth() in ("missing", "expired"):
         how = "save an Analytics Token in Admin -> Upstox"

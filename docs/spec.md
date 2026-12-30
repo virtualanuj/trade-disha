@@ -411,7 +411,7 @@ deployment three things to do it safely, and names none:
   putting back the data as it was before (below).
 - **Whether it may restart** is the app's answer (`/up`, §2.4). A restart loses the ticks of its few
   seconds; the candles come back from the backfill (§5.3), the open trades from the database, and
-  the stored login is kept. A signal still waiting is not taken up again.
+  the stored login is kept. A signal still waiting is not taken up again: it has lapsed (§20.1).
 
 The home's `.env` and config files are never part of a release: `dist/<app>/run.sh` copies a default config
 file only where the home lacks it.
@@ -4327,8 +4327,10 @@ are added; a vote that holds all day has no within-day figure there.
   minute close a fresh signal fires at the then-current ATM and price. Likewise after a
   lapse. The trader is never without a current signal while bias supports one.
 - The active signal is held in memory. An engine starts with none, so a signal active as the
-  app stopped is not offered again: the next minute close may fire a fresh one, and the old
-  one's row keeps the status `active`.
+  app stopped is not offered again: the next minute close may fire a fresh one. As the app
+  starts, before the feed and whether or not it can start, every row still `active` is ended as
+  `lapsed`, whichever market's or rule's it is (`core:main.py:lapse_left_waiting`,
+  `SignalStore.lapse_left_waiting`): at its `expires_at`, or at the start if that is sooner.
 - `rearm_hysteresis` (default 0 = off): if set > 0, a new signal in the *same* direction as
   the one that just ended requires `|bias|` to fall below
   `entry_threshold − rearm_hysteresis` (`setup_threshold` in the place of `entry_threshold`

@@ -248,6 +248,16 @@ class SignalStore:
             astuple(s),
         )
 
+    def lapse_left_waiting(self, now_ms: int) -> int:
+        """End every signal still active as an app starts, and return how many there were: the
+        engines hold what waits in memory, so an earlier run left them and nothing else will
+        end them (spec §20.1). Each lapsed when its time ran out, or now if it had not."""
+        return self._conn.execute(
+            "UPDATE signals SET status = 'lapsed',"
+            " status_ts = MAX(ts_fired, MIN(expires_at, ?)) WHERE status = 'active'",
+            (now_ms,),
+        ).rowcount
+
     def read(self, start_ms: int, end_ms: int, index: str | None = None) -> list[Signal]:
         """Signals fired in [start_ms, end_ms), newest first, shadow ones included."""
         sql = f"SELECT {_DB_COLS} FROM signals WHERE ts_fired >= ? AND ts_fired < ?"

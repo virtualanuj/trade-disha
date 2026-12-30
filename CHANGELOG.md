@@ -22,6 +22,11 @@ No release places a real order: there is no order code in TradeDisha.
 - After an upgrade that changed the database, the data from before it is kept until the next one.
   `make rollback RESTORE=1` goes back to it, and asks first: what was done since is lost.
 
+### Fixed
+
+- A signal that was waiting when the app stopped stayed "active" in the history for ever. It is now
+  listed as lapsed, and so are the old ones, from the next start on.
+
 ## [Version 1] - 2026-12-30
 
 A trading assistant for one person: NIFTY's options, the gold and silver futures on MCX and NSE's

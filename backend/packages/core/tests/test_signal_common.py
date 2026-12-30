@@ -1,13 +1,24 @@
 """Target and stop on the exchange's tick: half a tick rounds up, and a level never
-lands on the entry."""
+lands on the entry. And the stored signals an earlier run left waiting."""
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tradedisha.core.engine.signal_common import Direction, round_levels, round_to_tick
+from tradedisha.core.engine.signal_common import (
+    Direction,
+    SignalStore,
+    Status,
+    round_levels,
+    round_to_tick,
+)
+from tradedisha.core.store.db import connect
+from tradedisha.testsupport.clock import M
+from tradedisha.testsupport.outcomes import make_signal
 
 
 @pytest.mark.parametrize(
@@ -58,3 +69,32 @@ def test_levels_are_on_the_tick_either_side_of_the_entry(
     want: tuple[float, float],
 ) -> None:
     assert round_levels(direction, entry, target, stop, tick) == want
+
+
+@pytest.mark.parametrize(
+    ("started", "ended"),
+    [
+        pytest.param(M, M, id="its time had not run out"),
+        pytest.param(5 * M, 5 * M, id="it ran out as the app started"),
+        pytest.param(60 * M, 5 * M, id="it ran out while the app was stopped"),
+        pytest.param(-M, 0, id="a replay of an earlier hour"),
+    ],
+)
+def test_a_signal_left_waiting_has_lapsed(started: int, ended: int) -> None:
+    """Both times count from when it fired; its own five minutes are the latest it can end."""
+    store = SignalStore(connect(":memory:", []))
+    left = make_signal()
+    store.upsert(left)
+    assert store.lapse_left_waiting(left.ts_fired + started) == 1
+    want = replace(left, status="lapsed", status_ts=left.ts_fired + ended)
+    assert store.get(left.id) == want
+    assert store.lapse_left_waiting(left.ts_fired + started) == 0
+
+
+@pytest.mark.parametrize("status", ["traded", "lapsed", "reversed"])
+def test_a_signal_that_had_ended_keeps_its_ending(status: Status) -> None:
+    store = SignalStore(connect(":memory:", []))
+    ended = replace(make_signal(), status=status, status_ts=make_signal().ts_fired + M)
+    store.upsert(ended)
+    assert store.lapse_left_waiting(ended.expires_at + M) == 0
+    assert store.get(ended.id) == ended

@@ -11,7 +11,7 @@ off; "Deferred" is what was considered and left for later, and is not built. The
 recommendations, and the defects found while the documents were checked against the code, are in
 [future.md](future.md).
 
-The next request is **2**.
+The next request is **3**.
 
 ## Requests
 
@@ -41,6 +41,19 @@ the new release wrote over it within the hour.
 
 **Built:** `deploy/mac/live.sh` (`set_aside`, `put_back`, `go_back`, `switch`, `restore`);
 milestone 47.
+
+### 2. The defects of future.md, one by one
+
+**Asked** (30/12/2026): take up the defects listed in [future.md](future.md) one by one.
+
+**Decided:** in the file's order, each with its own tests and commit; a fixed one is taken out of the
+file.
+
+- **D1, a signal left waiting by a restart stayed "active" for ever** (spec §20.1; milestone 48). It
+  is not on offer after a restart, as before (intent.md), and the history now lists it as lapsed
+  where it went on saying active. The builder's call: ending it, not offering it again for the rest
+  of its time, since the next minute close issues a fresh one if the view still holds. The rows
+  earlier runs left are ended by the same step at the next start.
 
 ## Open
 

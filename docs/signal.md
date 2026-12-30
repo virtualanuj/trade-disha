@@ -783,8 +783,8 @@ Notes on `reversed`: the bias only needs to drop below 0.20, not all the way thr
 A bias that weakens from 0.70 to 0.30 does **not** reverse the signal; it stays active
 until it lapses.
 
-A signal still waiting when the app stops is not taken up again at the next start: its row keeps
-the status `active` (spec §20.1).
+A signal still waiting when the app stops is not taken up again at the next start: it ends as
+`lapsed`, when its time ran out or at that start if it had not (spec §20.1).
 
 Once a signal ends, the index is free and the next qualifying evaluation can fire a new one.
 Ending a signal has no effect on a paper trade already opened from it: the trade runs on its own
@@ -1360,7 +1360,8 @@ The same three endings as section 9:
 
 With `bullion.event_end_waiting = on`, a signal still waiting when a US-release pause
 starts also ends as `lapsed` (at the next evaluation or housekeeping pass, so within half
-a second), so it is not traded into the release.
+a second), so it is not traded into the release. One still waiting when the app stops has lapsed
+at the next start, as NIFTY's.
 
 ---
 
