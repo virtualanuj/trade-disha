@@ -24,6 +24,7 @@ Traded = Literal["DELIVERY", "MTF", "INTRADAY"]  # what an order can ask for
 # AUCTION: sold intraday and not bought back; the exchange buys them in
 Product = Literal["DELIVERY", "MTF", "INTRADAY", "AUCTION"]
 KEPT: tuple[Product, ...] = ("DELIVERY", "MTF")  # those held from day to day
+EVENT_ORDER = "event-"  # and the event's id, as the order of what no order brought
 # why shares were sold: by the trader, at the target or the stop, by the app at the square-off
 # time, by the exchange, in the auction, or by the broker, for want of margin
 Reason = Literal["hand", "target", "stop", "square_off", "auction", "margin_call"]
@@ -61,6 +62,11 @@ class Lot:
     # what a tax return counts each as having cost, once a bonus makes it another sum than the
     # price (spec §30.8)
     tax_price: float | None = None
+
+    @property
+    def by_hand(self) -> bool:
+        """Set by a correction, not bought by an order (spec §30.2)."""
+        return self.order_id.startswith(EVENT_ORDER)
 
     def locked(self, today: str) -> bool:
         """Bonus shares are listed, and can be sold, only from the day they settle."""

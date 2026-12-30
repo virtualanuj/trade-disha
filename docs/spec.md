@@ -6280,9 +6280,11 @@ are coming, and those done in the last 30 days or whose money is still on its wa
 - **On one day** a dividend is paid on the shares as they were, then a split is done, then a bonus.
   A dividend the broker lists only after a later split or bonus was done is paid on the shares as
   they were before it (`trade:shares/actions.py:as_they_were`).
-- **A part of a share** is not given: it is paid in cash at the last close before the day the event
-  is done, divided as the price is (at what the shares cost if that was not recorded), and arrives
-  as a dividend does (statement kind `FRACTION`).
+- **A part of a share** is not given: it is paid in cash at the last close before the ex-date,
+  divided as the price is by it and by what was done since, and arrives as a dividend does
+  (statement kind `FRACTION`). An event listed late is paid at that close too, never at a later one,
+  which is the new price already. Where that close was not recorded under a key the shares have, the
+  part is paid at what the shares cost.
 - **The target and the stop** are divided as the price is, and rounded to its step, if they were
   set before the ex-date. One set since is at the new price already and stays: the day each was last
   set is kept (`target_day`, `stop_day`), and one with no day counts as set before.
@@ -6534,7 +6536,7 @@ takes no order for a next day.
   (delivery and bought with borrowed money; never intraday or sold short): what those held at
   the close are worth at its price, what they cost, what of that is borrowed, what the day's
   purchases cost with their charges, what its sales brought after theirs, the money of the company
-  events whose ex-date it was, the net profit of the lots sold, and the index's close.
+  events it counts, the net profit of the lots sold, and the index's close.
 - **Written once, when the day is over** (`trade:shares/portfolio.py`, from the book's evening
   work, §30.4): after the evening's margin and before the next day's company events, so it is of
   the shares as they were. The day is its key, so a second writing changes nothing. Not in a
@@ -6544,8 +6546,14 @@ takes no order for a next day.
 - **A day the app missed** is written at the next start, the oldest first, and a day that cannot
   be written keeps the later ones waiting; it is tried again every minute. What was held that
   day is read from the lots, open and sold since.
-- **What is written stays.** A dividend the broker lists only after its evening was written is in no
-  row, and neither is the cash of a correction made by hand (§30.2); both are in the bank's figures.
+- **What is written stays, and no money is left out.** An event's money (§30.2) is in the row of its
+  ex-date's evening, or, when it is done after that was written, in the next one. The event keeps
+  which (`share_events.evening`), written with the row, so it is counted once.
+- **A correction made by hand** counts as what it is: cash it cost was put in, as a purchase's; cash
+  it brought was taken out, as a sale's; and its profit or loss is realised, as in the bank. It is in
+  the first evening written after it, which is the first worked out from the shares as it left them.
+  Shares bought and corrected on one day count as held since the trading day before (§30.2), and no
+  lot says any more what was paid for them: the correction keeps it (`share_events.bought`).
 - **A lot's closing price**: its last price while that is still the day's, else the day's last
   recorded tick, else its daily close (§27.5). A lot a split or a bonus has changed since is
   priced at the daily close alone, which the broker restates in the new shares; while such an
@@ -6556,10 +6564,13 @@ takes no order for a next day.
   (worth + sold + dividends) / (the evening before's worth + bought): purchases count from the
   day's start and sales to its end, so money put in or taken out is neither a gain nor a loss,
   and charges are a cost. With nothing at work a day makes nothing. Borrowed money is not taken
-  off: the return is the shares', and interest is not in it.
+  off: the return is the shares', and interest is not in it. A dividend that comes when no share is
+  held any more is therefore in the dividends below and not in the return.
 - **Beside it**: the index over the same days, a missing close read as the one before; the
   largest fall, from a highest point to the lowest after it; the money put in (bought less
-  sold), realised, unrealised (the last worth less its cost) and dividends over the days.
+  sold), realised, unrealised (the last worth less its cost) and dividends over the days. They add
+  up: the worth less the money put in is what was realised and is unrealised, less the charges on the
+  shares still held, and but for the interest on a loan, which the realised profit alone counts.
 - **A range is measured from the evening before it.**
 
   | Method | Path | Answers |

@@ -85,7 +85,7 @@ export function SharePerformance({ data, failed, range, onRange }: Props) {
             <Figure
               label="Money put in"
               value={fmtRupees(data.put_in)}
-              title="Bought less sold over these days, charges included"
+              title="Bought less sold over these days, charges included, with the cash of holdings corrected by hand"
             />
             <Figure
               label="Unrealised"
@@ -93,7 +93,12 @@ export function SharePerformance({ data, failed, range, onRange }: Props) {
               tone={data.unrealised}
               title="What is held now against what it cost, before the charges of selling"
             />
-            <Figure label="Realised" value={fmtMoney(data.realised)} tone={data.realised} />
+            <Figure
+              label="Realised"
+              value={fmtMoney(data.realised)}
+              tone={data.realised}
+              title="From the shares sold, after charges, and the holdings corrected by hand"
+            />
             <Figure label="Dividends" value={fmtRupees(data.dividends)} title="Before tax" />
           </dl>
           <ReturnChart points={data.points} name="Portfolio" compared={index} />

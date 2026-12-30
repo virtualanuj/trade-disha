@@ -10,22 +10,8 @@ Each defect says what the trader sees, where it is in the code, and what would p
 
 ## 1. Defects
 
-None of them places an order or loses a recorded tick, and only D5's second part touches the paper
-bank, by the price of a part of a share. D5 and D6 are the ones to fix first.
-
-### D5. Two sums in the share book leave cash out
-
-*Reproduced.*
-
-- **The performance return** (`trade:shares/portfolio.py`) leaves out the cash of a correction made
-  by hand, and a dividend listed after its evening was written. A holding corrected to nothing with
-  its full value received in cash reads as −80 %, though the bank lost only the charges.
-- **Cash for a part of a share** (`trade:shares/events.py`) is too low when a bonus or split is
-  listed after its ex-date: the last close is divided by the ratio though it is already the new
-  price. In a 1:2 bonus, half a share pays ₹200 in place of ₹300.
-
-*Fix:* count that cash on the evening it arrives; take the close from before the ex-date. Then spec
-§30.7 and §30.2.
+None of them places an order, loses a recorded tick or changes the paper bank. D6 is the one to fix
+first.
 
 ### D6. The research tool's `fit` command always stops with an error
 
@@ -172,7 +158,6 @@ differences, for the owner to accept or to ask for.
   refused until the doubt is cleared.
 - **Scores for every recommendation.** Only NIFTY's are followed live after they fire. A metal's are
   worked out afterwards by the research tool.
-- **The performance return**: D5 above.
 
 ## 3. Texts and comments that are wrong
 
@@ -292,5 +277,3 @@ Each when its part is next changed for a feature, not before.
 1. **Which delta sets a waiting signal's levels?** With ATR levels the target and stop follow the
    price with the delta the signal fired with; on expiry day, with the option's current delta. The
    code's own comments say the current one for both. The documents describe what it does.
-2. **Should a dividend that is listed late change an evening already written** (D5)? An evening's
-   row is written once and never changed, which is a rule of its own.

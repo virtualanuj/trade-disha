@@ -156,7 +156,7 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
         "ctrader": 2,
         "nse": 5,
         "shares": 4,
-        "trade": 9,
+        "trade": 10,
         "upstox": 2,
     }
     conn.row_factory = sqlite3.Row

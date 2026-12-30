@@ -1074,3 +1074,22 @@ in its year (enhancements.md, request 2; spec §30.1).
   takes it away and the page is told); `OpsDrawer.test.tsx`, `AdminMenu.test.tsx`.
 - **Demo.** Take away the app's right to write to its backups folder and start it: Admin shows 1, and
   Ops says why and how old the newest backup is. Give the right back: the alert goes at the next try.
+
+### Milestone 52. The portfolio's return counts corrections and late dividends
+
+**Goal.** No money is missing from the Performance pane, and a part of a share is paid at the right
+price (enhancements.md, request 2; spec §30.7, §30.2).
+
+- `trade` migration 010: `share_events.evening`, the evening that counted an event's money, and
+  `bought`, what shares corrected on the day they were bought had cost. Evenings already written stay.
+- `trade:shares/portfolio.py:PortfolioDesk` gives each evening the events no evening has counted, and
+  writes the row and their mark in one transaction; `trade:shares/performance.py:day_of` counts a
+  correction's cash as a purchase's or a sale's, and its profit as realised.
+- `trade:shares/events.py:EventDesk._close_before` takes a part of a share's price from before the
+  ex-date.
+- **Tests.** `trade:tests/shares/test_portfolio.py` (cash brought and paid, shares bought and corrected
+  the same day, a dividend listed late, an evening that waited for a correction, the figures adding up
+  with the bank's, books from before), `test_performance.py`, `test_events.py` (a bonus listed late, a
+  split done in between, a new ISIN, a close not recorded).
+- **Demo.** Hold a share overnight and correct the holding to a fifth with the rest in cash: Equity →
+  Performance stays where it was, where it had fallen by 80 %.

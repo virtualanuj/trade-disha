@@ -476,8 +476,10 @@ Things that are easy to get wrong, by package.
   evening work is due at `ShareDay.over`, not at the close.
 - **The portfolio's evenings** (spec §30.7): `trade:shares/portfolio.py` writes one row of
   `share_portfolio_days` a trading day from `ShareOrders._look_after`, before `events.due()`, and
-  never twice. A lot changed by a split or bonus since is priced at the daily close alone
-  (`ShareBookSpec.close`, which the broker restates), any other at the day's tick first.
+  never twice. An event's money goes in the first evening written once it is done, which the event
+  keeps (`share_events.evening`): never pick events by their ex-date alone. A lot changed by a split
+  or bonus since is priced at the daily close alone (`ShareBookSpec.close`, which the broker
+  restates), any other at the day's tick first.
 - **Company events** are asked for by `SharesMarket.ask_events`, for the shares held only; the book
   does them.
 - **Circuit limits come by quote**, once a minute for the whole list; the socket has none.

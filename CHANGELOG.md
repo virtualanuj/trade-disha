@@ -32,6 +32,11 @@ No release places a real order: there is no order code in TradeDisha.
 - **Tax report:** shares a bonus gave now cost nothing, and the shares they came from carry the whole
   purchase with its charges. The two have a row each, even when one order sold both. It had split the
   cost between them, which could put a gain in the wrong group. Holdings and profits are as before.
+- **Performance** of your shares counts the cash of a holding you correct by hand, and a dividend that
+  is listed late, in the evening after it. A holding turned into cash had read as a loss of up to
+  100 %, shares paid for in a rights issue as a gain, and a late dividend was never there.
+- **Cash for a part of a share** after a bonus or split that is listed late is paid at the price from
+  before it. It was paid too little.
 - **Selling shares after a bonus** takes them in the order they came into the account. The bonus
   shares were sold before shares you had bought ahead of their listing, which could put a cost in the
   wrong tax year.

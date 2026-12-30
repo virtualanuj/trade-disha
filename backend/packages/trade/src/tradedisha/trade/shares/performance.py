@@ -10,8 +10,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from tradedisha.trade.shares.lots import KEPT, Lot
+
+if TYPE_CHECKING:
+    from tradedisha.trade.shares.store import ShareEvent
 
 
 @dataclass(frozen=True)
@@ -22,10 +26,10 @@ class PortfolioDay:
     worth: float  # those held at the close, at its price
     cost: float  # what they were bought for, before charges
     borrowed: float  # the broker's part of that (spec §30.4)
-    bought: float  # what the day's purchases cost, charges included
-    sold: float  # what the day's sales brought, after charges
-    dividends: float  # the money of the events whose ex-date it was, before tax
-    realised: float  # the net profit of the lots sold that day
+    bought: float  # what the day's purchases cost, charges included, and corrections
+    sold: float  # what the day's sales brought, after charges, and corrections
+    dividends: float  # the money of the company events counted that day, before tax
+    realised: float  # the net profit of the lots sold that day, and of corrections
     benchmark: float | None  # the index's close; None: not known
 
 
@@ -70,11 +74,13 @@ def day_of(
     day: str,
     close: Callable[[Lot], float | None],
     *,
-    dividends: float = 0.0,
+    events: Sequence[ShareEvent] = (),
     benchmark: float | None = None,
 ) -> PortfolioDay | None:
     """The evening of `day` from every lot there is, open and sold. `close` gives a lot's
-    closing price of that day, in the shares the lot counts now. None: one is not known."""
+    closing price of that day, in the shares the lot counts now. None: one is not known.
+    `events` are those whose money this evening counts. A correction's is not a dividend: cash
+    it cost, or brought, was put into shares or taken out of them."""
     kept = [x for x in lots if _kept(x)]
     worth = 0.0
     held = held_on(kept, day)
@@ -83,17 +89,23 @@ def day_of(
         if price is None:
             return None
         worth += price * x.qty
-    bought = [x for x in kept if x.day == day]
+    bought = [x for x in kept if x.day == day and not x.by_hand]
     sold = [x for x in kept if x.sold_day == day]
+    paid = [e for e in events if e.kind != "HAND"]
+    by_hand = [e for e in events if e.kind == "HAND"]
+    put_in = sum(x.cost + x.charges for x in bought)
+    put_in += sum(e.bought + max(-e.gross, 0.0) for e in by_hand)
+    taken_out = sum(x.proceeds - x.sale_charges for x in sold)
+    taken_out += sum(max(e.gross, 0.0) for e in by_hand)
     return PortfolioDay(
         day=day,
         worth=round(worth, 2),
         cost=round(sum(x.cost for x in held), 2),
         borrowed=round(sum(x.borrowed for x in held), 2),
-        bought=round(sum(x.cost + x.charges for x in bought), 2),
-        sold=round(sum(x.proceeds - x.sale_charges for x in sold), 2),
-        dividends=round(dividends, 2),
-        realised=round(sum(x.net for x in sold), 2),
+        bought=round(put_in, 2),
+        sold=round(taken_out, 2),
+        dividends=round(sum(e.gross for e in paid), 2),
+        realised=round(sum(x.net for x in sold) + sum(e.net for e in by_hand), 2),
         benchmark=benchmark,
     )
 

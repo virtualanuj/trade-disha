@@ -68,6 +68,14 @@ file.
   calls: it says how old the newest good backup is, which is what the failure can cost; books that may
   themselves be damaged have words of their own; and a database still in one file, which is never
   backed up, is an alert too.
+- **D5, two sums in the share book left cash out** (spec §30.7, §30.2; milestone 52). The performance
+  return now counts the money of a holding corrected by hand, and a dividend listed after its evening
+  was written; this takes the place of what intent.md says of the two under "Performance". And a part
+  of a share is paid at the close from before the ex-date when its bonus or split is listed late. The
+  builder's calls: an evening once written stays, and what comes after it is in the next one; a
+  correction's cash is money put in or taken out, not a dividend, and its profit is realised, so the
+  figures add up with the bank's. Found with it and put right too: shares bought and corrected on one
+  day had read as a gain of their whole worth.
 
 ## Open
 

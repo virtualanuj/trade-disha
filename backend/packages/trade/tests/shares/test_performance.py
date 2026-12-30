@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 
 from tradedisha.trade.shares.lots import Lot, Product, close
 from tradedisha.trade.shares.performance import PortfolioDay, day_of, held_on, performance
+from tradedisha.trade.shares.store import ShareEvent, ShareEventKind
 
 D1, D2, D3, D4 = "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"
 A, B = "NSE_EQ|A", "NSE_EQ|B"
@@ -47,6 +48,29 @@ def sold(x: Lot, day: str, price: float, charges: float) -> Lot:
     return replace(done, sale_charges=charges)
 
 
+def event(
+    kind: ShareEventKind,
+    *,
+    gross: float = 0.0,
+    tax: float = 0.0,
+    cost: float = 0.0,
+    bought: float = 0.0,
+) -> ShareEvent:
+    return ShareEvent(
+        symbol="A",
+        kind=kind,
+        ex_day=D2,
+        label="",
+        note="",
+        state="applied",
+        seen_ts=0,
+        gross=gross,
+        tax=tax,
+        cost=cost,
+        bought=bought,
+    )
+
+
 KEPT = lot("a", D1, 10, 100.0, charges=10.0)
 FUNDED = lot("b", D2, 5, 200.0, key=B, product="MTF", charges=5.0, borrowed=600.0)
 GONE = sold(lot("d", D1, 4, 100.0, charges=4.0), D2, 110.0, 3.0)
@@ -63,7 +87,8 @@ def test_what_is_held_on_a_day_is_what_was_bought_by_then_and_sold_after() -> No
 
 
 def test_a_day_is_the_kept_shares_at_the_close_and_the_money_in_and_out() -> None:
-    day = day_of(LOTS, D2, lambda x: CLOSES.get(x.key), dividends=12.5, benchmark=25_000.0)
+    paid = [event("DIVIDEND", gross=10.0, tax=1.0), event("BONUS", gross=2.5)]
+    day = day_of(LOTS, D2, lambda x: CLOSES.get(x.key), events=paid, benchmark=25_000.0)
     assert day == PortfolioDay(
         day=D2,
         worth=10 * 120.0 + 5 * 190.0,
@@ -71,13 +96,30 @@ def test_a_day_is_the_kept_shares_at_the_close_and_the_money_in_and_out() -> Non
         borrowed=600.0,
         bought=1_005.0,  # the funded five, with their charges
         sold=437.0,  # four at 110, less the sale's charges
-        dividends=12.5,
+        dividends=12.5,  # before tax
         realised=33.0,  # 40 made, less 4 and 3
         benchmark=25_000.0,
     )
     first = day_of(LOTS, D1, lambda x: CLOSES.get(x.key))
     assert first is not None
     assert (first.worth, first.bought, first.sold, first.realised) == (14 * 120.0, 1_414.0, 0, 0)
+
+
+def test_a_corrections_money_is_a_purchases_or_a_sales() -> None:
+    """One brought 300 and took 280 off the cost; one was paid 50, on shares bought that day for
+    1,005 that now count as held since the day before."""
+    by_hand = [
+        event("HAND", gross=300.0, cost=-280.0),
+        event("HAND", gross=-50.0, cost=45.0, bought=1_005.0),
+    ]
+    since = replace(FUNDED, product="DELIVERY", borrowed=0.0, day=D1, order_id="event-2")
+    day = day_of([KEPT, since, GONE], D2, lambda x: CLOSES.get(x.key), events=by_hand)
+    assert day is not None
+    assert (day.bought, day.sold) == (1_055.0, 437.0 + 300.0)
+    assert (day.realised, day.dividends) == (33.0 + 20.0 - 5.0, 0.0)
+    before = day_of([KEPT, since, GONE], D1, lambda x: CLOSES.get(x.key))
+    assert before is not None
+    assert before.bought == 1_414.0  # not what came by hand, which no order bought
 
 
 def test_a_day_with_a_closing_price_missing_is_not_worked_out() -> None:

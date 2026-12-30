@@ -304,6 +304,89 @@ def test_with_the_app_on_over_midnight_the_fraction_is_paid_at_the_last_close(
     h.check()
 
 
+def test_the_fraction_of_a_split_is_paid_at_the_close_its_old_isin_had(h: ShareHarness) -> None:
+    h.buy(1, symbol="BOSCHLTD")
+    h.terms["BOSCHLTD"] = AFTER
+    next_day(h)
+    h.book.on_events("BOSCHLTD", [replace(SPLIT, per=2)])
+    [e] = [e for e in h.book.events() if e.kind == "SPLIT"]
+    assert (e.added, e.gross) == (16, 9_999.8)  # half a share at 49,999 / 2.5
+    h.check()
+
+
+def five_reliance() -> ShareHarness:
+    """Bought at 900 on Tuesday. On Wednesday, the ex-date of a bonus of one for two, it closes
+    at 600, and nothing is listed: the app was off, or knew no close to compare that with."""
+    h = ShareHarness()
+    h.now = ist_ms(TUESDAY, 10, 0)
+    h.price(899.9, 900.0, ltp=900.0)
+    h.buy(5)
+    h.recorded[RELIANCE.key] = [
+        Price(900.0, ist_ms(TUESDAY, 15, 29)),
+        Price(600.0, ist_ms(WEDNESDAY, 15, 29)),
+    ]
+    h.quotes.clear()
+    h.now = ist_ms(THURSDAY, 9, 0)
+    h.restart()
+    return h
+
+
+ONE_FOR_TWO = CompanyEvent("BONUS", WEDNESDAY, "Bonus", "1:2", gives=3, per=2)
+
+
+def test_the_fraction_of_a_bonus_listed_late_is_paid_at_the_close_before_it() -> None:
+    h = five_reliance()
+    h.book.on_events("RELIANCE", [ONE_FOR_TWO])
+    [e] = h.book.events()
+    assert (e.state, e.added, e.gross) == ("applied", 2, 300.0)  # half a share at 900 / 1.5
+    h.check()
+
+
+def test_the_fraction_is_of_the_shares_as_events_since_have_left_them() -> None:
+    """A split of Thursday is done, and Wednesday's bonus is listed on Monday: 25 shares become
+    37 and a half, each a fifth of what one was."""
+    h = five_reliance()
+    split = CompanyEvent("SPLIT", THURSDAY, "Split", "", gives=5, per=1)
+    h.book.on_events("RELIANCE", [split])
+    h.now = ist_ms(MONDAY, 9, 0)
+    h.restart()
+    h.book.on_events("RELIANCE", [split, ONE_FOR_TWO])
+    bonus = next(e for e in h.book.events() if e.kind == "BONUS")
+    assert (bonus.added, bonus.gross) == (12, 60.0)  # half a share at 900 / 5 / 1.5
+    h.check()
+
+
+def test_the_fraction_is_paid_at_the_cost_when_the_close_before_it_was_not_recorded() -> None:
+    h = five_reliance()
+    h.recorded[RELIANCE.key] = [
+        Price(880.0, ist_ms(date(2026, 12, 21), 15, 29)),  # an older day's is no answer
+        Price(600.0, ist_ms(WEDNESDAY, 15, 29)),
+    ]
+    h.restart()
+    h.book.on_events("RELIANCE", [ONE_FOR_TWO])
+    [e] = h.book.events()
+    assert (e.added, e.gross) == (2, round(0.5 * 4_500.0 / 7, 2))
+    h.check()
+
+
+def test_shares_sold_since_have_their_fraction_at_the_close_before_the_event() -> None:
+    """Sold on the ex-date, with no session having held them overnight since."""
+    h = ShareHarness()
+    h.now = ist_ms(TUESDAY, 10, 0)
+    h.price(899.9, 900.0, ltp=900.0)
+    h.buy(5)
+    h.recorded[RELIANCE.key] = [Price(960.0, ist_ms(TUESDAY, 15, 29))]
+    h.at(WEDNESDAY, 9, 15)
+    h.price(639.9, 640.0, ltp=640.0)
+    h.sell(5)
+    h.now = ist_ms(WEDNESDAY, 11, 0)
+    h.restart()
+    h.book.on_events("RELIANCE", [ONE_FOR_TWO])
+    [e] = h.book.events()
+    assert (e.added, e.gross) == (2, 320.0)  # half a share at 960 / 1.5
+    h.check()
+
+
 @pytest.mark.parametrize(
     "event",
     [

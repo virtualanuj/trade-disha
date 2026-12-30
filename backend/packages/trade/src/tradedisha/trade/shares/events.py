@@ -27,7 +27,7 @@ from tradedisha.trade.shares.actions import (
     restate,
     year_start,
 )
-from tradedisha.trade.shares.lots import KEPT, Lot
+from tradedisha.trade.shares.lots import EVENT_ORDER, KEPT, Lot
 from tradedisha.trade.shares.store import BankMove, ShareEvent, ShareStore
 
 if TYPE_CHECKING:
@@ -93,18 +93,17 @@ class EventDesk:
         held = [x for x in self.store.open_lots() if x.product in KEPT]
         self._day = self._today()
         for symbol in dict.fromkeys(x.symbol for x in held if x.day < self._day):
-            self._days[symbol] = _Day(self._last_close(symbol, held))
+            key = next(x.key for x in held if x.symbol == symbol)
+            self._days[symbol] = _Day(self._last_close(key, self._clock.today()))
         return held
 
-    def _last_close(self, symbol: str, held: Sequence[Lot]) -> float | None:
-        """The last price of the trading day before, under the key the share then had."""
-        today = self._clock.today()
-        key = next(x.key for x in held if x.symbol == symbol)
-        # before the pre-open, whose auction already trades at today's prices
-        price = self.spec.last_recorded(key, self.spec.day.starts(today) - 1)
+    def _last_close(self, key: str, day: date) -> float | None:
+        """The last price of the trading day before `day`; None: not recorded."""
+        # before the pre-open, whose auction already trades at the day's own prices
+        price = self.spec.last_recorded(key, self.spec.day.starts(day) - 1)
         if price is None:
             return None
-        on_time = ms_to_ist(price.ts).date() == self._clock.trading_day_before(today)
+        on_time = ms_to_ist(price.ts).date() == self._clock.trading_day_before(day)
         return price.ltp if on_time else None
 
     def _follow(self, symbol: str, key: str) -> None:
@@ -272,7 +271,7 @@ class EventDesk:
                 BankMove(
                     ts=self._clock.session_bounds(ex_day)[0],
                     kind="DIVIDEND" if e.kind == "DIVIDEND" else "FRACTION",
-                    order_id=f"event-{e.id}",
+                    order_id=f"{EVENT_ORDER}{e.id}",
                     symbol=e.symbol,
                     qty=e.qty,
                     cash=0.0,
@@ -290,7 +289,7 @@ class EventDesk:
         bonus = e.kind == "BONUS"
         ex_day = date.fromisoformat(e.ex_day)
         listed = self._clock.next_trading_day(self._clock.next_trading_day(ex_day))
-        close = self._reference(e.symbol)
+        close = self._close_before(e, lots)
         after, part = rescale(
             lots,
             e.gives,
@@ -320,13 +319,23 @@ class EventDesk:
 
     # -- a price that does not fit ----------------------------------------------------------------
 
-    def _factor(self, symbol: str) -> float:
-        """How many shares one has become today."""
+    def _factor(self, symbol: str, since: str | None = None) -> float:
+        """How many shares one has become by the events of today, or of `since` and later."""
         out = 1.0
         for e in self.store.events(("applied",), symbol=symbol):
-            if e.kind in ("SPLIT", "BONUS") and e.ex_day == self._today():
+            if e.kind in ("SPLIT", "BONUS") and e.ex_day >= (since or self._today()):
                 out *= e.gives / e.per
         return out
+
+    def _close_before(self, e: ShareEvent, lots: Sequence[Lot]) -> float | None:
+        """The close before an event's ex-date, as today's shares would have had it; None: not
+        known. For one listed late yesterday's is no answer: the price has fallen by then."""
+        day = self._days.get(e.symbol) if e.ex_day == self._today() else None
+        if day is not None:  # read under the key the share had before today's change of ISIN
+            close = day.close
+        else:
+            close = self._last_close(lots[0].key, date.fromisoformat(e.ex_day))
+        return None if close is None else close / self._factor(e.symbol, e.ex_day)
 
     def _reference(self, symbol: str) -> float | None:
         """Yesterday's close as today's shares would have had it; None: not known."""
@@ -431,7 +440,9 @@ class EventDesk:
             since = self._clock.trading_day_before(self._clock.today()).isoformat()
             if lots:
                 after = [
-                    replace(x, day=since, order_id=f"event-{event_id}") if x.day == today else x
+                    replace(x, day=since, order_id=f"{EVENT_ORDER}{event_id}")
+                    if x.day == today
+                    else x
                     for x in restate(lots, qty, average)
                 ]
             elif qty:
@@ -457,6 +468,7 @@ class EventDesk:
                     added=qty - sum(x.qty for x in lots),
                     gross=round(cash, 2),
                     cost=round(change, 2),
+                    bought=round(sum(x.cost + x.charges for x in lots if x.day == today), 2),
                 )
             )
             if cash:
@@ -464,7 +476,7 @@ class EventDesk:
                     BankMove(
                         ts=now,
                         kind="CORRECTION",
-                        order_id=f"event-{event_id}",
+                        order_id=f"{EVENT_ORDER}{event_id}",
                         symbol=symbol,
                         qty=qty,
                         cash=round(cash, 2),
@@ -491,7 +503,7 @@ def _given(
         symbol=symbol,
         key=key,
         product="DELIVERY",
-        order_id=f"event-{event_id}",
+        order_id=f"{EVENT_ORDER}{event_id}",
         day=day,
         settles_on=day,
         ts=now,

@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import sqlite3
+from dataclasses import replace
+from datetime import date
+
 import pytest
 
 from tradedisha.core.engine.share_book import CompanyEvent
 from tradedisha.core.engine.trading import Price
+from tradedisha.core.store.db import installed_schemas, migrate
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.faults import refused_writes
 from tradedisha.testsupport.share_book import (
     FRIDAY,
+    INFY,
     MONDAY,
     RELIANCE,
     THURSDAY,
@@ -16,6 +23,7 @@ from tradedisha.testsupport.share_book import (
     ShareHarness,
 )
 from tradedisha.trade.shares.performance import PortfolioDay
+from tradedisha.trade.shares.store import ShareStore
 
 KEY = RELIANCE.key
 
@@ -188,6 +196,191 @@ def test_an_evening_written_after_a_split_is_priced_in_the_new_shares(h: ShareHa
     h.restart()  # Friday's evening was missed, and Monday's split is done at once
     assert [d.day for d in evenings(h)] == ["2026-12-10", "2026-12-11"]
     assert evenings(h)[1].worth == 10_100.0  # written before the split was done
+
+
+def held_overnight(h: ShareHarness, qty: int = 100) -> None:
+    """Bought on Thursday, whose evening is written; it is Friday at 10:00, the price the same."""
+    h.buy(qty)
+    h.at(THURSDAY, 16, 0)
+    morning(h, FRIDAY)
+
+
+def morning(h: ShareHarness, day: date) -> None:
+    h.at(day, 10, 0)
+    h.price(999.9, 1000.0, ltp=1000.0)
+
+
+def dividend(amount: float, day: date) -> CompanyEvent:
+    return CompanyEvent("DIVIDEND", day, "Interim", "", amount=amount)
+
+
+@pytest.mark.parametrize(("left", "cash"), [(20, 80_000.0), (0, 100_000.0)])
+def test_the_cash_a_correction_brought_is_no_loss(h: ShareHarness, left: int, cash: float) -> None:
+    held_overnight(h)
+    h.book.correct("RELIANCE", qty=left, average=1000.0, cash=cash)
+    h.at(FRIDAY, 16, 0)
+    friday = evenings(h)[-1]
+    [done] = h.book.store.events(("applied",))
+    assert (friday.worth, friday.sold, friday.dividends) == (left * 1000.0, cash, 0.0)
+    assert friday.realised == done.net  # as the bank counts it
+    assert h.book.performance().pct == pytest.approx(0.0)
+
+
+def test_the_cash_a_correction_cost_is_no_gain(h: ShareHarness) -> None:
+    """Fifty more shares of a rights issue, paid from the bank."""
+    held_overnight(h)
+    h.book.correct("RELIANCE", qty=150, average=1000.0, cash=-50_000.0)
+    h.at(FRIDAY, 16, 0)
+    assert (evenings(h)[-1].worth, evenings(h)[-1].bought) == (150_000.0, 50_000.0)
+    assert h.book.performance().pct == pytest.approx(0.0)
+
+
+def test_shares_bought_and_corrected_the_same_day_were_still_paid_for(h: ShareHarness) -> None:
+    """They count as held since the day before, whose evening is written."""
+    held_overnight(h, 10)
+    order = h.buy(100)
+    charges = round(sum(x.charges for x in h.book.store.lots_of(order.id)), 2)
+    h.book.correct("RELIANCE", qty=220, average=500.0)  # nothing of a split's was known
+    h.quotes[KEY] = replace(h.quotes[KEY], ltp=500.0)
+    h.at(FRIDAY, 16, 0)
+    friday = evenings(h)[-1]
+    assert (friday.worth, friday.bought) == (110_000.0, round(100_000.0 + charges, 2))
+    assert h.book.performance().pct == pytest.approx(-100 * charges / (110_000.0 + charges))
+
+
+def test_a_dividend_listed_late_is_in_the_evening_after(h: ShareHarness) -> None:
+    held_overnight(h)
+    h.at(FRIDAY, 16, 0)
+    morning(h, MONDAY)
+    h.book.on_events("RELIANCE", [dividend(50.0, FRIDAY)])
+    h.at(MONDAY, 16, 0)
+    morning(h, TUESDAY)
+    h.at(TUESDAY, 16, 0)
+    assert [d.dividends for d in evenings(h)] == [0.0, 0.0, 5_000.0, 0.0]  # once
+    assert [round(x.pct, 6) for x in h.book.performance().points] == [0.0, 0.0, 5.0, 5.0]
+
+
+def test_an_evening_written_late_leaves_a_later_days_dividend_to_that_day(h: ShareHarness) -> None:
+    held_overnight(h)
+    h.book.on_events("RELIANCE", [dividend(5.0, MONDAY)])
+    h.quotes.clear()
+    h.now = ist_ms(MONDAY, 9, 0)
+    h.restart()  # Friday's close is not known yet, and Monday's dividend is done
+    assert len(evenings(h)) == 1
+    h.closes[(KEY, FRIDAY)] = 1000.0
+    morning(h, MONDAY)
+    h.at(MONDAY, 16, 0)
+    assert [(d.day, d.dividends) for d in evenings(h)[1:]] == [
+        ("2026-12-11", 0.0),
+        ("2026-12-14", 500.0),
+    ]
+
+
+def test_an_evening_is_written_with_its_events_or_not_at_all(h: ShareHarness) -> None:
+    h.buy(100)
+    h.book.on_events("RELIANCE", [dividend(5.0, FRIDAY)])
+    h.at(THURSDAY, 16, 0)
+    morning(h, FRIDAY)
+    with refused_writes(h.conn, "share_events"), pytest.raises(sqlite3.Error):
+        h.at(FRIDAY, 16, 0)
+    assert len(evenings(h)) == 1
+    h.at(FRIDAY, 16, 1)
+    morning(h, MONDAY)
+    h.at(MONDAY, 16, 0)
+    assert [d.dividends for d in evenings(h)] == [0.0, 500.0, 0.0]
+
+
+def test_what_is_done_after_an_evening_is_in_the_next(h: ShareHarness) -> None:
+    held_overnight(h)
+    h.at(FRIDAY, 16, 0)
+    h.at(FRIDAY, 20, 0)
+    h.book.correct("RELIANCE", qty=20, average=1000.0, cash=80_000.0)
+    morning(h, MONDAY)
+    h.at(MONDAY, 16, 0)
+    assert [d.sold for d in evenings(h)] == [0.0, 0.0, 80_000.0]
+    assert h.book.performance().pct == pytest.approx(0.0)
+
+
+def test_evenings_that_waited_for_a_correction_have_its_money_with_its_shares(
+    h: ShareHarness,
+) -> None:
+    """The holding fell by half with no word of why, so Friday's evening waits. On Monday the
+    trader buys ten more, and says that half came in cash."""
+    h.buy(100)
+    h.at(THURSDAY, 16, 0)
+    h.recorded[KEY] = [Price(1000.0, ist_ms(THURSDAY, 15, 29), 999.9, 1000.0)]
+    h.quotes.clear()
+    h.now = ist_ms(FRIDAY, 9, 0)
+    h.restart()
+    h.at(FRIDAY, 9, 15)
+    h.price(499.9, 500.0, ltp=500.0)
+    h.at(FRIDAY, 16, 0)
+    assert h.book.positions("DELIVERY")[0].paused is not None
+    assert len(evenings(h)) == 1
+    h.recorded[KEY] = [Price(500.0, ist_ms(FRIDAY, 15, 29), 499.9, 500.0)]
+    h.at(MONDAY, 10, 0)
+    h.price(499.9, 500.0, ltp=500.0)
+    order = h.buy(10)
+    paid = round(5_000.0 + sum(x.charges for x in h.book.store.lots_of(order.id)), 2)
+    h.book.correct("RELIANCE", qty=110, average=500.0, cash=50_000.0)
+    h.at(MONDAY, 10, 1)
+    h.at(MONDAY, 16, 0)
+    assert [(d.day, d.worth, d.bought, d.sold) for d in evenings(h)[1:]] == [
+        ("2026-12-11", 55_000.0, paid, 50_000.0),
+        ("2026-12-14", 55_000.0, 0.0, 0.0),
+    ]
+    assert h.book.performance().pct == pytest.approx(0.0, abs=0.1)  # the purchase's charges
+
+
+def test_the_figures_add_up_over_corrections_and_events(h: ShareHarness) -> None:
+    """What the shares are worth, and what came out of them less what went in, is the profit."""
+    held_overnight(h)
+    h.buy(20)
+    h.book.correct("RELIANCE", qty=130, average=950.0, cash=-7_000.0)
+    h.book.correct("INFY", qty=10, average=300.0)  # split off, given for nothing
+    h.price(299.9, 300.0, ltp=300.0, terms=INFY)
+    h.at(FRIDAY, 16, 0)
+    morning(h, MONDAY)
+    h.sell(30)
+    h.book.on_events("RELIANCE", [dividend(5.0, FRIDAY)])
+    h.book.correct("RELIANCE", qty=60, average=990.0, cash=39_000.0)
+    h.price(299.9, 300.0, ltp=300.0, terms=INFY)
+    h.at(MONDAY, 16, 0)
+    p = h.book.performance()
+    assert len(p.points) == 3
+    charges = sum(x.charges for x in h.book.lots)  # of what is held, in no profit yet
+    assert p.worth - p.put_in == pytest.approx(p.realised + p.unrealised - charges, abs=0.05)
+    assert p.realised + p.dividends == pytest.approx(h.bank.summary().realised, abs=0.05)
+    h.check()
+
+
+def test_events_from_before_evenings_were_kept_with_them_are_not_counted_again() -> None:
+    """The book as the build before left it: Friday's evening is written, with its dividend and
+    without its correction's cash. Monday's dividend is done, and its evening is to come."""
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    migrate(conn, installed_schemas(), upto={"core": 999, "trade": 9})
+    conn.execute(
+        "INSERT INTO share_portfolio_days (day, worth, cost, borrowed, bought, sold, dividends,"
+        " realised) VALUES ('2026-12-11', 1000, 1000, 0, 0, 0, 50, 0)"
+    )
+    conn.executemany(
+        "INSERT INTO share_events (symbol, kind, ex_day, label, note, state, seen_ts, amount,"
+        " gives, per, qty, added, gross, tax, cost)"
+        " VALUES ('RELIANCE', ?, ?, '', '', ?, 0, 0, 1, 1, 10, 0, 50, 0, 0)",
+        [
+            ("DIVIDEND", "2026-12-11", "applied"),
+            ("HAND", "2026-12-11", "applied"),
+            ("DIVIDEND", "2026-12-14", "applied"),
+            ("DIVIDEND", "2026-12-10", "coming"),
+        ],
+    )
+    migrate(conn, installed_schemas())
+    assert {(e.kind, e.ex_day, e.evening, e.bought) for e in ShareStore(conn).events()} == {
+        ("DIVIDEND", "2026-12-11", "2026-12-11", 0.0),
+        ("HAND", "2026-12-11", "2026-12-11", 0.0),
+        ("DIVIDEND", "2026-12-14", None, 0.0),
+        ("DIVIDEND", "2026-12-10", None, 0.0),
+    }
 
 
 def test_a_replay_writes_no_evening() -> None:

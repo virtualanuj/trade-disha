@@ -94,6 +94,8 @@ class ShareEvent:
     tax: float = 0.0
     cost: float = 0.0
     pays_on: str | None = None
+    evening: str | None = None  # the one whose row counted its money (spec §30.7); None: none yet
+    bought: float = 0.0  # what a correction's shares bought the same day had cost, with charges
 
     @property
     def net(self) -> float:
@@ -395,6 +397,12 @@ class ShareStore:
             f"INSERT OR IGNORE INTO share_portfolio_days ({', '.join(_DAY)})"
             f" VALUES ({', '.join('?' * len(_DAY))})",
             astuple(d),
+        )
+
+    def count_events(self, events: Iterable[ShareEvent], evening: str) -> None:
+        """The row of that evening has these events' money."""
+        self.conn.executemany(
+            "UPDATE share_events SET evening = ? WHERE id = ?", [(evening, e.id) for e in events]
         )
 
     def portfolio_days(

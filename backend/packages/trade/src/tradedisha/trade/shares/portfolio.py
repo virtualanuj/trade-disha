@@ -3,7 +3,8 @@
 Each trading day that is over gets one row of `share_portfolio_days`, once: what was held at
 its close, at the closing price, and the day's money in and out. The first is the first evening
 there is something held; nothing is worked out for the days before it. A day the app missed is
-written at the next start, from the shares' daily closes.
+written at the next start, from the shares' daily closes. The money of a company event, or of a
+correction, that was not known when its evening was written is in the next one.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from tradedisha.core.clock import ms_to_ist
+from tradedisha.core.store.db import transaction
 from tradedisha.trade.shares.lots import KEPT
 from tradedisha.trade.shares.performance import PortfolioDay, day_of, held_on
 
@@ -22,7 +24,7 @@ if TYPE_CHECKING:
     from tradedisha.core.engine.share_book import ShareBookSpec
     from tradedisha.trade.shares.events import EventDesk
     from tradedisha.trade.shares.lots import Lot
-    from tradedisha.trade.shares.store import ShareStore
+    from tradedisha.trade.shares.store import ShareEvent, ShareStore
 
 log = logging.getLogger(__name__)
 
@@ -87,10 +89,13 @@ class PortfolioDesk:
             due = self._days_between(self._written, day)
         did = False
         for d in due:
-            row = self._row(lots, d, latest=d == day)
+            events = self._uncounted(d.isoformat())
+            row = self._row(lots, d, events, latest=d == day)
             if row is None:
                 break
-            self.store.add_portfolio_day(row)
+            with transaction(self.store.conn):
+                self.store.add_portfolio_day(row)
+                self.store.count_events(events, row.day)
             self._written, did = d, True
             log.info("paper shares: the evening of %s, worth %.2f", row.day, row.worth)
         return did
@@ -105,7 +110,19 @@ class PortfolioDesk:
             d += timedelta(days=1)
         return out
 
-    def _row(self, lots: list[Lot], day: date, *, latest: bool) -> PortfolioDay | None:
+    def _uncounted(self, iso: str) -> list[ShareEvent]:
+        """The events done whose money no evening has, and that of `iso` is to have: those of its
+        day or before, and every correction. A correction changed the lots this evening is worked
+        out from, though it may have been made on a later day, while the evening waited."""
+        return [
+            e
+            for e in self.store.events(("applied",))
+            if e.evening is None and (e.kind == "HAND" or e.ex_day <= iso)
+        ]
+
+    def _row(
+        self, lots: list[Lot], day: date, events: Sequence[ShareEvent], *, latest: bool
+    ) -> PortfolioDay | None:
         """The evening of `day`; None while a closing price is missing, or a company event of
         that day or before is still to be done on a share held then."""
         iso = day.isoformat()
@@ -115,12 +132,11 @@ class PortfolioDesk:
         done = self.store.events(("applied",))
         # the shares a split or a bonus has changed since: their lots count the new shares
         changed = {e.symbol for e in done if e.kind in ("SPLIT", "BONUS") and e.ex_day > iso}
-        paid = sum(e.gross for e in done if e.ex_day == iso and e.kind != "HAND")
         return day_of(
             lots,
             iso,
             lambda x: self._close(x, day, latest=latest, changed=x.symbol in changed),
-            dividends=paid,
+            events=events,
             benchmark=self.spec.benchmark(day),
         )
 
