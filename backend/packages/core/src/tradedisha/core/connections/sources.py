@@ -62,7 +62,9 @@ class Quote:
 class OptionSnapshot:
     key: str
     oi: int | None
-    prev_oi: int | None  # open interest at the previous close: today's baseline
+    # open interest at the previous close, as the exchange settled it: today's baseline. Until
+    # shortly before the open a broker may still give the close before that one (spec §5.3)
+    prev_oi: int | None
 
 
 @dataclass(frozen=True, slots=True)

@@ -836,6 +836,23 @@ choice of a day or a time; what the app did not record is filled in from Upstox.
 `expiry_closes`, `ExpiredOptionSource` in core and Upstox; `modules/nse/usePastChain.ts`,
 `ExpirySelect`; spec §18.5, §22.2; plan.md, Milestone E140.
 
+### 141. The OI change measured from the right close (30/12/2026)
+
+**Found** while building item 140: on a day the app started before the market opened and was not
+started again, the option chain's OI change was measured from the close before last. On 29/12/2026
+the 25400 call showed −43.2 lakh in place of about −15.5 lakh. Upstox moves its "previous" OI on to
+the last close only between about 09:08 and 09:12. The bias and the signals do not read this figure.
+
+**Decided with the owner:** fix it, by reading the opening OI again once the market opens.
+
+**The builder's calls:**
+- The settled figure from Upstox is used, not the last OI on the feed, which is about 0.5% off it.
+- A past expiry recorded with the old figure is put right as it is read, from the OI the app
+  recorded before that day's open; nothing stored is changed.
+
+**Built:** `NseMarket._opening_oi_poll`, `nse:store/past_chain.py`; spec §5.3, §18.5; plan.md,
+Milestone E141.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build

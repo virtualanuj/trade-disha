@@ -137,13 +137,24 @@ class Desk:
             live_feed=live_feed,
         )
 
-    def record(self, day: date, hh: int, mm: int, ltp: float, *, iv: float | None = 0.15) -> None:
-        """A minute of the chain as the app stores it."""
+    def record(
+        self,
+        day: date,
+        hh: int,
+        mm: int,
+        ltp: float,
+        *,
+        oi: int = 1_000,
+        oi_open: int = 900,
+    ) -> None:
+        """A minute of the chain as the app stores it: the puts with twice the calls' OI."""
 
-        def leg(oi: int) -> LegState:
-            return LegState("k", ltp=ltp, oi=oi, oi_open=oi - 100, iv=iv, delta=0.5)
+        def leg(times: int) -> LegState:
+            return LegState(
+                "k", ltp=ltp, oi=oi * times, oi_open=oi_open * times, iv=0.15, delta=0.5
+            )
 
-        rows = {k: StrikeRow(k, leg(1_000), leg(2_000)) for k in (25_150.0, 25_200.0, 25_250.0)}
+        rows = {k: StrikeRow(k, leg(1), leg(2)) for k in (25_150.0, 25_200.0, 25_250.0)}
         chain = ChainState("NIFTY", day, 50.0, rows=rows, atm=25_200.0)
         snap = ChainSnapshotMinute(_ms(day, hh, mm), 25_200.0, chain.pcr(), chain.max_pain())
         ChainMinuteStore(self.conn).write(chain, snap)
@@ -174,7 +185,8 @@ def test_past_midnight_the_expiry_still_on_the_chain_is_not_a_past_one() -> None
 
 def test_a_recorded_close_is_read_as_the_page_showed_it() -> None:
     d = Desk()
-    d.record(LAST, 0, 5, 99.0)  # the evening before's session, past midnight: not the day's
+    # the evening before's session, past midnight: not the day's
+    d.record(LAST, 0, 5, 99.0, oi=890, oi_open=500)
     d.record(LAST, 9, 15, 20.0)
     d.record(LAST, 15, 20, 12.0)
     d.record(LAST, 15, 29, 10.0)
@@ -188,6 +200,21 @@ def test_a_recorded_close_is_read_as_the_page_showed_it() -> None:
     assert (ce.ltp, ce.chg_pct, ce.oi, ce.oi_chg_open) == (10.0, -50.0, 1_000, 100)
     assert (ce.iv, ce.delta) == (15.0, 0.5)
     assert out.next_expiry is None
+
+
+def test_an_opening_oi_from_before_the_open_was_a_session_old_and_is_put_right() -> None:
+    """The app read it before the broker had moved on, and kept it (spec §5.3, §18.5)."""
+    d = Desk()
+    d.record(LAST, 9, 14, 20.0, oi=900, oi_open=100)  # 900: the close before, as nothing traded
+    d.record(LAST, 15, 29, 10.0, oi=1_000, oi_open=100)
+    chain = d.chains.read("NIFTY", LAST)
+    assert chain is not None
+    assert {row.ce.oi_chg_open for row in chain.rows.values()} == {100}
+
+    d.record(LAST, 15, 29, 10.0, oi=1_000, oi_open=880)  # read again at the open: the settled one
+    chain = d.chains.read("NIFTY", LAST)
+    assert chain is not None
+    assert {row.ce.oi_chg_open for row in chain.rows.values()} == {120}
 
 
 def test_an_evening_start_on_the_expiry_day_counts_as_its_close() -> None:

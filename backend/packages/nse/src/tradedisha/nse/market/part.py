@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from tradedisha.core.clock import IST, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections.connector import EXCHANGE_FEED, Role
+from tradedisha.core.connections.sources import OptionChainSource
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import (
     BookSpec,
@@ -89,6 +90,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+OPENING_OI_CHECK_S = 5.0  # between looks at whether the opening OI is to be read again
 EXPIRY_MINUTES = 30  # options settle against the index's average over this long before its close
 EXPIRY_FETCH_TRIES = 30  # at one every 20 s: ten minutes, inside the book's own wait
 
@@ -164,6 +166,7 @@ class NseMarket(MarketPart):
         self.gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored
         self.institutions: Institutions | None = None  # FII and DII figures: the same
         self.pre_open = PreOpen(self.clock)  # for the price cards alone
+        self._oi_day: date | None = None  # the day whose opening OI was read since its open
 
     @classmethod
     def of(cls, session: Session) -> NseMarket | None:
@@ -283,7 +286,12 @@ class NseMarket(MarketPart):
 
     def tasks(self) -> list[Coroutine[Any, Any, None]]:
         if self.settings.feed_provider == "upstox" and self.gift is not None:
-            return [self._gift_poll(), self._institution_poll(), self._expiry_poll()]
+            return [
+                self._gift_poll(),
+                self._institution_poll(),
+                self._expiry_poll(),
+                self._opening_oi_poll(),
+            ]
         return []
 
     async def _load_instruments(
@@ -337,6 +345,7 @@ class NseMarket(MarketPart):
         open_ms, _ = self.clock.session_bounds()
         late = now > open_ms + MINUTE_MS
         today = self.clock.today()
+        self._oi_day = today if self._opening_oi_due() else None
         notes: list[str] = []
 
         async def candles_of(key: str) -> tuple[list[Candle], bool]:
@@ -378,6 +387,7 @@ class NseMarket(MarketPart):
             except Exception as exc:
                 log.warning("OI baseline failed for %s: %s", index, type(exc).__name__)
                 counts.append("baseline=failed")
+                self._oi_day = None  # the poll asks again
             try:
                 found = _or_raise(year)
                 if found is not None:
@@ -389,6 +399,41 @@ class NseMarket(MarketPart):
             notes.append(f"{index} candles={'/'.join(counts[:-2])} {counts[-2]} {counts[-1]}")
         self.session.feed_log.write(epoch_ms_now(), "backfill", "; ".join(notes), source="nse")
         log.info("backfill: %s", "; ".join(notes))
+
+    # -- the opening OI (spec §5.3) ----------------------------------------------------
+
+    def _opening_oi_due(self) -> bool:
+        """The market has opened today, and the opening OI has not been read since."""
+        today = self.clock.today()
+        if self._oi_day == today or not self.clock.is_trading_day(today):
+            return False
+        return self.clock.now_ms() >= self.clock.session_bounds(today)[0]
+
+    async def _opening_oi_poll(self) -> None:
+        """Live: read the opening OI again once the market opens, retrying until it comes. Until
+        shortly before the open the broker's "previous" OI is still the close before last, so
+        what a start that morning read is a session old."""
+        while True:
+            await asyncio.sleep(OPENING_OI_CHECK_S)
+            rest = self.session.rest()
+            if rest is None or not self._opening_oi_due():
+                continue
+            try:
+                await self._renew_opening_oi(rest)
+            except Exception as exc:
+                log.warning("opening OI failed: %s", type(exc).__name__)
+
+    async def _renew_opening_oi(self, rest: OptionChainSource) -> None:
+        """Every chain's opening OI afresh, a next expiry's being watched with them."""
+        today = self.clock.today()
+        nexts: NextExpiryChains | None = self.__dict__.get("next_expiry")
+        managers = [self.chains, *(nexts.chains.values() if nexts is not None else ())]
+        for mgr in managers:
+            for index, chain in (mgr.chains if mgr is not None else {}).items():
+                spot = self.resolved[index].spot.instrument_key
+                legs = apply_baseline(chain, await rest.snapshot(spot, chain.expiry))
+                log.info("opening OI of %s %s: %d legs", index, chain.expiry, legs)
+        self._oi_day = today
 
     # -- the tick path ----------------------------------------------------------------
 

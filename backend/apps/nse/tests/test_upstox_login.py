@@ -10,6 +10,7 @@ import asyncio
 import functools
 import gzip
 import json
+import time
 from collections.abc import AsyncIterator, Iterator
 from datetime import date, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core import main
 from tradedisha.core.clock import IST, DrivenClock
 from tradedisha.core.connections.connector import ConnectorContext
+from tradedisha.nse.market import part as part_module
 from tradedisha.testsupport.app import accept_disclaimer, app_state, wait_until
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms
@@ -68,6 +70,7 @@ class FakeUpstox:
         self.tokens_seen: set[str] = set()
         self.sockets: list[HeldSocket] = []
         self.holidays: list[dict[str, object]] = []
+        self.prev_oi = 4_000  # the previous close's open interest, by the option chain
 
     async def open_socket(self, url: str) -> HeldSocket:
         assert url == "wss://feed/one-time"
@@ -112,7 +115,7 @@ class FakeUpstox:
                     {
                         "call_options": {
                             "instrument_key": leg["instrument_key"],
-                            "market_data": {"oi": 5_000, "prev_oi": 4_000},
+                            "market_data": {"oi": 5_000, "prev_oi": self.prev_oi},
                         }
                     }
                     for leg in legs
@@ -243,6 +246,55 @@ def test_a_start_whose_backfill_fails_still_goes_live(
         "SELECT detail FROM feed_events WHERE kind = 'backfill'"
     )
     assert [r[0] for r in events] == ["NIFTY candles=failed/0/failed/0 baseline=failed 52w=failed"]
+
+
+@pytest.fixture
+def before_the_open(time_now: DrivenClock, monkeypatch: pytest.MonkeyPatch) -> DrivenClock:
+    """The app's clock at 08:45, with the opening OI looked at often enough for a test."""
+    monkeypatch.setattr(part_module, "OPENING_OI_CHECK_S", 0.01)
+    time_now.set_ms(ist_ms(DAY, 8, 45))
+    return time_now
+
+
+def _oi_change(client: TestClient) -> int | None:
+    change: int | None = client.get("/api/chain/NIFTY").json()["rows"][0]["ce"]["oi_chg_open"]
+    return change
+
+
+def _chain_calls(upstox: FakeUpstox) -> int:
+    return sum(path == "/v2/option/chain" for _, path in upstox.calls)
+
+
+def test_the_opening_oi_of_a_start_before_the_open_is_read_again_at_the_open(
+    before_the_open: DrivenClock, live_client: TestClient, upstox: FakeUpstox
+) -> None:
+    """Until shortly before the open Upstox still gives the close before last (spec §5.3)."""
+    upstox.prev_oi = 1_000
+    _come_back_from_upstox(live_client)
+    assert _oi_change(live_client) == 4_000
+    upstox.prev_oi = 4_900  # it moves on to the last close
+    before_the_open.set_ms(ist_ms(DAY, 9, 14, 59))
+    time.sleep(0.1)  # some looks of the poll: none may ask yet
+    assert _chain_calls(upstox) == 1
+
+    upstox.down = {"/option/chain"}
+    before_the_open.set_ms(ist_ms(DAY, 9, 15))
+    wait_until(lambda: _chain_calls(upstox) > 2, what="a failed read to be tried again")
+    assert _oi_change(live_client) == 4_000  # what it had stays
+    upstox.down = set()
+    wait_until(lambda: _oi_change(live_client) == 100, what="the last close's OI")
+    asked = _chain_calls(upstox)
+    time.sleep(0.1)
+    assert _chain_calls(upstox) == asked  # once a day
+
+
+def test_a_start_after_the_open_reads_the_opening_oi_once(
+    before_the_open: DrivenClock, live_client: TestClient, upstox: FakeUpstox
+) -> None:
+    before_the_open.set_ms(ist_ms(DAY, 11, 0))
+    _come_back_from_upstox(live_client)
+    time.sleep(0.1)
+    assert (_chain_calls(upstox), _oi_change(live_client)) == (1, 1_000)
 
 
 def test_a_login_whose_feed_cannot_start_says_so_and_is_kept(

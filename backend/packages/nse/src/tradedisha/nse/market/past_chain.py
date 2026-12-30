@@ -102,7 +102,8 @@ class PastChains:
         fetched one. Never fetches."""
         open_ms, close_ms = self._clock.session_bounds(expiry)
         # an app started that evening still showed the expiry's closing prices
-        chain = self._store.recorded(index, expiry, open_ms, _midnight_ms(expiry + timedelta(1)))
+        day = (_midnight_ms(expiry), _midnight_ms(expiry + timedelta(1)))
+        chain = self._store.recorded(index, expiry, day, open_ms)
         if chain is not None and chain.updated_ts is not None and chain.updated_ts >= close_ms:
             return chain
         return self._store.fetched(index, expiry)

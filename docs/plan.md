@@ -4609,6 +4609,17 @@ volume and those at a 52-week high or low.
 
 **Demo:** `make try DAY=2026-12-29`: choose 22/12/2026 in the option chain.
 
+## Milestone E141 — The OI change measured from the right close (30/12/2026, enhancement 141)
+
+**Goal:** the option chain's OI change is since the last close, whenever the app started.
+
+- **The opening OI is read again at the open** (`nse:market/part.py`; spec §5.3), until it comes.
+- **A past expiry recorded with the old figure** is put right as it is read (spec §18.5).
+- **Tests:** a start at 08:45 through the open, a read that fails and is tried again, a start after
+  the open that asks once; a past close with the old opening OI and with the right one.
+
+**Demo:** the live app through an open: the log's "opening OI of NIFTY" line just after 09:15.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

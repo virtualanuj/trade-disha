@@ -861,6 +861,11 @@ On startup (or after login) when the market is already open:
    *opening* OI as `current_oi − oi_change_day` when the endpoint provides day change,
    otherwise treat the first observed value as opening and flag `oi_baseline=partial` in
    the evidence breakdown.
+   Upstox's previous OI is the exchange's settled one, and moves on to the last close only
+   shortly before the open (seen between 09:08 and 09:12). A start before the open therefore reads
+   the close before last's, so the opening OI of every chain, a next expiry's being watched
+   included, is read again once the market opens, every 5 s until it comes
+   (`nse:market/part.py:NseMarket._opening_oi_poll`). A start after the open reads it once.
 3. On every start, late or not: fetch one year of daily candles per index
    (`GET /v3/historical-candle/{key}/days/1/{to_date}/{from_date}`, `to_date` = the
    previous trading day) and keep the highest high and lowest low as the 52-week range
@@ -4540,7 +4545,8 @@ engine reads it, and no trade is opened from it.
   day was a holiday (`nse:market/option_chart.py:due_day`, as for §18.4's week).
 - **The recording comes first**: the expiry day's last minute in `chain_minutes`, when the app ran to
   the close or was started later that evening, which still shows the closing prices. The price change
-  is from the first price recorded since the open. The greeks are there from when they were stored
+  is from the first price recorded since the open. An opening OI the app read before that day's open
+  and never again was a session old (§5.3); the OI recorded before the open takes its place. The greeks are there from when they were stored
   (§19.2).
 - **Otherwise the broker's**: a recording that stopped before the close is not shown. The index's
   last minute of the day gives the ATM, and the strikes are `chain.strike_window` each side of it.

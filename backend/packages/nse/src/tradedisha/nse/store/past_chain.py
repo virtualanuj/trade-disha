@@ -40,10 +40,12 @@ class PastChainStore:
         ).fetchone()
         return None if row[0] is None else int(row[0])
 
-    def recorded(self, index: str, expiry: date, open_ms: int, end_ms: int) -> ChainState | None:
-        """The last chain recorded between the expiry day's open and `end_ms`, each price's change
-        from the first one recorded since the open."""
-        span = (index, open_ms, end_ms)
+    def recorded(
+        self, index: str, expiry: date, day: tuple[int, int], open_ms: int
+    ) -> ChainState | None:
+        """The last chain recorded on the expiry day (`day`, its start and end) since its open,
+        each price's change from the first one recorded since then."""
+        span = (index, open_ms, day[1])
         where = "idx = ? AND minute_ts >= ? AND minute_ts < ?"
         rows = self._conn.execute(
             f"SELECT * FROM chain_minutes WHERE {where} AND minute_ts ="
@@ -65,14 +67,34 @@ class PastChainStore:
             for side in ("ce", "pe")
         }
 
-        def leg(r: sqlite3.Row, side: str) -> LegState:
+        early = {
+            (float(r["strike"]), side): (r[f"{side}_oi"], r[f"{side}_oi_chg_open"])
+            for r in self._conn.execute(
+                f"SELECT *, MAX(minute_ts) FROM chain_minutes WHERE {where} GROUP BY strike",
+                (index, day[0], open_ms),
+            )
+            for side in ("ce", "pe")
+        }
+
+        def opening_oi(r: sqlite3.Row, side: str) -> int | None:
+            """As recorded, unless it is still the one read before the open: that was the close
+            before last's (spec §5.3). The OI then, with nothing traded yet, is the last's."""
             oi, change = r[f"{side}_oi"], r[f"{side}_oi_chg_open"]
+            if oi is None or change is None:
+                return None
+            opening = int(oi - change)
+            oi_early, change_early = early.get((r["strike"], side), (None, None))
+            if oi_early is None or change_early is None or oi_early - change_early != opening:
+                return opening
+            return int(oi_early)
+
+        def leg(r: sqlite3.Row, side: str) -> LegState:
             return LegState(
                 key="",
                 ltp=r[f"{side}_ltp"],
                 open_ltp=first[side].get(r["strike"]),
-                oi=oi,
-                oi_open=None if oi is None or change is None else oi - change,
+                oi=r[f"{side}_oi"],
+                oi_open=opening_oi(r, side),
                 iv=r[f"{side}_iv"],
                 buildup=r[f"{side}_buildup"] or "none",
                 **{g: r[f"{side}_{g}"] for g in GREEKS},
