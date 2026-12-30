@@ -59,6 +59,14 @@ function fromServer(b: BannerOut): Banner {
         stale: true,
         login: false,
       }
+    case 'no_instruments':
+      return {
+        level: 'error',
+        title: 'No instrument file',
+        text: 'None was kept for this day, so NIFTY’s contracts are not known. Its index is replayed, with no option chain or future prices and no signals.',
+        stale: false,
+        login: false,
+      }
     case 'holiday':
       return {
         level: 'info',

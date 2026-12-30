@@ -74,6 +74,18 @@ describe('StatusBanner', () => {
     expect(el).toHaveTextContent(/09:15 to 15:30 IST/)
   })
 
+  it('says that the contracts of a replayed day are not known, without dimming its index', () => {
+    const b = currentBanner(
+      health({ code: 'no_instruments', level: 'error', since_ms: null }),
+      'open',
+    )
+    render(<StatusBanner banner={b} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /No instrument file.*contracts are not known.*no signals/,
+    )
+    expect(b?.stale).toBe(false)
+  })
+
   it('puts a lost backend connection above everything else', () => {
     const b = currentBanner(health(null), 'closed')
     expect(b?.text).toMatch(/Lost connection to the TradeDisha backend/)

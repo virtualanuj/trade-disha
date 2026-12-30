@@ -41,7 +41,7 @@ class BannerOut(BaseModel):
     """The one thing the trader must know before trusting the screen."""
 
     # login_missing | login_expired | token_missing | token_expired | feed_not_started |
-    # feed_gap | holiday | ...
+    # feed_gap | no_instruments | holiday | ...
     code: str
     level: str  # info | error
     since_ms: int | None = None

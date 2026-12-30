@@ -3,6 +3,7 @@ limits and earlier minutes from the broker, its gaps, and a replayed day."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -13,16 +14,17 @@ import httpx
 import pytest
 
 from tradedisha.core.connections.sources import LoginNeededError
-from tradedisha.core.feed.provider import SubscriptionChange
+from tradedisha.core.feed.provider import SubscriptionChange, Tick
 from tradedisha.core.market.candles import CandleStore
 from tradedisha.core.market.session import Session
+from tradedisha.core.modules import Banner
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.shares.market import part as shares_part
 from tradedisha.shares.market.part import NoWatchlistError, ShareListError
 from tradedisha.shares.store.watchlists import Watched, WatchlistError, WatchlistStore
-from tradedisha.testsupport.app import connected
+from tradedisha.testsupport.app import connected, eventually
 from tradedisha.testsupport.clock import ist_ms
-from tradedisha.testsupport.session import make_session, play_out
+from tradedisha.testsupport.session import make_session, play_out, record
 from tradedisha.testsupport.share_market import (
     DAY,
     KCK,
@@ -38,6 +40,7 @@ from tradedisha.testsupport.shares import shares_of
 from tradedisha.testsupport.upstox import upstox_rest
 from tradedisha.trade.shares.lots import Lot
 from tradedisha.trade.shares.store import ShareStore
+from tradedisha.upstox.instruments.master import master_path
 
 
 async def test_the_list_is_the_shares_added_by_hand_then_the_fno_stocks(tmp_path: Path) -> None:
@@ -209,6 +212,47 @@ async def test_the_shares_app_replays_its_own_latest_day(tmp_path: Path) -> None
     assert part.tracker is not None
     assert part.tracker.states[RELIANCE].ltp == 3_000.0
     assert TickStore(session.conn, table="share_ticks").count() == 7  # nothing recorded again
+
+
+@pytest.mark.parametrize("recorded", [True, False], ids=["shares recorded", "none recorded"])
+async def test_a_live_day_without_its_instrument_file_replays_no_shares(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, *, recorded: bool
+) -> None:
+    """The recorded keys do not say which shares they are, and a made-up one would never move."""
+    session = recorded_session(tmp_path, "shares", replay_date=DAY.isoformat())
+    master_path(tmp_path, DAY).unlink()
+    if not recorded:
+        session.conn.execute("DELETE FROM share_ticks")
+    with caplog.at_level(logging.WARNING):
+        await session.start()  # with nothing to play, a replay has no end to wait for
+        await session.stop()
+    part = shares_of(session)
+    assert part.keys == []
+    assert part.reason == "no instrument file was kept for 24/12/2026, so its shares are not known"
+    assert part.banner(started=True) == Banner("no_instruments", "error")
+    assert [r.getMessage() for r in caplog.records if "instrument file" in r.getMessage()] == [
+        "no instrument file for 2026-12-24: shares are not replayed"
+    ]
+
+
+async def test_a_synthetic_day_replays_its_made_up_shares(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    session, _ = make_session(
+        tmp_path, at(20), app="shares", feed_provider="replay", synthetic_shares=2
+    )
+    made_up = "NSE_EQ|HDFCBANK"
+    record(session, [Tick(key=made_up, ts=at(10), ltp=1_795.0)], table="share_ticks")
+    with caplog.at_level(logging.WARNING):
+        await session.start()
+        await eventually(session.feed_ended.is_set, "the replay's end")
+        await session.stop()
+    part = shares_of(session)
+    assert part.reason is None
+    assert part.tracker is not None
+    assert part.tracker.states[made_up].ltp == 1_795.0
+    assert part.banner(started=True) != Banner("no_instruments", "error")
+    assert not [r for r in caplog.records if "instrument file" in r.getMessage()]
 
 
 DIVIDEND = {

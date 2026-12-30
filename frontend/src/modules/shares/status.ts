@@ -67,6 +67,15 @@ function sessionBanner(phase: SharePhase | null): Banner | null {
   return session ? { level: 'info', ...session, stale: false, login: false } : null
 }
 
+/** a replay of a live day whose instrument file is gone (spec §6.3) */
+const NO_FILE: Banner = {
+  level: 'error',
+  title: 'No instrument file',
+  text: 'None was kept for this day, so its shares are not known and none is replayed.',
+  stale: false,
+  login: false,
+}
+
 function own(s: SharesStatusOut): Banner | null {
   switch (s.status) {
     case 'live':
@@ -109,5 +118,6 @@ function own(s: SharesStatusOut): Banner | null {
 export function sharesBanner(health: HealthResponse, server: Banner | null): Banner | null {
   const status = sharesStatus(health)
   if (!status || (health.banner && NO_FEED.has(health.banner.code))) return server
+  if (status.status === null) return health.banner?.code === 'no_instruments' ? NO_FILE : server
   return own(status)
 }

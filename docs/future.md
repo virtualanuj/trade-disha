@@ -13,17 +13,6 @@ Each defect says what the trader sees, where it is in the code, and what would p
 None of them places an order, loses a recorded tick or changes the paper bank. One the owner has
 parked is in [enhancements.md](enhancements.md), under "Bugs", with its number.
 
-### D8. A replay without the day's instrument file uses made-up contracts
-
-*Reproduced with `nse:tools/score.py` on a day whose file is nowhere: "no signals", without a
-warning.*
-`shares:market/part.py:_instruments` and `nse:market/part.py:_load_instruments` fall through to the
-generated instruments without a word, so recorded ticks would play against the wrong contracts.
-NIFTY's does the same when the day has no first tick of its spot. A replay of a synthetic recording
-needs that path; a live day's does not.
-
-*Fix:* say so in the log and on the page, and list no made-up share for a live recording.
-
 ### D9. The OI of strikes that enter late is not asked for again
 
 *Read.* When the chain moves its centre, the opening OI of the new strikes is read once
@@ -94,6 +83,11 @@ streaming until the next start, though it is still on the list.
   (`frontend/src/modules/trade/components/ShareBook/ShareBook.tsx`): they show the date of the
   purchase they came from and "short term" beside it. The tax report marks them.
 - **A small loss** reads "0.0 R" in a trade's detail, without its sign.
+- **The bullion app replaying a day whose MCX file is gone** says "Feed is not delivering prices", or
+  that the NSE market is closed (`bullion:market/part.py:banner`). The log alone has the reason.
+- **A synthetic recording in the folder of a live one** replays on the real contracts where that
+  folder has the day's instrument file (`nse:market/part.py:_load_instruments`, the shares' the same),
+  so its options have no prices. Not seen: no such day is kept here.
 - **The log** fills with "Future exception was never retrieved" while the network is down (305 lines
   in the live log). Not traced.
 

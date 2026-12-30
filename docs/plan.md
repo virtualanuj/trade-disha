@@ -1109,3 +1109,22 @@ home's record with nothing copied first (enhancements.md, request 2; spec §20.3
   `test_research_signals.py`; `nse:tests/research/test_pull.py`, `test_signal_report.py`.
 - **Demo.** `score --db ~/apps/tradedisha/data/live.sqlite --days 2026-12-24` prints that day's
   scorecard, where it said "no signals"; `research fit --train-until 2026-12-05` prints the weights.
+
+### Milestone 54. A replay says when it does not know its contracts
+
+**Goal.** A day is replayed on its own contracts, or the trader is told that they are not known
+(enhancements.md, request 2; spec §6.3).
+
+- `nse:market/part.py:_load_instruments`: the day's file whenever there is one, whatever index price is
+  known; without one the synthetic feed's contracts of the recorded day, and `contracts_unknown` with a
+  warning unless they are what was recorded.
+- `shares:market/part.py:_recorded_shares`: no share for a live day whose file is gone.
+- The banner's code `no_instruments`, in NIFTY's words (`banner.ts`) and the shares'
+  (`modules/shares/status.ts`). With no tab open the page takes the words and the panels of the app's
+  first market (`core/App.tsx`).
+- **Tests.** `apps/nse/tests/market/test_session_replay_live.py` (no file, a day without an index tick,
+  an earlier synthetic day, the banner beside the hours and an outage),
+  `apps/shares/tests/market/test_shares.py`, `nse:tests/tools/test_score.py`; `StatusBanner.test.tsx`,
+  the shares' `status.test.ts`, `shares.test.tsx` (the whole page without a share).
+- **Demo.** Replay a recorded day with its `instruments-<day>.json.gz` taken away: the page says "No
+  instrument file", NIFTY's index moves, and no share is listed.

@@ -28,7 +28,14 @@ import { ModuleMenus } from './components/ModuleMenus/ModuleMenus'
 import { UserMenu } from './components/UserMenu/UserMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
-import { loadedModules, menuEntries, moduleFor, ModulesContext, tradingOf } from './lib/modules'
+import {
+  loadedModules,
+  marketsOf,
+  menuEntries,
+  moduleFor,
+  ModulesContext,
+  tradingOf,
+} from './lib/modules'
 import type { AppDefinition, PageEntry } from './lib/modules'
 import { PANEL_NAMES, unitOf, useOpenOnNew, usePanels } from './lib/panels'
 import type { PanelId, UnitId } from './lib/panels'
@@ -189,11 +196,14 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §22.2) */
   const focusModule = moduleFor(modules, selected)
   const market = focusModule?.market
+  /** whose words and panels the page has: that market's or, with no tab open, the app's first's,
+   * which the server's banner is about (spec §4) */
+  const speaker = market ?? marketsOf(modules)[0]
   /** the panels not on the page: the trades in an app without them, and those the open
    * tab's market has not got */
   const absent = useMemo(
-    () => [...(trading ? NONE_ABSENT : NO_TRADES), ...(market?.absent ?? NONE_ABSENT)],
-    [trading, market],
+    () => [...(trading ? NONE_ABSENT : NO_TRADES), ...(speaker?.absent ?? NONE_ABSENT)],
+    [trading, speaker],
   )
   const panels = usePanels(absent)
   /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
@@ -255,8 +265,8 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   )
 
   const banner = useMemo(
-    () => currentBanner(health, ws, market?.banner, app.name),
-    [health, ws, market, app.name],
+    () => currentBanner(health, ws, speaker?.banner, app.name),
+    [health, ws, speaker, app.name],
   )
   /** last-known data is dimmed so it is never mistaken for live */
   const staleCls = banner?.stale ? 'opacity-60' : ''

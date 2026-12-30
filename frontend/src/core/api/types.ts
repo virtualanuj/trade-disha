@@ -48,6 +48,7 @@ export type BannerCode =
   | 'token_expired'
   | 'feed_not_started'
   | 'feed_gap'
+  | 'no_instruments'
   | 'market_closed'
   | 'holiday'
   | 'pre_open'

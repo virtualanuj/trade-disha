@@ -156,6 +156,8 @@ class SharesMarket(MarketPart):
         # the list: those added by hand, those held, then the F&O stocks
         self.keys: list[str] = []
         self.reason: str | None = "shares have not started yet"
+        # a replay of a live day whose instrument file is gone: its shares are not known (§6.3)
+        self.unlisted = False
         self.gaps = GapWatch(
             GapEvents(self.name, start="share_gap_start", end="share_gap_end", late="share_gap"),
             self.session.feed_log,
@@ -223,17 +225,36 @@ class SharesMarket(MarketPart):
                 raise RuntimeError(f"{s.exchange_feed} login required before shares can start")
             return await rest.instruments(today, requests())
         if s.feed_provider == "replay":
-            if not self.plays():
-                self.reason = "shares are not played in this replay"
-                return None
-            day = self.session.recorded_day()
-            recorded = await self.session.recorded(day, requests())
-            if recorded:  # a recorded live session: that day's own shares
-                return recorded
-        elif not s.synthetic_shares:
+            return await self._recorded_shares()
+        if not s.synthetic_shares:
             self.reason = "the synthetic feed has no shares"
             return None
         return synthetic_master.build_synthetic_shares(today, s.synthetic_shares)
+
+    async def _recorded_shares(self) -> list[Instrument] | None:
+        """A replay's: the recorded day's own, from its instrument file; the made-up ones where
+        the synthetic feed was recorded. A live day whose file is gone has none: the keys alone
+        do not say which shares they are."""
+        if not self.plays():
+            self.reason = "shares are not played in this replay"
+            return None
+        day = self.session.recorded_day()
+        recorded = await self.session.recorded(day, requests())
+        if recorded:
+            return recorded
+        made_up = synthetic_master.build_synthetic_shares(day, self.settings.synthetic_shares)
+        if self._recorded_any(made_up, day):
+            return made_up
+        log.warning("no instrument file for %s: shares are not replayed", day)
+        self.unlisted = True
+        self.reason = f"no instrument file was kept for {day:%d/%m/%Y}, so its shares are not known"
+        return None
+
+    def _recorded_any(self, shares: list[Instrument], day: date) -> bool:
+        """One of these shares ticked on the recorded day."""
+        keys = {i.instrument_key for i in shares}
+        ticks = self.session.recorded_ticks("share_ticks")
+        return not keys.isdisjoint(ticks.busiest_keys(day, "NSE_EQ|"))
 
     async def _read_margins(self, universe: Universe, today: date) -> None:
         """Which shares can be traded intraday, and which bought with borrowed money, and on what
@@ -965,7 +986,10 @@ class SharesMarket(MarketPart):
                 w.mark_stale()
 
     def banner(self, started: bool) -> Banner | None:
-        """The market's session first, then a start that has not happened, then a gap."""
+        """The market's session first, then a start that has not happened, then a gap; before
+        them all, a replay with no shares to play."""
+        if self.unlisted:
+            return Banner("no_instruments", "error")
         if self.session.enforce_hours:
             market = self.clock.status()
             if market != "live":

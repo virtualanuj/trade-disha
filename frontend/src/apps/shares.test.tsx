@@ -81,6 +81,38 @@ describe('the shares app’s page', () => {
     }
   })
 
+  it('says why a replayed day has no shares, on a page with no tab', () => {
+    const none: SharesHealth = {
+      shares: { status: null, since_ms: null, reason: 'not kept', session: null },
+    }
+    resetStores() // the page's first hello: no tab was open before it
+    act(() => {
+      applyHello(
+        makeHello({
+          health: {
+            ...makeHealth({
+              app: 'shares',
+              modules: ['shares', 'trade'],
+              replay_day: '2026-12-24',
+              banner: { code: 'no_instruments', level: 'error', since_ms: null },
+            }),
+            ...none,
+          },
+          shares: { ...makeShares([]), reason: 'not kept' },
+        }),
+        APP.modules,
+      )
+      useMarketStore.setState({ ws: 'open' })
+    })
+    render(<App app={APP} />)
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/its shares are not known/)
+    expect(screen.getByRole('alert')).not.toHaveTextContent('NIFTY')
+    for (const panel of ['signal', 'bias', 'history', 'trades']) {
+      expect(screen.queryByTestId(`panel-${panel}`)).not.toBeInTheDocument()
+    }
+  })
+
   it('streams the share that is open on a socket of its own, and only that one', () => {
     render(<App app={APP} />)
     expect(opened()).toEqual(['/ws/share/RELIANCE'])

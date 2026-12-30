@@ -552,7 +552,8 @@ uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite --days 2026
 
 The recorded database is opened read-only; each day is replayed in a scratch copy. The day's
 `instruments-<day>.json.gz` is read from beside `--db`, else from the data folder of the settings in
-force. A day whose file is in neither is replayed on made-up contracts and shows no signals.
+force. A day whose file is in neither is named in a warning, as nothing says which contracts it
+recorded: it shows no signals.
 
 To study the bias over days the app did not record, `nse:tools/research.py` pulls NIFTY's
 1-minute history from Upstox (with the app's login), replays it through the same pipeline,

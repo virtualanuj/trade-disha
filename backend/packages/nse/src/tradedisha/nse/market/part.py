@@ -144,6 +144,8 @@ class NseMarket(MarketPart):
         )
         self.master: list[Instrument] = []
         self.resolved: dict[str, ResolvedIndex] = {}
+        # a replay of a live day whose instrument file is gone: its contracts are made up (§6.3)
+        self.contracts_unknown = False
         self.candle_listeners: list[Callable[[Candle], None]] = []
         self.flow_listeners: list[Callable[[FlowReading], None]] = []
         self._clear()
@@ -310,24 +312,35 @@ class NseMarket(MarketPart):
             ltp = await rest.ltp(list(spot_keys.values()))
             return today, master, {i: ltp[k] for i, k in spot_keys.items()}
         if s.feed_provider == "replay":
-            day = self.session.recorded_day()
-            recorded = await self.session.recorded(day, index_requests(s.indices))
+            today = self.session.recorded_day()
+            recorded = await self.session.recorded(today, index_requests(s.indices))
             if recorded is not None:  # a recorded live session: use that day's instruments
-                spots: dict[str, float] = {}
-                for index in s.indices:
-                    key = _spot_key(recorded, index)
-                    first = self.session.tick_store.first_tick(day, key)
-                    if first is None and self.session.follows:  # before the day's first tick
-                        first = self.session.tick_store.last_before(day, key)
-                    if first is not None:
-                        spots[index] = first.ltp
-                if len(spots) == len(s.indices):
-                    return day, recorded, spots
-        return (
-            today,
-            build_synthetic_master(today),
-            {i: float(SPEC[i]["base"]) for i in s.indices},
-        )
+                return (
+                    today,
+                    recorded,
+                    {i: self._recorded_spot(recorded, i, today) for i in s.indices},
+                )
+        master = build_synthetic_master(today)
+        if s.feed_provider == "replay" and not self._recorded_made_up(master, today):
+            self.contracts_unknown = True
+            log.warning(
+                "no instrument file for %s: its contracts are not known, so NIFTY has no option or"
+                " future prices and no signals",
+                today,
+            )
+        return today, master, {i: float(SPEC[i]["base"]) for i in s.indices}
+
+    def _recorded_spot(self, master: list[Instrument], index: str, day: date) -> float:
+        """The price a replay picks its first strikes by: the day's first, else (one that follows
+        a day before its first tick, or a day without one) the last before it."""
+        key, ticks = _spot_key(master, index), self.session.tick_store
+        found = ticks.first_tick(day, key) or ticks.last_before(day, key)
+        return found.ltp if found is not None else float(SPEC[index]["base"])
+
+    def _recorded_made_up(self, master: list[Instrument], day: date) -> bool:
+        """The day was recorded from the synthetic feed: contracts of its master ticked."""
+        made_up = {i.instrument_key for i in master if i.segment == "NSE_FO"}
+        return not made_up.isdisjoint(self.session.tick_store.busiest_keys(day, "NSE_FO|"))
 
     async def _backfill(self) -> None:
         """The live feed only: today's candles and opening OI, so a late start is not a
@@ -810,6 +823,14 @@ class NseMarket(MarketPart):
             self.book.mark_gap()
 
     def banner(self, started: bool) -> Banner | None:
+        """The session's state; a replay whose contracts are not known says so before the
+        market's hours, and after what stops the prices themselves."""
+        state = self._session_banner(started)
+        if self.contracts_unknown and (state is None or state.level == "info"):
+            return Banner("no_instruments", "error")
+        return state
+
+    def _session_banner(self, started: bool) -> Banner | None:
         """The NSE session's state first, then a start that has not happened, then a gap."""
         if self.session.enforce_hours:
             market = self.clock.status()

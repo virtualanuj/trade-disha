@@ -43,6 +43,10 @@ No release places a real order: there is no order code in TradeDisha.
 - **The research tools:** `fit` stopped with an error every time and runs again. `research` and `score`
   find a day's instrument file beside the database you give with `--db`; a live day had said "no
   signals". The count of signals that could not be scored follows `--from` and `--to`.
+- **Replaying a day whose instrument file is gone** now says so on the page and in the log. Its
+  contracts cannot be known, so NIFTY has its index but no option or future prices and no signals.
+  Made-up shares are no longer listed for it. A synthetic day replayed after its expiry has its
+  options again.
 
 ## [Version 1] - 2026-12-30
 

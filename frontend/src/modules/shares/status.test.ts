@@ -51,6 +51,20 @@ describe('sharesBanner', () => {
     expect(sharesBanner(health('closed'), null)).toMatchObject({ level: 'info', stale: false })
   })
 
+  it('leaves the server’s words while the shares are not loaded', () => {
+    const h = health(null, { banner: { code: 'feed_gap', level: 'error', since_ms: null } })
+    expect(sharesBanner(h, SERVER)).toBe(SERVER)
+  })
+
+  it('says why a replayed day has no shares', () => {
+    const h = health(null, { banner: { code: 'no_instruments', level: 'error', since_ms: null } })
+    expect(sharesBanner(h, SERVER)).toMatchObject({
+      title: 'No instrument file',
+      text: expect.stringContaining('its shares are not known') as string,
+      stale: false,
+    })
+  })
+
   it.each([
     ['opening_limits', 'Opening auction'],
     ['closing', 'Closing auction'],

@@ -1,7 +1,10 @@
 """The headless scorer: replays recorded days in a scratch database and sums them up."""
 
+import logging
 from datetime import date
 from pathlib import Path
+
+import pytest
 
 from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.feed.provider import Tick
@@ -16,7 +19,7 @@ from tradedisha.nse.store.institutions import InstitutionStore
 from tradedisha.nse.tools.score import copy_day, copy_past_chains, format_rows, score_days
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
-from tradedisha.upstox.instruments.master import UpstoxInstruments
+from tradedisha.upstox.instruments.master import UpstoxInstruments, master_path
 
 DAY = date(2026, 11, 13)
 REPO_PARAMS = REPO_ROOT / "config" / "nse" / "params.toml"
@@ -110,6 +113,24 @@ async def test_score_days_replays_without_touching_the_recorded_database(tmp_pat
     assert conn.execute("SELECT COUNT(*) FROM ticks").fetchone()[0] == 3
     for table in ("bias_minutes", "signals", "signal_outcomes", "feed_events"):
         assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+async def test_a_day_without_its_instrument_file_is_named(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Its table would say "no signals" as if the day had had none."""
+    src = _recorded(tmp_path)
+    master_path(tmp_path, DAY).unlink()
+    with caplog.at_level(logging.WARNING):
+        rows = await score_days(
+            [DAY],
+            db_path=src,
+            files=[UpstoxInstruments(tmp_path)],
+            params_path=REPO_PARAMS,
+            base=NseSettings(_env_file=None, indices=["NIFTY"]),
+        )
+    assert rows == []
+    assert f"no instrument file for {DAY}" in caplog.text
 
 
 def test_format_rows_is_a_readable_table() -> None:

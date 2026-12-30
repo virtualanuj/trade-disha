@@ -1224,6 +1224,19 @@ no one-year range, so those read "—".
   (§25). Without `replay_date` the day is the latest recorded in the first market's table:
   `ticks` in the full and NSE apps, `share_ticks` in the shares app, `bullion_ticks` in the bullion
   app.
+- The contracts are the recorded day's, from the instrument file kept for it (§16.1). Without one:
+  - **a recording of the synthetic feed** has the options, futures and shares that feed made up on
+    that day, worked out again for it. It is told by its keys: one of them ticked that day;
+  - **any other recording** has contracts nobody can name, as a tick carries a key alone. NIFTY's
+    index is replayed and its chain and future are the made-up ones, which get no price, so there are
+    no signals. No share is replayed (`SharesMarket.unlisted`; `GET /shares` has the reason).
+    The log warns, and the banner's code is `no_instruments` (§10.2): in the full and NSE apps
+    NIFTY's (`NseMarket.contracts_unknown`), before the market's hours and after an outage; in the
+    shares app theirs, before anything else;
+  - **the metals**, whose file is MCX's, are not replayed, and the log says so.
+
+  NIFTY's first strikes are picked by the day's first index tick, else the last price of an earlier
+  day, else the synthetic feed's; the contracts are the day's own in each case.
 
 ### 6.4 Between two connections
 
@@ -2297,6 +2310,12 @@ NIFTY tab                           Headlines minimised
     then MCX's hours;
   - on the Equity tab the shares' own state alone: another market's outage says nothing of their
     prices.
+
+  With no tab open, as in the shares app when it has no shares, the app's first market decides the
+  band and which panels there are, as the server's banner is about that market. A replay whose
+  instrument file is gone (`no_instruments`, §6.3) has a red band titled "No instrument file", which
+  dims nothing: the index's prices are the recorded ones. The shares app's says that no share is
+  replayed.
 
   A page reconnecting after it was connected shows the lost-backend band at once, not only once
   the retry fails; the first connect of a page load shows none. A page built for another app
@@ -4486,7 +4505,8 @@ did not record:
   error is a leave-one-day-out jackknife. The two kinds are never in one table.
 - Both tools look for a day's instrument file beside `--db`, in the data folder of the app that
   recorded it, and then in the data folder of their own settings (`nse:tools/instrument_files.py`).
-  They read it there and write nothing: a replay runs on a copy in a folder of its own.
+  They read it there and write nothing: a replay runs on a copy in a folder of its own. `score`
+  warns of a day whose file is in neither, which shows no signals (§6.3).
 - A day whose ticks were pruned has lost its instrument file (§8.2): the rebuild then reads the
   copy an earlier pull kept in the research folder, and a metal's minutes are priced on the
   contract that day's signals named.
@@ -5218,7 +5238,7 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
   0 leaves the shares out.
 - **A replay** plays the shares with `replay_shares`, and always where they are the app's first
   market (the shares app). Its list is read from that day's recorded instrument file; without
-  one it is the made-up shares.
+  one there are no shares, unless the synthetic feed's were recorded (§6.3).
 
 ### 27.2 Prices
 

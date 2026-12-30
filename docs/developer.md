@@ -432,7 +432,9 @@ credentials) and `coinbase:connection.py:CoinbaseConnection` (the world futures'
 2. `Session._start` calls each part's `load(today)`, in order. `NseMarket.load`:
    - `_load_instruments`: the day's instrument master and each index's spot price, from
      the `exchange_feed` connection's capabilities (`instruments`, `ltp`); a replay
-     reads the recorded day's file from the same connector, with no network.
+     reads the recorded day's file from the same connector, with no network. Without that file it
+     works out the synthetic feed's contracts for that day, and says so unless they are what was
+     recorded (spec §6.3).
    - `nse:instruments/resolve.py:resolve_index`: per index, the spot key, the near future, the
      options expiry and the **strike window**. That window is ATM ±
      `chain.strike_window` (8) strikes, where `atm_strike = round(spot / step) * step`.

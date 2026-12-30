@@ -82,6 +82,13 @@ file. The owner parked D7: it is under "Bugs" below.
   the database given. The builder's calls: `score`, which had the second fault as well, finds them the
   same way, so a live day can be scored without copying files first; and `fit` prints how often its
   threshold and the app's are reached, since they cannot always be made equal.
+- **D8, a replay without the day's instrument file used made-up contracts** (spec §6.3; milestone
+  54). The page and the log now say that the day's contracts are not known, NIFTY's index is
+  replayed without options, a future or signals, and no made-up share is listed. The builder's
+  calls: a recording is taken for a synthetic one only when made-up contracts ticked in it; and a
+  day with its file but no index tick keeps its own contracts, and picks its strikes by an earlier
+  price. Found with it and put right too: a synthetic day replayed on a later day had that day's
+  contracts, so once its expiry had passed its options had no prices.
 
 ## Open
 
