@@ -522,12 +522,16 @@ class SignalEngine:
         return "above_ceiling" if size > p.bias.entry_ceiling else None
 
     def _common_gate(self, index: str, bias: Bias, p: NseParams, now: int) -> NoFireReason | None:
-        """The gates both entry rules share: re-arm, signal hours, a live feed, time decay."""
+        """The gates both entry rules share: re-arm, signal hours, an option not yet expired, a
+        live feed, time decay."""
         direction: Direction = "BUY_CE" if bias.bias > 0 else "BUY_PE"
         if self._rearm_block.get(index) == direction and p.bias.rearm_hysteresis > 0:
             return "rearm"
         if not self.within_hours(now, index, p):
             return "outside_hours"
+        # a session left running overnight has the day before's contracts, at their last price
+        if ms_to_ist(now).date() > self._resolved[index].options_expiry:
+            return "expired"
         if not self._feed_live():
             return "feed_down"
         if self._decays_fast(index, direction, p, now):

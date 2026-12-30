@@ -50,6 +50,8 @@ No release places a real order: there is no order code in TradeDisha.
 - **The change in open interest** of strikes that enter NIFTY's chain during the day: when Upstox did
   not answer at that moment, it was counted from then on instead of from the last close, for the rest
   of the day. The app now asks again until it has the figure, also after a login that had run out.
+- **An option that has expired** is no longer signalled, and no paper trade opens in one. It could
+  happen in an app left running overnight, before the day's login. The signal card says why.
 
 ## [Version 1] - 2026-12-30
 

@@ -1141,3 +1141,19 @@ request 2; spec §5.3, §18.1).
   re-centre without a login, one that fails while the poll reads the next expiry's chain.
 - **Demo.** On the live feed with the option chain's address blocked, let the index move two strikes: the
   chain says that the OI change is not from the open. Unblock it, and within 5 seconds the line goes.
+
+### Milestone 56. Nothing is signalled or traded past its expiry
+
+**Goal.** A session left running overnight cannot offer or open yesterday's contract (enhancements.md,
+request 2; spec §20.1, §28.1).
+
+- `nse:engine/signals.py:_common_gate`: the gate `expired`, for both entry rules, after the hours.
+- `trade:trades.py:_entry_gate` refuses a contract past its expiry first of all, on every market; the
+  hours' own refusals are in `_hours_refusal`.
+- The words under the signal card (`SignalCard.tsx`).
+- `testsupport:bullion.py`: the futures traded in a running app expire ahead of its clock.
+- **Tests.** `nse:tests/test_signals.py` (both rules, with and without hours, and the expiry day
+  itself), `trade:tests/test_book.py` (from a signal, by hand, on the ticket, both products),
+  `SignalCard.test.tsx`.
+- **Demo.** On the synthetic feed past midnight of an expiry day: the signal card says that the options
+  on the chain have expired, and a ticket on one says that the contract has stopped trading.

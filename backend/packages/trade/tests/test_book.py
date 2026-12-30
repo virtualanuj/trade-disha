@@ -14,7 +14,7 @@ from tradedisha.testsupport.app import stand_in
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.faults import refused_writes
 from tradedisha.testsupport.trade_book import BookHarness, at, bias_at
-from tradedisha.trade.paper_trade import PaperError
+from tradedisha.trade.paper_trade import PaperError, Product
 from tradedisha.trade.trade_store import PaperTradeStore
 
 # -- entry ---------------------------------------------------------------------------------------
@@ -83,6 +83,22 @@ def test_refuses_outside_market_hours_and_after_square_off() -> None:
     h.now = at(16, 0)
     with pytest.raises(PaperError, match="market is not open"):
         h.paper.open(signal.id)
+
+
+@pytest.mark.parametrize("enforce_hours", [True, False], ids=["hours kept", "any hour"])
+@pytest.mark.parametrize("product", ["INTRADAY", "CARRY"])
+def test_a_contract_past_its_expiry_is_refused(product: Product, *, enforce_hours: bool) -> None:
+    """Its last price is still there the morning after, and nobody would sell at it (§28.1)."""
+    h = BookHarness(day=date(2026, 11, 18), enforce_hours=enforce_hours)
+    signal = h.fire()  # by hand: the market's own engine gives none
+    stopped = "the contract has stopped trading"
+    with pytest.raises(PaperError, match=stopped):
+        h.paper.open(signal.id, product=product)
+    with pytest.raises(PaperError, match=stopped):
+        h.paper.open_manual("NIFTY", "BUY_CE", 25_000.0, product=product)
+    assert h.paper.quote_manual("NIFTY", "BUY_CE", 25_000.0).refusal == stopped
+    assert h.paper.open_trades == {}
+    assert "NIFTY" in h.signals.active  # the signal is untouched
 
 
 @pytest.mark.parametrize(

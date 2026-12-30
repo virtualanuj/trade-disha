@@ -69,6 +69,7 @@ from tradedisha.trade.trade_store import PaperTradeStore
 log = logging.getLogger(__name__)
 
 MAX_LOTS = 100
+STOPPED = "the contract has stopped trading"  # refuses any trade in it, and carrying one
 
 # An expired option is settled a minute after its close, once the index's last minute is in, and
 # without the index's price waits this long for it, then closes at its own last price.
@@ -489,7 +490,7 @@ class PaperTradeManager[P]:
             if ms_to_ist(now).date() >= self._carry_limit(expiry):
                 return "too near the contract's delivery period to be carried"
         elif now >= self._closes_ms(expiry, date.fromisoformat(expiry)):
-            return "the contract has stopped trading"
+            return STOPPED
         return None
 
     def last_day(self, trade: PaperTrade) -> date:
@@ -903,20 +904,28 @@ class PaperTradeManager[P]:
     ) -> str | None:
         """Why no trade of that product may be opened in `c` now, if anything: a trade to
         carry until the contract stops trading, an intraday one until the intraday day ends.
-        `cutoff` is the signal cut-off a trade opened by hand is held to."""
-        if self._enforce_hours:
-            if not self._trading_at(c.expiry, now):
-                return "market is not open"
-            if cutoff is not None and ms_to_ist(now).time() >= cutoff:
-                return f"no new trades after {cutoff:%H:%M}"
-            if product == "INTRADAY" and (late := self._intraday_refusal(c, now)):
-                return late
+        `cutoff` is the signal cut-off a trade opened by hand is held to. A contract past its
+        expiry still shows its last price in a session left running overnight."""
+        if ms_to_ist(now).date() > date.fromisoformat(c.expiry):
+            return STOPPED
+        if self._enforce_hours and (closed := self._hours_refusal(now, c, cutoff, product)):
+            return closed
         blocked_by = self.rules.entry_block(now, p) if self.rules.entry_block else None
         if blocked_by:
             return blocked_by
         if not self._feed_live():
             return "feed is not live, so there is no price to trade at"
         return None
+
+    def _hours_refusal(
+        self, now: int, c: ManualContract, cutoff: time | None, product: Product
+    ) -> str | None:
+        """Why the hours let no trade of that product open in `c` now, if they do not."""
+        if not self._trading_at(c.expiry, now):
+            return "market is not open"
+        if cutoff is not None and ms_to_ist(now).time() >= cutoff:
+            return f"no new trades after {cutoff:%H:%M}"
+        return self._intraday_refusal(c, now) if product == "INTRADAY" else None
 
     def _cutoff(self, c: ManualContract, p: P) -> time | None:
         return self.rules.last_entry(p, c.is_expiry_day) if self.rules.last_entry else None

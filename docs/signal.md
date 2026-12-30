@@ -543,9 +543,10 @@ gate passes. Gates are checked in this order and the first failure is the reason
 | 3 | No signal is active on this index | `active_exists` |
 | 4 | Not blocked by re-arm (off by default) | `rearm` |
 | 5 | Within signal hours | `outside_hours` |
-| 6 | Feed is live | `feed_down` |
-| 7 | The option does not decay too fast (off by default; section 7.7) | `decay_fast` |
-| 8 | The ATM option has a price | `no_price` |
+| 6 | The options on the chain have not expired | `expired` |
+| 7 | Feed is live | `feed_down` |
+| 8 | The option does not decay too fast (off by default; section 7.7) | `decay_fast` |
+| 9 | The ATM option has a price | `no_price` |
 
 Direction is the sign of the bias: positive fires `BUY_CE`, negative fires `BUY_PE`.
 
@@ -571,7 +572,7 @@ fires only when all of this is true:
 | 1 | There is a setup, and no active signal | (the minute-close reason stays) |
 | 2 | The flow score, in the setup's direction, is ≥ `flow.trigger_score` (0.25). For a bearish setup that means a score ≤ −0.25. An unknown score fails. | `flow_not_confirmed` |
 | 3 | It has stayed there continuously for `flow.hold_seconds` (5 s). Any dip resets the timer. | `flow_not_confirmed` |
-| 4 | Re-arm, signal hours, live feed and the decay limit, as in rule A | `rearm`, `outside_hours`, `feed_down`, `decay_fast` |
+| 4 | Re-arm, signal hours, the expiry, live feed and the decay limit, as in rule A | `rearm`, `outside_hours`, `expired`, `feed_down`, `decay_fast` |
 | 5 | The option has both a bid and an ask, and the spread is ≤ `signal.max_spread_pct` (1 % of mid) | `spread_wide` (or `no_price` if the strike is missing) |
 
 The signal then fires **inside the minute**, priced at the **ask** (what a buyer would

@@ -13,13 +13,6 @@ Each defect says what the trader sees, where it is in the code, and what would p
 None of them places an order, loses a recorded tick or changes the paper bank. One the owner has
 parked is in [enhancements.md](enhancements.md), under "Bugs", with its number.
 
-### D10. A signal on an option past its expiry is not refused
-
-*Read; seen once, on 18/11/2026.* Nothing in the gates of `nse:engine/signals.py` looks at the
-expiry, so a session that is not replaced overnight could recommend yesterday's contract.
-
-*Fix:* a gate that refuses it.
-
 ### D11. `make try` with a list of apps
 
 *Read.* `scripts/try.sh` replays bullion only when the app is exactly `full`, so `make try
@@ -106,6 +99,18 @@ would stop and start the first home's service.
 - Whether cTrader credentials saved while a token refresh is on its way can be overwritten by it.
 - One refusal (401) marks the Analytics Token as refused until a test in Admin → Upstox passes
   (`upstox:auth.py:mark_expired`). Whether Upstox ever answers 401 for another reason is not known.
+
+### D18. A session left running overnight still gives signals after its login has ended
+
+*Read; what came of it was seen once, on 18/11/2026.* The daily login ends at 03:30, and a socket that
+is open then stays open. The next morning, until somebody logs in, the feed counts as live
+(`nse:market/part.py:live` asks for a connection and a fresh tick, not for a login), so signals fire and
+paper trades open on the day before's session, where the design says that neither happens (spec §4).
+That session also takes an expiry day for an ordinary one when it began the day before: its signal
+hours, weights and levels are then not the expiry day's. An option past its expiry is refused. On the
+Analytics Token the app starts each day itself, so this is the daily login's alone.
+
+*Fix:* count the feed as not live while the login is not valid, or the session is an earlier day's.
 
 ## 2. Where version 1 does less than was asked
 

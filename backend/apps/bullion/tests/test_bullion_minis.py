@@ -1,5 +1,6 @@
 """GOLDM and SILVERM as markets of their own: own candles, bias, signals and trades."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -11,8 +12,10 @@ from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.app import app_state, on_loop, publish, stand_in
 from tradedisha.testsupport.bullion import (
+    EXPIRY,
     GOLD_KEY,
     GOLDM_KEY,
+    ahead,
     at,
     bullion_bias,
     bullion_contracts,
@@ -22,8 +25,8 @@ from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.trade.paper_trade import PaperError
 
 
-def _tracker(*, minis: bool = True) -> BullionTracker:
-    return BullionTracker(bullion_contracts(minis=minis))
+def _tracker(*, minis: bool = True, expiry: date = EXPIRY) -> BullionTracker:
+    return BullionTracker(bullion_contracts(minis=minis, expiry=expiry))
 
 
 def _harness(tmp_path: Path, *, minis: bool = True) -> PaperHarness:
@@ -129,7 +132,8 @@ def test_lots_outside_one_to_a_hundred_are_refused(tmp_path: Path, lots: int) ->
 def test_minis_through_the_api(client: TestClient) -> None:
     td = app_state(client)
     stand_in(bullion_of(td.session), "live", lambda: True)
-    bullion_of(td.session).attach(_tracker())
+    expiry = ahead(td)
+    bullion_of(td.session).attach(_tracker(expiry=expiry))
     desk = bullion_of(td.session).desk
     assert desk is not None
     cur = td.params.current.params
@@ -151,7 +155,7 @@ def test_minis_through_the_api(client: TestClient) -> None:
     active = {s["index"]: s for s in client.get("/api/signals/active").json()}
     assert active["GOLDM"]["trade"] == {
         "contract": "GOLDM",
-        "trading_symbol": "GOLDM FUT 04 DEC 26",
+        "trading_symbol": f"GOLDM FUT {expiry:%d %b %y}".upper(),
         "lots": 3,
         "qty": 30,
     }

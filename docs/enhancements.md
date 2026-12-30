@@ -95,6 +95,12 @@ file. The owner parked D7: it is under "Bugs" below.
   entered while the login had gone were not asked for at all, and the chain did not say so; it says so
   now, and they are read once there is a login. The builder's call: the poll that reads the opening OI
   at 09:15 does it, for every chain at once, so there is one way of asking again.
+- **D10, a signal on an option past its expiry was not refused** (spec §20.1, §28.1; milestone 56). It
+  happened on 18/11/2026: a session left running overnight signalled the put that had expired the day
+  before, and a paper trade was opened in it at ₹0.05. Neither can happen now: no signal fires on an
+  expired option, with the reason under the signal card, and no paper trade opens in an expired
+  contract, from a signal or by hand, on any market. The builder's call: this holds on the synthetic
+  feed too, where hours are not kept. How such a session comes about is a defect of its own, D18.
 
 ## Open
 

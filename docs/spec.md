@@ -4359,7 +4359,7 @@ are added; a vote that holds all day has no within-day figure there.
 
 - Evaluated once per minute close. The only gates are: bias beyond threshold (and no
   higher than `bias.entry_ceiling`, §7.4), no signal currently active on that index, within
-  signal hours, feed live. **Open paper trades
+  signal hours, options that have not expired, feed live. **Open paper trades
   never gate a signal, in either direction.**
 - `ACTIVE → traded` when a paper trade is opened from it. The signal is kept as the
   trade's origin and stops being active, so if bias is still beyond threshold at the next
@@ -4378,6 +4378,9 @@ are added; a vote that holds all day has no within-day figure there.
   expiry day; both 15:30 by default), and before the intraday day of the index's options ends
   (§28.1; the engine is given the paper trades' `TradeRules`), whichever is first: by
   default the 15:25 square-off.
+- Not expired: from the day after the chain's expiry on, nothing fires, whether or not hours are
+  enforced (gate `expired`). A session is replaced each day (§13.1, §13.4); one left running overnight
+  still has the expired options on its chain at their last price, while the index goes on ticking.
 - Feed live: feed health `connected` and the last index-side tick within
   `feed_live_max_tick_age_ms` (5,000 ms, §4); otherwise the engine still computes bias
   (greyed) but fires nothing.
@@ -4392,7 +4395,7 @@ are added; a vote that holds all day has no within-day figure there.
   it is dropped); an active signal still lapses on its TTL. The first minute that closes
   on time afterwards is evaluated as usual.
 - Each evaluation records a `Gate` per index (fired or the reason it did not:
-  `below_threshold`, `active_exists`, `rearm`, `outside_hours`, `feed_down`, `no_price`; in
+  `below_threshold`, `active_exists`, `rearm`, `outside_hours`, `expired`, `feed_down`, `no_price`; in
   trigger mode also `no_setup`, `flow_not_confirmed`, `spread_wide`; with a decay limit
   `decay_fast` (§20.5); with an entry ceiling `above_ceiling` (§7.4); for bullion also
   `disabled` and `event_pause`, §25) so the signal card can explain an empty state.
@@ -5580,8 +5583,8 @@ every trade entered today, newest first), `bank` and `share_book`.
 POST /paper-trades {signal_id, lots?, product?}
   → lots, if sent, must be from 1 to 100 (else 409, the signal untouched)
   → validate signal is ACTIVE (not a shadow signal, §20.4, nor one that fired above the
-    entry ceiling, §7.4), the contract it trades loaded and trading (NSE, or MCX for bullion), an
-    intraday trade before the end of the intraday day (below), not in a US-release pause
+    entry ceiling, §7.4), the contract it trades loaded, not past its expiry and trading (NSE, or
+    MCX for bullion), an intraday trade before the end of the intraday day (below), not in a US-release pause
     when `bullion.event_block_trades` is on (§25), its feed live (else 409 with the reason;
     404 for an unknown signal)
   → open at the ask of signal.instrument_key now (a short future: at the bid), not at

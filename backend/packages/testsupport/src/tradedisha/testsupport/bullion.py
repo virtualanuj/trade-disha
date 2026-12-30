@@ -5,7 +5,7 @@ engines (with its paper trades: `bullion_paper.py`)."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, time
+from datetime import date, time, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -39,6 +39,16 @@ from tradedisha.testsupport.clock import M, ist_ms
 DAY = date(2026, 11, 16)  # a Monday
 GOLD_KEY = "MCX_FO|495213"
 SILVER_KEY = "MCX_FO|495214"
+GOLDM_KEY = "MCX_FO|575011"
+SILVERM_KEY = "MCX_FO|483080"
+# each contract's key, and its rupees a point
+NEAR = {
+    "GOLD": (GOLD_KEY, 100.0),
+    "GOLDM": (GOLDM_KEY, 10.0),
+    "SILVER": (SILVER_KEY, 30.0),
+    "SILVERM": (SILVERM_KEY, 5.0),
+}
+EXPIRY = date(2026, 12, 4)  # the near futures', for tests whose clock stands before it
 
 
 def bullion_of(session: Session) -> BullionMarket:
@@ -57,15 +67,15 @@ def at(h: int, m: int, s: int = 0, day: date = DAY) -> int:
     return ist_ms(day, h, m, s)
 
 
-def _fut_instrument(metal: str, key: str, multiplier: float) -> Instrument:
+def _fut_instrument(metal: str, key: str, multiplier: float, expiry: date = EXPIRY) -> Instrument:
     return Instrument(
         instrument_key=key,
-        trading_symbol=f"{metal} FUT 04 DEC 26",
+        trading_symbol=f"{metal} FUT {expiry:%d %b %y}".upper(),
         exchange="MCX",
         segment="MCX_FO",
         name=metal,
         instrument_type="FUT",
-        expiry=date(2026, 12, 4),
+        expiry=expiry,
         strike=None,
         lot_size=1 if metal == "GOLD" else 30,
         tick_size=1.0,
@@ -73,13 +83,8 @@ def _fut_instrument(metal: str, key: str, multiplier: float) -> Instrument:
     )
 
 
-def gold_silver_tracker() -> BullionTracker:
-    return BullionTracker(
-        {
-            "GOLD": BullionContract("GOLD", _fut_instrument("GOLD", GOLD_KEY, 100.0), None),
-            "SILVER": BullionContract("SILVER", _fut_instrument("SILVER", SILVER_KEY, 30.0), None),
-        }
-    )
+def gold_silver_tracker(expiry: date = EXPIRY) -> BullionTracker:
+    return BullionTracker(bullion_contracts(minis=False, expiry=expiry))
 
 
 def rising_candles(key: str, start_ms: int, n: int, *, step: float = 20.0) -> list[Candle]:
@@ -175,11 +180,17 @@ class SignalHarness:
 CPI = UsEvent(at(20, 0), "CPI")  # the window is 19:45 to 20:15 at the default 15 / 15
 
 
+def ahead(td: AppState) -> date:
+    """An expiry for contracts traded in a running app, whose clock is the wall's: no paper trade
+    opens in one that has expired."""
+    return td.clock.today() + timedelta(days=60)
+
+
 def attach_desk(client: TestClient) -> tuple[AppState, BullionDesk]:
     td = app_state(client)
     b = bullion_of(td.session)
     stand_in(b, "live", lambda: True)
-    b.attach(gold_silver_tracker())
+    b.attach(gold_silver_tracker(ahead(td)))
     desk = b.desk
     assert desk is not None
     return td, desk
@@ -204,20 +215,13 @@ def gold_signal(client: TestClient) -> str:
     return next(str(s["id"]) for s in active if s["index"] == "GOLD")
 
 
-GOLDM_KEY = "MCX_FO|575011"
-SILVERM_KEY = "MCX_FO|483080"
-
-
-def bullion_contracts(*, minis: bool = True) -> dict[str, BullionContract]:
-    out = {"GOLD": BullionContract("GOLD", _fut_instrument("GOLD", GOLD_KEY, 100.0), None)}
-    if minis:
-        out["GOLDM"] = BullionContract("GOLDM", _fut_instrument("GOLDM", GOLDM_KEY, 10.0), None)
-    out["SILVER"] = BullionContract("SILVER", _fut_instrument("SILVER", SILVER_KEY, 30.0), None)
-    if minis:
-        out["SILVERM"] = BullionContract(
-            "SILVERM", _fut_instrument("SILVERM", SILVERM_KEY, 5.0), None
-        )
-    return out
+def bullion_contracts(*, minis: bool = True, expiry: date = EXPIRY) -> dict[str, BullionContract]:
+    """The metals' near futures in the tabs' order, the minis among them or not."""
+    return {
+        metal: BullionContract(metal, _fut_instrument(metal, key, multiplier, expiry), None)
+        for metal, (key, multiplier) in NEAR.items()
+        if minis or metal in ("GOLD", "SILVER")
+    }
 
 
 def metal_contract(metal: str, key: str) -> BullionContract:

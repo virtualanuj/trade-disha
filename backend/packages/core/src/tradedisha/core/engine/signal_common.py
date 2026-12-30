@@ -22,6 +22,7 @@ NoFireReason = Literal[
     "above_ceiling",
     "active_exists",
     "outside_hours",
+    "expired",
     "feed_down",
     "no_price",
     "rearm",

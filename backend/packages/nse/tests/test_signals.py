@@ -132,6 +132,30 @@ def test_the_hours_gate_judges_the_day_of_the_moment_given() -> None:
     assert not h.engine.within_hours(at(saturday, 10, 0), "NIFTY", h.params)
 
 
+@pytest.mark.parametrize("enforce_hours", [True, False], ids=["hours kept", "any hour"])
+@pytest.mark.parametrize("mode", ["minute_close", "trigger"])
+def test_an_option_past_its_expiry_is_not_signalled(mode: str, *, enforce_hours: bool) -> None:
+    """A session left running overnight still has the expired contracts on its chain, at their
+    last price, while the index ticks (spec §20.1)."""
+    h = IndexSignalHarness(day=EXPIRY, entry_mode=mode, enforce_hours=enforce_hours)
+    h.quote(ce=(149.8, 150.2), pe=(139.8, 140.2))
+    h.day = EXPIRY + timedelta(days=1)
+    h.minute(9, 16, 0.9, day=h.day)
+    if mode == "trigger":
+        for s in (10, 20):
+            h.now = at(h.day, 9, 16) + s * 1000
+            h.engine.on_flow("NIFTY", h.now, 0.5)
+    assert h.reason() == "expired"
+    assert h.events == []
+
+
+@pytest.mark.parametrize("enforce_hours", [True, False], ids=["hours kept", "any hour"])
+def test_an_option_is_signalled_on_its_expiry_day(*, enforce_hours: bool) -> None:
+    h = IndexSignalHarness(day=EXPIRY, enforce_hours=enforce_hours)
+    h.minute(10, 0, 0.9, day=EXPIRY)
+    assert [e.status for e in h.events] == ["active"]
+
+
 @pytest.mark.parametrize("day", [TODAY, EXPIRY])
 def test_signals_stop_when_the_intraday_day_ends(day: date) -> None:
     """15:25 on the shipped times, an expiry day too: five minutes before its options stop

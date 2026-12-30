@@ -18,6 +18,7 @@ const REASON_TEXT: Record<NonNullable<GateOut['reason']>, string> = {
   above_ceiling: 'bias above the entry ceiling',
   active_exists: 'a signal is already active',
   outside_hours: 'outside signal hours',
+  expired: 'the options on the chain have expired: a login or a restart loads today’s',
   feed_down: 'feed not live',
   no_price: 'no price to trade at yet',
   rearm: 'waiting for bias to re-arm',
