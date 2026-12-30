@@ -1,4 +1,4 @@
--- A carried future's evening settlements (enhancement 82, spec §8.10): one row per trade and
+-- A carried future's evening settlements (spec §28.7): one row per trade and
 -- trading day it was held through. The day's change in its profit or loss moves at once: a loss
 -- leaves the bank that evening (`cash`, never above zero), a gain comes in on the next working
 -- day (`arriving`, never below zero, on `arrives_on`). The key makes each evening settled once.

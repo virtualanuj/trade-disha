@@ -1,4 +1,4 @@
-"""Bullion's paper-trading rules (spec §26): MCX futures, bought or sold."""
+"""Bullion's paper-trading rules (spec §25): MCX futures, bought or sold."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""A share order from the ticket to the bank (spec §8.12): fills, settlement, square-off,
+"""A share order from the ticket to the bank (spec §30.1): fills, settlement, square-off,
 targets, restarts."""
 
 from __future__ import annotations

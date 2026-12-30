@@ -1,5 +1,5 @@
 """After a restart the day's 10 s and 30 s bars are read back from the recorded ticks while
-the app goes on: the start does not wait for them, and nothing is counted twice (spec §13.3)."""
+the app goes on: the start does not wait for them, and nothing is counted twice (spec §12.3)."""
 
 from datetime import date
 from functools import partial

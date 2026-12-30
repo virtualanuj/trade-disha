@@ -1,4 +1,4 @@
--- A year of each listed share's days, as the broker gives them (spec §32.6): kept so that a
+-- A year of each listed share's days, as the broker gives them (spec §27.6): kept so that a
 -- restart asks only for the days since. A share whose history the broker restated (a bonus
 -- changes every earlier price) is read afresh.
 CREATE TABLE IF NOT EXISTS share_days (

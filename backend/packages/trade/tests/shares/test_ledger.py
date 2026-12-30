@@ -1,4 +1,4 @@
-"""The share book's ledger (spec §8.12): what an order got is written whole, the order, its lots,
+"""The share book's ledger (spec §30.1): what an order got is written whole, the order, its lots,
 the charges and the bank's move, or not at all; and what was written is handed back for the book
 to adopt. Here the ledger is called on its own, so the book in memory stays as it was."""
 

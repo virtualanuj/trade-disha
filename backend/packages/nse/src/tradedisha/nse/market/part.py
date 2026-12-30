@@ -1,4 +1,4 @@
-"""NSE's market part: the index options pipeline in the session (spec §17 to §22).
+"""NSE's market part: the index options pipeline in the session (spec §16 to §21).
 
 The day's instruments and strikes, the option chains and their re-centring, the index
 candles, the bias, the live and shadow signal engines, order flow, outcomes, the index
@@ -504,7 +504,7 @@ class NseMarket(MarketPart):
         return [e for e in engines if e is not None]
 
     def _trade_rules(self) -> TradeRules[NseParams]:
-        """The paper trades' rules, which also end the signals' day (spec §8.1)."""
+        """The paper trades' rules, which also end the signals' day (spec §28.1)."""
         return index_rules(
             closes=self.settings.derivatives_close,
             expiry_closes=self.settings.market_close,
@@ -580,7 +580,7 @@ class NseMarket(MarketPart):
         t = self.session.tick_store.last_tick_before(key, before_ms)
         return None if t is None else Price.of(t)
 
-    # -- what expiring options settle at (spec §8.10) ---------------------------------
+    # -- what expiring options settle at (spec §28.7) ---------------------------------
 
     def _expiry_minutes(self, index: str, day: date) -> list[Candle]:
         """The index's recorded minutes in the half hour before its close on `day`."""
@@ -634,7 +634,7 @@ class NseMarket(MarketPart):
                 except Exception as exc:
                     log.warning("expiry minutes failed for %s: %s", index, type(exc).__name__)
 
-    # -- the macro group (spec §16.1, §16.2) --------------------------------------------
+    # -- the macro group (spec §15.1, §15.2) --------------------------------------------
 
     def macro_votes(self, index: str, minute_ts: int) -> list[IndicatorResult]:
         """The index bias's macro group: the other markets when the macro market is loaded,
@@ -883,7 +883,7 @@ class NseMarket(MarketPart):
         if "next_expiry" in self.__dict__:
             self.next_expiry.unwatch(index)
 
-    # -- the expiry week's charts (spec §18.4) --------------------------------------------
+    # -- the expiry week's charts (spec §17.4) --------------------------------------------
 
     @functools.cached_property
     def option_charts(self) -> OptionCharts:
@@ -900,7 +900,7 @@ class NseMarket(MarketPart):
             live_feed=self.settings.feed_provider == "upstox",
         )
 
-    # -- the past expiries' closing chains (spec §18.5) -------------------------------------
+    # -- the past expiries' closing chains (spec §17.5) -------------------------------------
 
     @functools.cached_property
     def past_chains(self) -> PastChains:
@@ -933,7 +933,7 @@ class NseMarket(MarketPart):
             return None
         return chain.spot if chain.spot is not None else chain.atm
 
-    # -- the index's day (spec §19.3) ---------------------------------------------------
+    # -- the index's day (spec §18.3) ---------------------------------------------------
 
     def index_stats(self, index: str) -> IndexStats:
         """Day statistics for the details view."""
@@ -971,7 +971,7 @@ class NseMarket(MarketPart):
         )
 
     def _pre_open(self, key: str, now: int, day_start: int) -> PreOpenReading | None:
-        """What a price card says of the pre-open (spec §19.7); nothing while the feed is
+        """What a price card says of the pre-open (spec §18.7); nothing while the feed is
         silent. The day's open is the opening minute's, not a later one's after a gap."""
         if not self.live():
             return None

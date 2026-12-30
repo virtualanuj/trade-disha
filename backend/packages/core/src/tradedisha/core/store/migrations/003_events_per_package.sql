@@ -1,4 +1,4 @@
--- Feed events and latency per package (E77.7b, spec §13): each event says which package
+-- Feed events and latency per package (spec §12): each event says which package
 -- wrote it and which app, and each latency summary which app.
 ALTER TABLE feed_events ADD COLUMN source TEXT NOT NULL DEFAULT 'core';
 ALTER TABLE feed_events ADD COLUMN app TEXT;

@@ -1,4 +1,4 @@
-"""Paper trades: opened only by the trader, tracked tick by tick to an exit. Spec §8.
+"""Paper trades: opened only by the trader, tracked tick by tick to an exit. Spec §28.
 
 A trade opens at the price prevailing when the trader clicks (not the signal's entry
 price) and closes at target, stop, the square-off time, or by hand. It buys at the ask
@@ -11,12 +11,12 @@ It takes the signal rule's target and stop at the fill, or levels the trader typ
 held to the same gates plus the signal cut-off. The target and stop of any open trade can
 be changed; every set of levels a trade has had is kept in `paper_trade_levels`.
 
-Index options are always bought. A bullion future (spec §26) is bought or sold, so P&L and
+Index options are always bought. A bullion future (spec §25) is bought or sold, so P&L and
 the target/stop checks take the trade's side. Each manager runs one market's rules (its
 clock, square-off, lots, charges) and owns only that market's trades, so the index manager and
 the bullion manager share the `paper_trades` table without touching each other's rows.
 
-A trade is intraday, squared off on its day, or carried (§8.10): held overnight to its
+A trade is intraday, squared off on its day, or carried (§28.7): held overnight to its
 contract's last day. A carried future is settled in cash every evening and closed on a margin
 call not met; an option held to its expiry is settled against the index. What falls due while
 the app is off or asleep is done in order when it is back (`_settle_up`).
@@ -454,7 +454,7 @@ class PaperTradeManager[P]:
 
     def set_product(self, trade_id: str, product: Product) -> PaperTrade:
         """Carry an intraday trade, until its square-off; or have a carried one squared off, the
-        same day or, once that day's square-off is past, on the next working day (§8.10)."""
+        same day or, once that day's square-off is past, on the next working day (§28.7)."""
         trade = self._find_open(trade_id)
         if trade.product == product:
             return trade
@@ -933,7 +933,7 @@ class PaperTradeManager[P]:
     def _opened(self, trade: PaperTrade, stored: Callable[[], object] | None = None) -> None:
         """Store a new trade with its entry levels, then track it, hold its contract on the
         feed and publish it. The row comes first: a trade that cannot be written is not
-        open, and its signal stays to be taken (spec §8.1). `stored` runs last, once the
+        open, and its signal stays to be taken (spec §28.1). `stored` runs last, once the
         trade is watched: a trade that is written is open whatever fails after it."""
         t = trade
         self.store.with_levels(

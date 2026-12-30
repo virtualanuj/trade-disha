@@ -1,4 +1,4 @@
-"""The sums behind a trade carried overnight (spec §8.10). Pure.
+"""The sums behind a trade carried overnight (spec §28.7). Pure.
 
 A carried future is settled in cash every evening: the change in its profit or loss since the
 last evening is paid, a loss at once and a gain on the next working day, as at a close

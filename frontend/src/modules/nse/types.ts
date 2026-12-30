@@ -107,7 +107,7 @@ export interface ChainOut {
   rows: ChainRowOut[]
 }
 
-/** an expiry before the current one, whose closing chain can be shown (spec §18.5) */
+/** an expiry before the current one, whose closing chain can be shown (spec §17.5) */
 export interface PastExpiryOut {
   expiry: string
   /** its week's chart is stored, so it can be opened */
@@ -204,7 +204,7 @@ export interface StatsFrame extends FrameBase {
   payload: IndexStatsOut
 }
 
-/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (spec §18.3).
+/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (spec §17.3).
  * `retry`: the session is still starting, so the page tries again; otherwise final. */
 export type NextChainFrame =
   | { type: 'chain'; payload: ChainOut; t_out: number }

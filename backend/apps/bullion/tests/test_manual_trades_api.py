@@ -1,4 +1,4 @@
-"""Paper trades by hand through the API (spec §8.1): the ticket, the trade, its levels and its
+"""Paper trades by hand through the API (spec §28.1): the ticket, the trade, its levels and its
 close."""
 
 from __future__ import annotations

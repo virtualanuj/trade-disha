@@ -1,5 +1,5 @@
-"""The Ops pane: what the admin has to see to, and the last move that went well (spec §9.4,
-§11.2). Held in memory alone, so a full disk cannot stop an alert; what raised one takes it
+"""The Ops pane: what the admin has to see to, and the last move that went well (spec §8.4,
+§10.2). Held in memory alone, so a full disk cannot stop an alert; what raised one takes it
 away."""
 
 from __future__ import annotations

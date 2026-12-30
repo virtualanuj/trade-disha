@@ -1,8 +1,8 @@
--- cTrader's table as the legacy chain (001-018) left it (spec §11). A database made before
+-- cTrader's table as the legacy chain (001-018) left it (spec §8.1). A database made before
 -- E77.7a already has it, so on it this file changes nothing.
 
 -- cTrader's credentials for spot gold and silver, entered in the app (Tools -> cTrader;
--- spec §4.1). Each save, refresh or forget is a new row holding the whole set; the latest
+-- spec §14.1). Each save, refresh or forget is a new row holding the whole set; the latest
 -- is in force. A blank client id or secret falls back to .env. Never logged and never sent
 -- to the page; this file is local and gitignored, like the Upstox token.
 CREATE TABLE IF NOT EXISTS ctrader_credentials (

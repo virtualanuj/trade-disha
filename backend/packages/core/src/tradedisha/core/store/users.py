@@ -1,4 +1,4 @@
-"""The people who may sign in and their browsers' sessions (`users`, `user_sessions`; spec §10.6).
+"""The people who may sign in and their browsers' sessions (`users`, `user_sessions`; spec §9.6).
 
 Read afresh at every call: the command line changes both while the app runs.
 """

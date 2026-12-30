@@ -19,7 +19,7 @@ import type {
   UsageOut,
 } from './types'
 
-/** every call to the API: a 401 says that the day's sign-in is over (spec §10.6), and the page
+/** every call to the API: a 401 says that the day's sign-in is over (spec §9.6), and the page
  * then finds out and shows the sign-in */
 export async function send(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(path, init)
@@ -164,7 +164,7 @@ export async function postJson<T>(path: string, body?: unknown, method = 'POST')
   return (await res.json()) as T
 }
 
-/** today's disclaimer accepted: from then the server takes changes (spec §10.5) */
+/** today's disclaimer accepted: from then the server takes changes (spec §9.5) */
 export function acceptDisclaimer(): Promise<DisclaimerOut> {
   return postJson<DisclaimerOut>('/api/disclaimer/accept', { accepted: true })
 }

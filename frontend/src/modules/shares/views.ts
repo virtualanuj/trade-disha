@@ -9,7 +9,7 @@ import type {
   WatchlistOut,
 } from './types'
 
-/* The shares page's sums: pure, over what the server sent (spec §32.3). */
+/* The shares page's sums: pure, over what the server sent (spec §27.3). */
 
 const DAY_MS = 86_400_000
 const IST_MS = 19_800_000
@@ -62,7 +62,7 @@ export function asShown(v: unknown): ShareShown {
 }
 
 /**
- * The shares a choice shows (spec §32.8) and the watchlist it is, if one: a watchlist's in its
+ * The shares a choice shows (spec §27.8) and the watchlist it is, if one: a watchlist's in its
  * own order, the F&O stocks and every share in the list's. A watchlist that is gone shows every
  * share.
  */
@@ -101,7 +101,7 @@ export function asSort(v: unknown): ShareSort {
 
 /**
  * The part of today's continuous trading that has gone, 0 to 1; null before it begins, when an
- * auction's volume is only what would trade and the open is not yet a trade (spec §8.16).
+ * auction's volume is only what would trade and the open is not yet a trade (spec §30.5).
  */
 export function sessionGone(
   now: number,
@@ -112,7 +112,7 @@ export function sessionGone(
 }
 
 /**
- * The figure a share is ranked by (spec §32.6); null while it cannot be known, which puts the
+ * The figure a share is ranked by (spec §27.6); null while it cannot be known, which puts the
  * share last. `gone` is `sessionGone`.
  * - change, gap: per cent of the previous close
  * - volume: today's as a multiple of what a usual day would have traded by now
@@ -233,7 +233,7 @@ export function mergeLines(lines: OverlayOut[], came: OverlayOut[]): OverlayOut[
   return out
 }
 
-/** a share's levels of the day before, for its minute chart (spec §32.7) */
+/** a share's levels of the day before, for its minute chart (spec §27.7) */
 export function dayBeforeLevels(year: ShareYearOut | null): { price: number; title: string }[] {
   if (year === null) return []
   return [
@@ -270,7 +270,7 @@ export function withToday(days: CandleOut[], d: ShareDetailOut | null): CandleOu
   ]
 }
 
-/* The open share's company events (spec §32.9). */
+/* The open share's company events (spec §27.9). */
 
 /** the events to show: those to come, the nearest first, then the year's past ones, the
  * latest first. `today` is the market's day, ISO. */

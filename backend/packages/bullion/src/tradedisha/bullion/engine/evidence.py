@@ -1,5 +1,5 @@
 """A metal's evidence rows: its candles and per-minute book, the other metal's
-candles, and its MCX options. Spec §25."""
+candles, and its MCX options. Spec §24."""
 
 from __future__ import annotations
 

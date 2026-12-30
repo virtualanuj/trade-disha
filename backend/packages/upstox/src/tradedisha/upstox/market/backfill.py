@@ -180,7 +180,7 @@ async def fetch_option_chain(
     return parse_chain(data_of(resp, "option-chain request") or [])
 
 
-# -- an expiry that has passed (spec §18.5) -------------------------------------------
+# -- an expiry that has passed (spec §17.5) -------------------------------------------
 
 
 def parse_expired_option(row: Mapping[str, Any]) -> Instrument:

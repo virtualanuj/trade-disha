@@ -1,5 +1,5 @@
 """What a paper trade's orders are charged: the broker's fee, the tax and the exchange's fees
-(spec §8.8). Pure sums over the rates a trade opened with, so a later change of the parameters
+(spec §29.2). Pure sums over the rates a trade opened with, so a later change of the parameters
 never alters a trade already open or closed.
 
 A trade has two orders, a purchase and a sale. The transaction tax falls on the sale and the
@@ -31,7 +31,7 @@ class Rates:
     sebi_per_crore: float
     gst_pct: float  # on the brokerage and the fees, not on the tax or the stamp duty
     square_off_fee: float  # rupees, when the app closes the trade for the trader
-    exercise_tax_pct: float = 0.15  # of what an option pays at its expiry (spec §8.10)
+    exercise_tax_pct: float = 0.15  # of what an option pays at its expiry (spec §28.7)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self))
@@ -52,9 +52,9 @@ class OrderCharges:
     stamp: float
     gst: float
     square_off: float = 0.0
-    dp: float = 0.0  # the depository's, for shares leaving the account (spec §8.12)
-    penalty: float = 0.0  # the exchange's, for shares sold and not delivered (spec §8.14)
-    pledge: float = 0.0  # for pledging funded shares to the broker, or freeing them (spec §8.15)
+    dp: float = 0.0  # the depository's, for shares leaving the account (spec §30.1)
+    penalty: float = 0.0  # the exchange's, for shares sold and not delivered (spec §30.3)
+    pledge: float = 0.0  # for pledging funded shares to the broker, or freeing them (spec §30.4)
 
     @property
     def total(self) -> float:

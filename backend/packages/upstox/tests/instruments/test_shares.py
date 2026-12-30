@@ -1,4 +1,4 @@
-"""NSE shares in Upstox's daily file (spec §32.1)."""
+"""NSE shares in Upstox's daily file (spec §27.1)."""
 
 from __future__ import annotations
 

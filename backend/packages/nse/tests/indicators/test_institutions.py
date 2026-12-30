@@ -1,4 +1,4 @@
-"""The FII and DII votes: the previous trading day's buying and selling (spec §20.5)."""
+"""The FII and DII votes: the previous trading day's buying and selling (spec §19.5)."""
 
 from __future__ import annotations
 

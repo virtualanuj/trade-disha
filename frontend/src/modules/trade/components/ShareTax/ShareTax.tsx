@@ -18,7 +18,7 @@ interface Props {
 const money = (v: number): string => fmtPrice(v)
 
 /**
- * The tax report (spec §8.19): a tax year's sales of shares as a return asks for them, each
+ * The tax report (spec §30.8): a tax year's sales of shares as a return asks for them, each
  * lot sold as intraday, short-term or long-term with the charges that are taken off, then the
  * dividends paid in the year. The figures only: no tax is worked out.
  */

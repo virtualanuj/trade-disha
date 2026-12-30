@@ -1,4 +1,4 @@
-"""What FIIs and DIIs did on the previous trading day, as two votes for NIFTY. Spec §20.5.
+"""What FIIs and DIIs did on the previous trading day, as two votes for NIFTY. Spec §19.5.
 
 FIIs are read on their index futures: what they bought less what they sold, as a share of
 the contracts they hold. Their position is not used: it has been net short on every day

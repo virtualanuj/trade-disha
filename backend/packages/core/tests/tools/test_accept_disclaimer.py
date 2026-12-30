@@ -1,4 +1,4 @@
-"""Accepting the day's disclaimer from the command line (spec §10.5)."""
+"""Accepting the day's disclaimer from the command line (spec §9.5)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The trader's watchlists as they are kept (spec §32.8)."""
+"""The trader's watchlists as they are kept (spec §27.8)."""
 
 from __future__ import annotations
 

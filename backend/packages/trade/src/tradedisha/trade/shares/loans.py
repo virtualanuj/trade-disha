@@ -1,4 +1,4 @@
-"""The loans behind shares bought with borrowed money (spec §8.15): a day's interest, the margin
+"""The loans behind shares bought with borrowed money (spec §30.4): a day's interest, the margin
 worked out from each evening's closing price, the call when the bank cannot give what is missing,
 and paying a loan off.
 
@@ -61,7 +61,7 @@ class LoanDesk:
         return self.spec.day.closes(day)
 
     def _over(self, day: date) -> int:
-        """When the closing price is out, and nothing more is bought at it (spec §8.16)."""
+        """When the closing price is out, and nothing more is bought at it (spec §30.5)."""
         return self.spec.day.over(day)
 
     # -- interest ---------------------------------------------------------------------------

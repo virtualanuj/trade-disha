@@ -120,7 +120,7 @@ def build_state(settings: CoreSettings) -> AppState:
     clock = app_clock(settings, modules, driven, days)
     events = EventBus()
     connectors = app_connectors(app)
-    # the hops of the app's markets and connectors alone (spec §13)
+    # the hops of the app's markets and connectors alone (spec §12)
     latency = LatencyTracker(
         hops=[
             *(h for m in modules for h in m.latency_hops),
@@ -165,7 +165,7 @@ def build_state(settings: CoreSettings) -> AppState:
 
 
 def open_users(settings: CoreSettings, conn: sqlite3.Connection) -> Users | None:
-    """Who may sign in, with those the settings add (spec §10.6); None with `sign_in` off. On
+    """Who may sign in, with those the settings add (spec §9.6); None with `sign_in` off. On
     with nobody to sign in, the app does not start: it must never come up open instead."""
     if not settings.sign_in:
         return None
@@ -195,7 +195,7 @@ def build_news(
     events: EventBus,
     params: ParameterService,
 ) -> NewsService:
-    """The headlines poller (spec §12), on the exchange feed's connection. A bad stock
+    """The headlines poller (spec §11), on the exchange feed's connection. A bad stock
     list is shown in the panel, not raised."""
     config_error = None
     try:
@@ -258,7 +258,7 @@ async def beside(work: Coroutine[None, None, None], name: str) -> AsyncIterator[
 
 
 def back_up_books(cfg: CoreSettings) -> Coroutine[None, None, None]:
-    """The books' daily backup for as long as the app runs (spec §9.3), named by the IST day
+    """The books' daily backup for as long as the app runs (spec §8.3), named by the IST day
     of the wall clock, in a replay too: it is this machine's safeguard, not the market's."""
     return keep_backing_up(
         cfg.db_path,
@@ -277,7 +277,7 @@ def moves_days(cfg: CoreSettings) -> bool:
 
 def move_time(cfg: CoreSettings, params: ParameterSet) -> time:
     """When the days before today are moved (IST): the configuration's time when it has one
-    (`storage.move_time`), else the settings' (spec §9.4)."""
+    (`storage.move_time`), else the settings' (spec §8.4)."""
     saved = params.core.storage.move_time
     return cfg.move_market_data_time if saved is None else saved
 
@@ -330,7 +330,7 @@ async def move_once(state: AppState, today: date) -> list[Copied]:
 
 async def move_earlier_days(state: AppState) -> None:
     """Move each finished day's market data out of the database into its day file (spec
-    §9.4): once an IST day of the wall clock, from `move_time` on, so an app started later
+    §8.4): once an IST day of the wall clock, from `move_time` on, so an app started later
     moves at its start; and only once the session has started, so never beside a start's own
     settlement of the days it missed. The copy runs in a process of its own; a day that fails
     stays where it is, is an alert in the Ops pane, and is tried again `MOVE_RETRY_S` later,
@@ -416,7 +416,7 @@ def _version(dist: str) -> str:
 
 
 def startup_summary(state: AppState) -> str:
-    """One line at start (spec §13): what this process is: the app, its packages and their
+    """One line at start (spec §12): what this process is: the app, its packages and their
     versions, the connections and the roles they serve, the feed, the home folder, the `.env`
     files read, and the database with each package's schema version."""
     cfg = state.settings
@@ -447,7 +447,7 @@ def report_unread_keys(settings: CoreSettings) -> None:
 
 def refuse_open_bind(cfg: CoreSettings) -> None:
     """The app does not start on an address other machines can reach with nobody asked to sign
-    in (spec §10.7): there a page is taken for the app's own when its `Origin` agrees with its
+    in (spec §9.7): there a page is taken for the app's own when its `Origin` agrees with its
     `Host`, and a website that points a name of its own at this machine passes that. Said
     outright with `open_bind`, it starts."""
     if cfg.sign_in or cfg.open_bind or is_loopback(cfg.bind_host):
@@ -464,9 +464,9 @@ def refuse_open_bind(cfg: CoreSettings) -> None:
 def put_checks_in_front(
     app: FastAPI, cfg: CoreSettings, connectors: Mapping[str, ConnectorDeclaration]
 ) -> None:
-    """Close every /api route and every socket to other websites' pages (spec §10.7) and, with
+    """Close every /api route and every socket to other websites' pages (spec §9.7) and, with
     `sign_in` on, to a browser not signed in, but for signing in and what a connector declares
-    (spec §10.6). The one added last looks first. An app that neither check would guard, open
+    (spec §9.6). The one added last looks first. An app that neither check would guard, open
     to other machines with no sign-in, is not started."""
     refuse_open_bind(cfg)
     if cfg.sign_in:
@@ -485,7 +485,7 @@ the time of 9 for a twentieth more bytes, which a server's slower core feels and
 
 def answer_browsers(app: FastAPI, cfg: CoreSettings) -> None:
     """The development page's origin may call the API, and the page's files and the larger
-    answers go compressed (spec §13.3); a socket's frames are not this one's concern."""
+    answers go compressed (spec §12.3); a socket's frames are not this one's concern."""
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
@@ -571,7 +571,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         logs_router,
         quotes_router,
     )
-    for r in rest:  # no change before the day's disclaimer is accepted (spec §10.5)
+    for r in rest:  # no change before the day's disclaimer is accepted (spec §9.5)
         app.include_router(r, prefix="/api", dependencies=[Depends(require_disclaimer)])
     # but accepting it, signing in, and the page's own timings, which change nothing of the user's
     for r in (disclaimer_router, session_router, metrics_router):

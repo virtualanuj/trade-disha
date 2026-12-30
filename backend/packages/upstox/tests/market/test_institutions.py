@@ -1,4 +1,4 @@
-"""Upstox's FII and DII activity as core's institution days (spec §19.6). The rows are shaped
+"""Upstox's FII and DII activity as core's institution days (spec §18.6). The rows are shaped
 as Upstox answered on 23/12/2026."""
 
 from __future__ import annotations

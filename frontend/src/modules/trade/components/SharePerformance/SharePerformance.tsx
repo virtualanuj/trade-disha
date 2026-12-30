@@ -15,7 +15,7 @@ interface Props {
 const pct = (v: number | null): string => (v === null ? '—' : `${fmtSigned(v, 2)}%`)
 
 /**
- * How the shares kept from day to day have done (spec §8.18): their return over the days
+ * How the shares kept from day to day have done (spec §30.7): their return over the days
  * chosen beside the index's, and what they are worth, what went in, and what they made.
  * Money put in or taken out is not read as a gain or a loss.
  */

@@ -1,4 +1,4 @@
-"""The charts of an expiry week's middle strikes (spec §18.4). Reading one never fetches; the
+"""The charts of an expiry week's middle strikes (spec §17.4). Reading one never fetches; the
 page asks for `refresh` the first time an expiry is opened and when its button is pressed."""
 
 from __future__ import annotations

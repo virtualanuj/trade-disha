@@ -1,10 +1,10 @@
-"""The shares a trader holds, purchase by purchase (spec §8.12). Pure.
+"""The shares a trader holds, purchase by purchase (spec §30.1). Pure.
 
 Each purchase is a lot at its price. A sale takes whole lots or splits one, so the profit, the
 tax and the date a share was bought are always known. Holdings and positions are the open lots
 added up; they are never stored.
 
-Intraday, shares may be sold first and bought after (spec §8.14). Such a lot is `short`: the sale
+Intraday, shares may be sold first and bought after (spec §30.3). Such a lot is `short`: the sale
 opens it and the purchase closes it, so what is said of buying and selling here is the other way
 round.
 """
@@ -18,7 +18,7 @@ from typing import Literal
 from tradedisha.trade.shares.charges import share_out
 
 # DELIVERY: paid in full and kept as long as wanted. MTF: kept too, with a part of the price
-# borrowed (margin trading facility, spec §8.15). INTRADAY: bought on a margin, and sold the
+# borrowed (margin trading facility, spec §30.4). INTRADAY: bought on a margin, and sold the
 # same day, or the other way round
 Traded = Literal["DELIVERY", "MTF", "INTRADAY"]  # what an order can ask for
 # AUCTION: sold intraday and not bought back; the exchange buys them in
@@ -52,9 +52,9 @@ class Lot:
     sold_price: float | None = None
     sale_charges: float = 0.0
     reason: Reason | None = None
-    event_id: int | None = None  # the bonus that gave them (spec §8.13)
+    event_id: int | None = None  # the bonus that gave them (spec §30.2)
     short: bool = False
-    borrowed: float = 0.0  # the broker's part of the cost (spec §8.15)
+    borrowed: float = 0.0  # the broker's part of the cost (spec §30.4)
     interest: float = 0.0  # what borrowing it has cost so far
     marked: str | None = None  # the evening its margin was last worked out for, ISO
     call_due: str | None = None  # the day it is sold unless more margin is put in, ISO

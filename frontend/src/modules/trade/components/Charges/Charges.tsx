@@ -12,7 +12,7 @@ interface Props {
   className?: string
 }
 
-/** A round trip's charges (spec §8.8): the total, and each line once opened. Goes in a `dl`. */
+/** A round trip's charges (spec §29.2): the total, and each line once opened. Goes in a `dl`. */
 export function Charges({ label, title, charges, total, className = '' }: Props) {
   const [open, setOpen] = useState(false)
   return (

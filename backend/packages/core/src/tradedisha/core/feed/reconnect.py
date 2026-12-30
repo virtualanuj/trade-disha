@@ -1,4 +1,4 @@
-"""What every stream does between two connections (spec §6.1): wait, a little longer each time,
+"""What every stream does between two connections (spec §6.4): wait, a little longer each time,
 and close the socket it is leaving. A connector's stream keeps its own loop, as each has its own
 handshake; the wait and the close are the same for all of them."""
 

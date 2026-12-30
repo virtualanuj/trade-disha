@@ -46,10 +46,10 @@ const PRODUCTS: TradedProduct[] = ['DELIVERY', 'MTF', 'INTRADAY']
 const price = (text: string) => parseLevel(text)
 
 /**
- * A paper order for shares (spec §8.12): buy or sell, for delivery, with borrowed money (spec
- * §8.15) or intraday, at the market or at a limit. Intraday, a sale with nothing held sells short, and a purchase after it buys
- * back (spec §8.14). The server says what it would cost now and why it would refuse it; what does
- * not fill at once waits until the day ends. Outside continuous trading (spec §8.16) it says what
+ * A paper order for shares (spec §30.1): buy or sell, for delivery, with borrowed money (spec
+ * §30.4) or intraday, at the market or at a limit. Intraday, a sale with nothing held sells short, and a purchase after it buys
+ * back (spec §30.3). The server says what it would cost now and why it would refuse it; what does
+ * not fill at once waits until the day ends. Outside continuous trading (spec §30.5) it says what
  * the order would wait for.
  */
 export function ShareTicket({

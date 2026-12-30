@@ -1,4 +1,4 @@
-"""The app's log file (spec §13): what is written, what is masked, and how the Logs drawer
+"""The app's log file (spec §12): what is written, what is masked, and how the Logs drawer
 reads it back."""
 
 import json

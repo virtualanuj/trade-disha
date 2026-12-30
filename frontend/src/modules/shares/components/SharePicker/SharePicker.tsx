@@ -6,7 +6,7 @@ import { useShareSearch } from '../../useShareSearch'
 const MOST = 8
 
 /**
- * A field that finds a share as it is typed (spec §32.8): the symbols and companies on NSE that
+ * A field that finds a share as it is typed (spec §27.8): the symbols and companies on NSE that
  * match, the closest first, to pick with the pointer or with the arrows and Enter. Only a share
  * the search found can be picked, so a name typed wrong puts nothing on a list.
  */

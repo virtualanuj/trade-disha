@@ -1,8 +1,7 @@
 """Every code path the living docs cite names a file that exists.
 
-The living docs are spec.md, signal.md, developer.md, dd.md, README.md, CLAUDE.md and the
-Open and Deferred items of enhancements.md. plan.md is the build history and cites the
-layout of its day, so it is not checked.
+The living docs are spec.md, plan.md, signal.md, developer.md, dd.md, research.md, README.md,
+CLAUDE.md and the Open and Deferred items of enhancements.md.
 
 A backticked token is a path when it ends in a file extension or a `/`. A backend path
 is written `<package>:<path in the package>` (`nse:engine/signals.py`); other paths are
@@ -22,7 +21,15 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[4]
 BACKEND = REPO / "backend"
-LIVING = ("docs/spec.md", "docs/signal.md", "docs/developer.md", "docs/dd.md", "README.md")
+LIVING = (
+    "docs/spec.md",
+    "docs/plan.md",
+    "docs/signal.md",
+    "docs/developer.md",
+    "docs/dd.md",
+    "docs/research.md",
+    "README.md",
+)
 EXT = re.compile(r"\.(py|pyi|ts|tsx|sql|txt|toml|md|sh|json|css|proto|ya?ml|html|lock)$")
 PATTERN = re.compile(r"[<>*=]|\.\.\.|YYYY|NNN")
 RUNTIME = ("data/", "dist/", "frontend/dist", "node_modules/")

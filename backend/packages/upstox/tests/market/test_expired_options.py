@@ -1,4 +1,4 @@
-"""An expired expiry's contracts and their minutes with open interest (spec §18.5)."""
+"""An expired expiry's contracts and their minutes with open interest (spec §17.5)."""
 
 from __future__ import annotations
 

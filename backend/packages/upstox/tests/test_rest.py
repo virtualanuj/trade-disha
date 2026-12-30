@@ -1,5 +1,5 @@
 """What an answer from Upstox's REST API means: a 401 is a login that ended, any other failure
-an error, and the rest its `data` (spec §14.4)."""
+an error, and the rest its `data` (spec §13.4)."""
 
 from __future__ import annotations
 

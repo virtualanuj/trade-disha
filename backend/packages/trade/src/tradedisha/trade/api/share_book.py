@@ -1,6 +1,6 @@
-"""The share book's routes (spec §8.12): what an order would be, placing, changing and taking
-back a paper order, what is held, bought with borrowed money (spec §8.15) or sold short (spec
-§8.14), and its company events (spec §8.13). Nothing here reaches a broker."""
+"""The share book's routes (spec §30.1): what an order would be, placing, changing and taking
+back a paper order, what is held, bought with borrowed money (spec §30.4) or sold short (spec
+§30.3), and its company events (spec §30.2). Nothing here reaches a broker."""
 
 from __future__ import annotations
 
@@ -70,8 +70,8 @@ class ShareOrderOut(BaseModel):
     reserved: float  # the money kept free for the part still waiting
     target: float | None
     stop: float | None
-    short: bool  # it sells shares short, or buys them back (§8.14)
-    note: str | None  # why it lapsed, where that is not just the end of its day (§8.16)
+    short: bool  # it sells shares short, or buys them back (§30.3)
+    note: str | None  # why it lapsed, where that is not just the end of its day (§30.5)
 
 
 class ShareLotOut(BaseModel):
@@ -88,7 +88,7 @@ class ShareLotOut(BaseModel):
     price: float
     cost: float
     charges: float  # the purchase's part, the sale's, and the interest
-    interest: float  # the part of `charges` that borrowing cost (§8.15)
+    interest: float  # the part of `charges` that borrowing cost (§30.4)
     borrowed: float  # the broker's part of the cost
     sold_day: str | None
     sold_ts: int | None
@@ -96,8 +96,8 @@ class ShareLotOut(BaseModel):
     reason: Reason | None
     intraday: bool  # charged as intraday: sold the day it was bought
     days_held: int | None
-    bonus: bool  # given by a bonus: on sale only from `settles_on` (§8.13)
-    short: bool  # sold first (§8.14)
+    bonus: bool  # given by a bonus: on sale only from `settles_on` (§30.2)
+    short: bool  # sold first (§30.3)
     gross: float | None
     net: float | None
 
@@ -117,7 +117,7 @@ class PositionOut(BaseModel):
     cost: float
     charges: float
     margin: float
-    borrowed: float  # the broker's part of the cost (§8.15)
+    borrowed: float  # the broker's part of the cost (§30.4)
     interest: float  # what borrowing has cost so far; not in `charges`
     call_due: str | None  # sold on this day unless more margin is put in, ISO
     call_short: float | None  # what is missing at the price now; None: no price
@@ -132,12 +132,12 @@ class PositionOut(BaseModel):
     net: float | None
     day_gross: float | None
     locked: int  # bonus shares not on sale yet
-    paused: str | None  # why its target, stop and sales wait: an event is suspected (§8.13)
-    short: bool  # sold first, to be bought back (§8.14)
+    paused: str | None  # why its target, stop and sales wait: an event is suspected (§30.2)
+    short: bool  # sold first, to be bought back (§30.3)
 
 
 class ShareEventOut(BaseModel):
-    """A company event on a share held (spec §8.13): coming, waiting for the trader, or done."""
+    """A company event on a share held (spec §30.2): coming, waiting for the trader, or done."""
 
     id: int
     symbol: str
@@ -162,9 +162,9 @@ class ShareBookOut(BaseModel):
 
     holdings: list[PositionOut]
     positions: list[PositionOut]  # intraday
-    funded: list[PositionOut]  # bought with borrowed money (§8.15)
+    funded: list[PositionOut]  # bought with borrowed money (§30.4)
     interest: float  # what all that is borrowed costs a day
-    auctions: list[PositionOut]  # sold short and not bought back: the exchange will (§8.14)
+    auctions: list[PositionOut]  # sold short and not bought back: the exchange will (§30.3)
     orders: list[ShareOrderOut]  # today's and those for the next day, newest first
     closed: list[ShareLotOut]  # sold today, newest first
     # what waits for the trader, what is coming and what was done lately, latest ex-date first
@@ -189,13 +189,13 @@ class ShareQuoteOut(BaseModel):
     ask: float | None
     lower_circuit: float | None
     upper_circuit: float | None
-    short: bool  # it sells shares short, or buys them back (§8.14)
+    short: bool  # it sells shares short, or buys them back (§30.3)
     held: int  # of this product; sold short, if `short`
     sellable: int
     average: float | None
     margin_pct: float | None
     no_intraday: str | None
-    mtf_pct: float | None  # the trader's part with borrowed money (§8.15); None: it cannot be
+    mtf_pct: float | None  # the trader's part with borrowed money (§30.4); None: it cannot be
     no_mtf: str | None
     borrowed: float | None  # by a purchase with borrowed money, and what that adds a day
     interest: float | None
@@ -206,7 +206,7 @@ class ShareQuoteOut(BaseModel):
     needed: float | None
     available: float
     settles_on: str
-    phase: Phase  # the session it would go into, and its day, ISO (§8.16)
+    phase: Phase  # the session it would go into, and its day, ISO (§30.5)
     day: str
     iep: float | None  # what the auction that is on would trade at now, and how many shares
     ieq: int | None
@@ -263,7 +263,7 @@ class PerformancePointOut(BaseModel):
 
 
 class SharePerformanceOut(BaseModel):
-    """How the shares kept from day to day have done over some evenings (spec §8.18)."""
+    """How the shares kept from day to day have done over some evenings (spec §30.7)."""
 
     benchmark: str  # the index's name; empty: there is none
     first_day: str | None  # the first evening on record, ISO; nothing is known before it
@@ -281,7 +281,7 @@ class SharePerformanceOut(BaseModel):
 
 
 class TaxRowOut(BaseModel):
-    """One lot sold in a tax year (spec §8.19)."""
+    """One lot sold in a tax year (spec §30.8)."""
 
     group: TaxGroup
     symbol: str
@@ -332,7 +332,7 @@ class TaxOtherOut(BaseModel):
 
 
 class ShareTaxOut(BaseModel):
-    """What a tax year's sales of shares come to (spec §8.19); no tax is worked out."""
+    """What a tax year's sales of shares come to (spec §30.8); no tax is worked out."""
 
     year: int  # the year its April is in
     first: str  # ISO
@@ -523,7 +523,7 @@ async def set_levels(
 
 @router.put("/share-book/holdings/{symbol}", response_model=ShareBookOut)
 async def correct(symbol: str, body: HoldingIn, state: State) -> ShareBookOut:
-    """Set what is held of a share for delivery by hand (spec §8.13)."""
+    """Set what is held of a share for delivery by hand (spec §30.2)."""
     try:
         _book(state).correct(symbol, qty=body.qty, average=body.average, cash=body.cash)
     except PaperError as exc:
@@ -533,7 +533,7 @@ async def correct(symbol: str, body: HoldingIn, state: State) -> ShareBookOut:
 
 @router.post("/share-book/payoff/{symbol}", response_model=ShareBookOut)
 async def pay_off(symbol: str, state: State) -> ShareBookOut:
-    """Repay the loan on a share from the paper bank; it is then held in full (spec §8.15)."""
+    """Repay the loan on a share from the paper bank; it is then held in full (spec §30.4)."""
     try:
         _book(state).pay_off(symbol)
     except PaperError as exc:
@@ -583,7 +583,7 @@ async def share_performance(
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> SharePerformanceOut:
     """The return of the shares kept over the evenings from `from` to `to`, beside the
-    index's, measured from the evening before the first (spec §8.18)."""
+    index's, measured from the evening before the first (spec §30.7)."""
     store = ShareStore(state.conn)
     days = store.portfolio_days(
         start.isoformat() if start else None, end.isoformat() if end else None
@@ -626,7 +626,7 @@ async def share_tax(
     state: State, year: Annotated[int | None, Query(ge=2000, le=2100)] = None
 ) -> ShareTaxOut:
     """The tax year that begins in April of `year` (this one, without): each lot sold in it as
-    intraday, short-term or long-term, the dividends paid in it, and the totals (spec §8.19).
+    intraday, short-term or long-term, the dividends paid in it, and the totals (spec §30.8).
     The figures are as the book stands: a company event that comes late can change a year
     gone by."""
     store = ShareStore(state.conn)

@@ -1,4 +1,4 @@
-"""An app people sign in to: the sign-in, its end, and each user's own disclaimer (spec §10.6)."""
+"""An app people sign in to: the sign-in, its end, and each user's own disclaimer (spec §9.6)."""
 
 from __future__ import annotations
 

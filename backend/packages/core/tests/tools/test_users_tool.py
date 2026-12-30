@@ -1,4 +1,4 @@
-"""Making and ending users from the command line (spec §10.6)."""
+"""Making and ending users from the command line (spec §9.6)."""
 
 from __future__ import annotations
 

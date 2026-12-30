@@ -1,4 +1,4 @@
-"""What counts as a measure of the NIFTY price's delay to the page (spec §13)."""
+"""What counts as a measure of the NIFTY price's delay to the page (spec §12)."""
 
 from fastapi.testclient import TestClient
 

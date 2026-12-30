@@ -129,7 +129,7 @@ describe('withToday', () => {
   })
 })
 
-describe('ranking the list (spec §32.6)', () => {
+describe('ranking the list (spec §27.6)', () => {
   const SESSION = { start: 1_000, end: 2_000 }
   const share = (symbol: string, live: Partial<ShareLiveOut>, year = makeYear()): ShareOut =>
     makeShare({ symbol, year, live: makeShareLive({ symbol, ...live }) })
@@ -205,7 +205,7 @@ describe('ranking the list (spec §32.6)', () => {
   })
 })
 
-describe('the chart’s lines (spec §32.7)', () => {
+describe('the chart’s lines (spec §27.7)', () => {
   it('adds the points that came, replaces one it has, and stays itself for the same again', () => {
     const a = makeOverlay({ t: 1, vwap: 10 })
     const b = makeOverlay({ t: 2, vwap: 11 })

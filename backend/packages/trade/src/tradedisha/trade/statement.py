@@ -1,12 +1,12 @@
-"""The bank statement: every cash move with the running figures after it. Spec §8.5.
+"""The bank statement: every cash move with the running figures after it. Spec §29.1.
 
 It has the ledger's rows, and for each funded trade a PREMIUM and a SALE (an option) or a MARGIN
 and a RELEASE (a future), then an ARRIVE on the day its money came in. A future carried overnight
-has a DAILY for each evening's settlement (spec §8.10), each with its own ARRIVE. A trade from
+has a DAILY for each evening's settlement (spec §28.7), each with its own ARRIVE. A trade from
 before the payments has a BLOCK and a SETTLE. Shares have a BUY and a SELL, or a MARGIN and a
-RELEASE when bought intraday (spec §8.12): one row for an order's fills with nothing between them.
+RELEASE when bought intraday (spec §30.1): one row for an order's fills with nothing between them.
 Those bought with borrowed money have a FUNDED, a REPAID or a PAYOFF, an INTEREST each day and a
-TOPUP on the evenings their margin changed (spec §8.15).
+TOPUP on the evenings their margin changed (spec §30.4).
 """
 
 from __future__ import annotations

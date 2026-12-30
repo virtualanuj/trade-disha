@@ -13,7 +13,7 @@ from tradedisha.core.parameters.model import ParamSection, parse_time
 
 
 class Orders(BaseModel):
-    """Paper orders for shares. Spec §8.12."""
+    """Paper orders for shares. Spec §30.1."""
 
     model_config = ConfigDict(extra="forbid")
     default_quantity: int = Field(
@@ -48,7 +48,7 @@ class Orders(BaseModel):
 
 class Sessions(BaseModel):
     """The exchange's opening and closing auctions and the session after them, for paper
-    orders: `core:engine/share_sessions.py:SessionRules`, a field each. Spec §8.16."""
+    orders: `core:engine/share_sessions.py:SessionRules`, a field each. Spec §30.5."""
 
     model_config = ConfigDict(extra="forbid")
     opening_market: int = Field(
@@ -141,7 +141,7 @@ class Sessions(BaseModel):
 
 
 class Chart(BaseModel):
-    """The lines on a share's chart. Spec §32.7."""
+    """The lines on a share's chart. Spec §27.7."""
 
     model_config = ConfigDict(extra="forbid")
     ema_fast: int = Field(
@@ -195,85 +195,85 @@ class SharesParams(BaseModel):
 
 SHARES_GUIDE: dict[str, Guide] = {
     "orders.default_quantity": g(
-        "a new ticket starts with more shares", "a new ticket starts with fewer", f"{SPEC}8.12"
+        "a new ticket starts with more shares", "a new ticket starts with fewer", f"{SPEC}30.1"
     ),
     "orders.last_intraday_entry": g(
         "shares can be bought intraday, or sold short, later: less time to close them",
         "new intraday orders stop earlier",
-        f"{SPEC}8.12",
+        f"{SPEC}30.1",
     ),
     "orders.square_off_time": g(
         "intraday shares are held longer, nearer the 15:30 close: less time to find a buyer, or"
         " a seller for those sold short",
         "intraday shares are closed earlier",
-        f"{SPEC}8.12",
+        f"{SPEC}30.1",
     ),
     "sessions.opening_market": g(
         "market orders are taken later into the opening auction than the exchange takes them",
         "market orders stop earlier; a limit order still goes in",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.opening_entry": g(
         "orders are taken later, when the exchange may have stopped already",
         "the opening auction stops taking orders earlier",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.closing_from": g(
         "a longer pause between the close and the closing auction",
         "the closing auction starts sooner, before its reference price may be out",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.closing_market": g(
         "market orders are taken later into the closing auction than the exchange takes them",
         "market orders stop earlier; a limit order still goes in",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.closing_entry": g(
         "orders are taken later, when the exchange may have stopped already",
         "the closing auction stops taking orders earlier",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.closing_matched": g(
         "paper orders are filled later, surer that everything it traded is in",
         "paper orders are filled sooner, maybe before all of its trades are in",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.post_close_from": g(
         "the session at the closing price starts later",
         "the session at the closing price starts sooner",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.post_close_until": g(
         "orders at the closing price are taken longer, and the evening's work on borrowed money"
         " waits for it",
         "the day ends sooner, and orders are for the next day from then on",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "sessions.closing_band_pct": g(
         "limits further from the reference price go into the closing auction, and a market order"
         " keeps more money free",
         "only limits nearer the reference price go in",
-        f"{SPEC}8.16",
+        f"{SPEC}30.5",
     ),
     "chart.ema_fast": g(
         "the faster line on the minute chart is smoother and turns later",
         "it follows the price more closely",
-        f"{SPEC}32.7",
+        f"{SPEC}27.7",
     ),
     "chart.ema_slow": g(
         "the slower line on the minute chart is smoother and turns later",
         "it follows the price more closely",
-        f"{SPEC}32.7",
+        f"{SPEC}27.7",
     ),
     "chart.day_fast": g(
         "the shorter average on the daily chart is smoother and turns later",
         "it follows the price more closely",
-        f"{SPEC}32.7",
+        f"{SPEC}27.7",
     ),
     "chart.day_slow": g(
         "the longer average on the daily chart is smoother, and starts later in the year shown",
         "it follows the price more closely",
-        f"{SPEC}32.7",
+        f"{SPEC}27.7",
     ),
 }
 

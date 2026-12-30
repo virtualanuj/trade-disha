@@ -1,5 +1,5 @@
-"""Macro data in the running app (spec §16.1): its ticks stay a side market, and NIFTY reads
-GIFT Nifty's overnight move (spec §19.5) and the FII and DII figures (§19.6)."""
+"""Macro data in the running app (spec §15.1): its ticks stay a side market, and NIFTY reads
+GIFT Nifty's overnight move (spec §18.5) and the FII and DII figures (§18.6)."""
 
 from __future__ import annotations
 

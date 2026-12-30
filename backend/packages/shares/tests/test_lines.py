@@ -1,4 +1,4 @@
-"""The lines on a share's chart (spec §32.7)."""
+"""The lines on a share's chart (spec §27.7)."""
 
 from __future__ import annotations
 

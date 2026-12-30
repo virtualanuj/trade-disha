@@ -1,4 +1,4 @@
-"""The move of market data by hand, with the app stopped (spec §9.4)."""
+"""The move of market data by hand, with the app stopped (spec §8.4)."""
 
 import json
 import sqlite3

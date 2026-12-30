@@ -1,4 +1,4 @@
-"""What a year of a share's days says of it (spec §32.6)."""
+"""What a year of a share's days says of it (spec §27.6)."""
 
 from __future__ import annotations
 

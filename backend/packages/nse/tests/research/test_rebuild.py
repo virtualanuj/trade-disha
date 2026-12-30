@@ -101,7 +101,7 @@ async def test_a_rebuilt_day_has_a_bias_every_minute(tmp_path: Path) -> None:
 
 
 async def test_a_day_rebuilt_again_is_made_afresh_and_listed_once(tmp_path: Path) -> None:
-    """A rebuilt day is a database of two files (spec §9.1): both go before it is made again,
+    """A rebuilt day is a database of two files (spec §8.1): both go before it is made again,
     and the day is one in the list."""
     store, plan = _pulled(tmp_path)
     settings = BASE.model_copy(update={"data_dir": tmp_path})

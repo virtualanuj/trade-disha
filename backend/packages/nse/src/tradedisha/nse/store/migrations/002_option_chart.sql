@@ -1,4 +1,4 @@
--- The chart of an expiry week's middle strikes (enhancement 89, spec §18.4). Fetched from the
+-- The chart of an expiry week's middle strikes (spec §17.4). Fetched from the
 -- broker the first time it is opened and on Refresh, and read from here every other time.
 
 -- One option contract. The broker gives an expired contract's instrument key to a later one, so

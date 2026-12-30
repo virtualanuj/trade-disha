@@ -1,4 +1,4 @@
-"""The move of earlier days out of SQLite: copied, checked, then deleted (spec §9.4)."""
+"""The move of earlier days out of SQLite: copied, checked, then deleted (spec §8.4)."""
 
 import errno
 import sqlite3

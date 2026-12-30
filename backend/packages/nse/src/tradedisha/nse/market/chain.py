@@ -1,7 +1,7 @@
 """In-memory option chain for one index, with the derived values the dashboard shows.
 
 Everything here is incremental per tick and pure with respect to time: the caller tells
-the chain when a minute has closed. Spec §19.1.
+the chain when a minute has closed. Spec §18.1.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class LegState:
     ltp_prev_min: float | None = None
     iv: float | None = None  # as the feed sends it, a fraction; read `iv_pct`
     delta: float | None = None
-    # for one unit of the option (spec §19.2); ₹ a calendar day, per IV point, per rate point
+    # for one unit of the option (spec §18.2); ₹ a calendar day, per IV point, per rate point
     gamma: float | None = None
     theta: float | None = None
     vega: float | None = None

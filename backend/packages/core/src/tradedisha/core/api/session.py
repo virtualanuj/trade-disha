@@ -1,4 +1,4 @@
-"""Signing in and out (spec §10.6), and whether the app is up: the only core routes that answer a
+"""Signing in and out (spec §9.6), and whether the app is up: the only core routes that answer a
 browser not signed in. With the sign-in off, `GET /session` says so and the rest are 404."""
 
 from __future__ import annotations

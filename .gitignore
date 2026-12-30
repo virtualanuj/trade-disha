@@ -2,7 +2,7 @@
 .env
 .env.*
 !.env.example
-# a server's settings and its users' QR codes (spec §10.6)
+# a server's settings and its users' QR codes (spec §9.6)
 deploy/*.env
 deploy/*.png
 

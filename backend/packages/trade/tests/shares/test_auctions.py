@@ -1,5 +1,5 @@
 """Paper orders outside continuous trading: overnight, in the opening and the closing auction,
-and in the session at the closing price (spec §8.16)."""
+and in the session at the closing price (spec §30.5)."""
 
 from __future__ import annotations
 
@@ -727,7 +727,7 @@ def test_with_no_hours_kept_there_are_no_auctions() -> None:
 
 def test_a_night_sale_gets_nothing_of_an_opening_far_from_the_close() -> None:
     """Shares held overnight are left alone at a price that does not fit the last close (spec
-    §8.13): their sale waits, as their stop would."""
+    §30.2): their sale waits, as their stop would."""
     h = ShareHarness()
     h.at(THURSDAY, 15, 0)
     h.price(99.9, 100.0, ltp=100.0)

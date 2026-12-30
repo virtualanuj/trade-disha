@@ -1,4 +1,4 @@
-"""The closing chain of a past expiry (spec §18.5): recorded, or fetched once and stored."""
+"""The closing chain of a past expiry (spec §17.5): recorded, or fetched once and stored."""
 
 from __future__ import annotations
 
@@ -203,7 +203,7 @@ def test_a_recorded_close_is_read_as_the_page_showed_it() -> None:
 
 
 def test_an_opening_oi_from_before_the_open_was_a_session_old_and_is_put_right() -> None:
-    """The app read it before the broker had moved on, and kept it (spec §5.3, §18.5)."""
+    """The app read it before the broker had moved on, and kept it (spec §5.3, §17.5)."""
     d = Desk()
     d.record(LAST, 9, 14, 20.0, oi=900, oi_open=100)  # 900: the close before, as nothing traded
     d.record(LAST, 15, 29, 10.0, oi=1_000, oi_open=100)

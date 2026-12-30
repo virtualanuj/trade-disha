@@ -1,4 +1,4 @@
-"""The option chart's routes (spec §18.4): a view reads the database, a refresh fetches."""
+"""The option chart's routes (spec §17.4): a view reads the database, a refresh fetches."""
 
 from __future__ import annotations
 

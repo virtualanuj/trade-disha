@@ -22,7 +22,7 @@ import type { PanelId } from './panels'
 import type { Reader } from './reader'
 
 /*
- * The frontend's module seam (spec §11.4). A market module (nse,
+ * The frontend's module seam (spec §10.4). A market module (nse,
  * bullion, macro), a feature module (trade) and a connector (upstox,
  * ctrader, coinbase) each declare
  * what they add to the page; core renders the contributions and imports no module. The
@@ -237,7 +237,7 @@ export interface ShareActionsProps {
 }
 
 /**
- * What the module that keeps the trades adds to the page (spec §11.4): the `trade`
+ * What the module that keeps the trades adds to the page (spec §10.4): the `trade`
  * module's paper trades and bank. Core and the markets reach it only through `useTrading`,
  * so an app without it is whole: signals, and nothing to trade them with.
  */
@@ -269,12 +269,12 @@ export interface FrontendModule {
   market?: MarketContribution
   /** the trades and the bank; absent for every module but `trade` */
   trading?: TradingContribution
-  /** its entries in the top bar's menus (spec §11.5) */
+  /** its entries in the top bar's menus (spec §10.5) */
   menus?: readonly MenuEntry[]
 }
 
 /**
- * One entry of a menu on the top bar, and the drawer it opens (spec §11.5). The modules that
+ * One entry of a menu on the top bar, and the drawer it opens (spec §10.5). The modules that
  * name the same `menu` share it, their entries in the app's order of modules.
  */
 export interface MenuEntry {

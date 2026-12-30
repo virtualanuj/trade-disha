@@ -1,9 +1,9 @@
-"""Accept today's disclaimer from the command line (spec §10.5).
+"""Accept today's disclaimer from the command line (spec §9.5).
 
     uv run python -m tradedisha.core.tools.accept_disclaimer          # asks for a typed "yes"
     uv run python -m tradedisha.core.tools.accept_disclaimer --yes    # for a script
 
-Where people sign in (spec §10.6), `--name` says who accepts; a sole user need not be named.
+Where people sign in (spec §9.6), `--name` says who accepts; a sole user need not be named.
 
 For scripts, and for a user the page or its server will not let in. It writes to the database
 itself, with the app running or stopped, and never makes or upgrades one. It ends with 0 once

@@ -1,4 +1,4 @@
-"""The running app backs its books up (spec §9.3)."""
+"""The running app backs its books up (spec §8.3)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-/** The credit line along the foot of every page: the author and the licence (spec §11.1). */
+/** The credit line along the foot of every page: the author and the licence (spec §10.1). */
 export function Footer() {
   return (
     <footer className="flex shrink-0 justify-end gap-1.5 border-t border-border px-4 py-0.5 text-xs text-fg-muted">

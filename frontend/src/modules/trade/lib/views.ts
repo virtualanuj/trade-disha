@@ -2,7 +2,7 @@
 export const BANK_HASH = 'bank'
 /** the hash that opens it on the trades' analytics */
 export const ANALYTICS_HASH = 'analytics'
-/** the hash that opens it on the shares held (spec §8.12) */
+/** the hash that opens it on the shares held (spec §30.1) */
 export const SHARES_HASH = 'shares'
 
 export const ANALYTICS_LABEL = 'Analytics'

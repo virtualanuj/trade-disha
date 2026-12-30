@@ -419,7 +419,7 @@ def _score(args: argparse.Namespace, settings: NseSettings) -> None:
 # -- signals --------------------------------------------------------------------------
 
 LINE_HEAD = "signals  days  target%  stop%  neither%   win%       R   Rs/signal    +/- error     PF"
-# what an options signal's result turns on (docs/signal_accuracy.md, Part A): name, unit
+# what an options signal's result turns on (docs/research.md, Part 2): name, unit
 SENSITIVITY = (
     ("delta", "delta as it fired"),
     ("needs", "index points the target needs"),

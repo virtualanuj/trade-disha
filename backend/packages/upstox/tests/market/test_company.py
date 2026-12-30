@@ -1,4 +1,4 @@
-"""Upstox's corporate actions as core's company events (spec §8.13). The rows are as Upstox
+"""Upstox's corporate actions as core's company events (spec §30.2). The rows are as Upstox
 answered on 24/12/2026: Bosch's bonus and split of one day, and two dividends."""
 
 from __future__ import annotations

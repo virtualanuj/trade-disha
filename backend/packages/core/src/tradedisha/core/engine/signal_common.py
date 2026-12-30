@@ -1,7 +1,7 @@
 """What every market's signal engine shares: the signal, its gate, its levels and the
 `signals` table. Spec §7.3.
 
-The index's engine is `signals.py`; bullion's is `bullion_signals.py` (spec §26).
+The index's engine is `signals.py`; bullion's is `bullion_signals.py` (spec §25).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Literal, NamedTuple
 
 from tradedisha.core.indicators.greeks import premium_move
 
-# Index options are bought; a bullion future (spec §26) is bought or sold.
+# Index options are bought; a bullion future (spec §25) is bought or sold.
 Direction = Literal["BUY_CE", "BUY_PE", "BUY_FUT", "SELL_FUT"]
 Status = Literal["active", "traded", "lapsed", "reversed"]
 EntryMode = Literal["minute_close", "trigger"]
@@ -70,7 +70,7 @@ class Signal:
     shadow: bool = False  # fired by the rule that is not live: scored, never offered
     flow_score: float | None = None  # order-flow score when a trigger signal fired
     config_version: int | None = None  # the parameters in force when it fired
-    # what target and stop counted beside delta (spec §21.5): gamma, and ₹ of time decay; None
+    # what target and stop counted beside delta (spec §20.5): gamma, and ₹ of time decay; None
     # when they came from delta alone, a percentage or a future's ATR
     gamma_used: float | None = None
     decay_used: float | None = None
@@ -100,7 +100,7 @@ Basis = Literal["pct", "points", "atr"]
 
 class Levels(NamedTuple):
     """A target and stop, and how they were reached: the points behind them and, for an
-    option, the delta (and gamma and decay, spec §21.5) that made those points premium."""
+    option, the delta (and gamma and decay, spec §20.5) that made those points premium."""
 
     basis: Basis
     target: float
@@ -139,7 +139,7 @@ class LiveLevels:
     ltp: float
     target: float
     stop: float
-    # an option's delta, and what a calendar day costs one unit of it in ₹ (spec §19.2); None on
+    # an option's delta, and what a calendar day costs one unit of it in ₹ (spec §18.2); None on
     # a future and until the feed sends them
     delta: float | None = None
     theta: float | None = None
@@ -207,7 +207,7 @@ def rescale_levels(
     A percentage signal keeps its target/entry and stop/entry ratios, so a config change
     after it fired does not move it. An expiry-day or ATR signal re-applies its points: an
     option's through `delta` (its current one; the delta it fired with if none is known), a
-    future's as rupees on its side. One whose levels counted gamma and decay (spec §21.5)
+    future's as rupees on its side. One whose levels counted gamma and decay (spec §20.5)
     keeps both as it fired; its ATR levels keep their distances from the entry, the stop's
     floor and cap being in them.
     """

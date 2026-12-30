@@ -1,4 +1,4 @@
-"""Who needs each recorded tick, and the last-owner rule (spec §9.2)."""
+"""Who needs each recorded tick, and the last-owner rule (spec §8.2)."""
 
 from __future__ import annotations
 

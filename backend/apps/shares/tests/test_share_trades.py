@@ -1,4 +1,4 @@
-"""Buying and selling shares on paper through the API, on the synthetic feed (spec §8.12)."""
+"""Buying and selling shares on paper through the API, on the synthetic feed (spec §30.1)."""
 
 from __future__ import annotations
 
@@ -282,7 +282,7 @@ def test_shares_bought_with_borrowed_money_and_the_loan_paid_off(client: TestCli
 
 
 def test_the_portfolios_performance_is_read_from_its_evenings(client: TestClient) -> None:
-    """Spec §8.18: the return over the evenings asked for, beside the index's."""
+    """Spec §30.7: the return over the evenings asked for, beside the index's."""
     empty = client.get("/api/share-book/performance").json()
     assert (empty["points"], empty["first_day"], empty["benchmark"]) == ([], None, "Nifty 50")
 
@@ -312,7 +312,7 @@ def test_the_portfolios_performance_is_read_from_its_evenings(client: TestClient
 def test_the_tax_report_has_a_years_sales_with_the_transaction_tax_apart(
     client: TestClient,
 ) -> None:
-    """Spec §8.19: a share bought and sold the same day is intraday, at its orders' rates."""
+    """Spec §30.8: a share bought and sold the same day is intraday, at its orders' rates."""
     bought = _order(client)
     sale = _order(client, side="SELL")
     body = client.get("/api/share-book/tax").json()

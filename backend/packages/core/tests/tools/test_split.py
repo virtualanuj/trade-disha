@@ -1,4 +1,4 @@
-"""The split command (spec §9.1): a database from before the two files is divided once, the
+"""The split command (spec §8.1): a database from before the two files is divided once, the
 app stopped. The file that was there becomes the recorded one and the books are copied out of
 it, so the ticks are never rewritten."""
 

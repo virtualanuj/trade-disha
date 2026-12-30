@@ -1,4 +1,4 @@
-"""What is held of a share in one product, as the page shows it (spec §8.12): its open lots added
+"""What is held of a share in one product, as the page shows it (spec §30.1): its open lots added
 up, then at the price it has now."""
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class Position:
     locked: int = 0  # bonus shares, not on sale yet
     paused: str | None = None  # why nothing is sold: a company event is suspected
     short: bool = False
-    borrowed: float = 0.0  # the broker's part of the cost (spec §8.15)
+    borrowed: float = 0.0  # the broker's part of the cost (spec §30.4)
     interest: float = 0.0  # what borrowing it has cost so far
     call_due: str | None = None  # sold on this day unless more margin is put in, ISO
     call_short: float | None = 0.0  # what is missing at the price now; None: it has none

@@ -105,7 +105,7 @@ export type WsState = 'connecting' | 'open' | 'closed'
 interface MarketStore {
   ws: WsState
   health: HealthResponse | null
-  /** the day's disclaimer (spec §10.5); null until the first hello */
+  /** the day's disclaimer (spec §9.5); null until the first hello */
   disclaimer: DisclaimerOut | null
   overlays: Record<string, OverlayOut[]>
   bias: Record<string, BiasOut>
@@ -123,7 +123,7 @@ interface MarketStore {
   gates: Record<string, GateOut>
   /** the market-wide quotes: SENSEX for the rates strip, cTrader's spot prices */
   quotes: QuoteOut[]
-  /** headlines (spec §12); null until the first hello */
+  /** headlines (spec §11); null until the first hello */
   news: NewsOut | null
   /** each loaded module's tabs, in the order the modules first set them */
   tabs: Record<string, string[]>
@@ -229,7 +229,7 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
     }))
   },
   applyQuotes: (next) => {
-    // every quote is resent: one that did not move keeps its object (spec §13.4)
+    // every quote is resent: one that did not move keeps its object (spec §12.4)
     set((s) => {
       const quotes = keepSame(s.quotes, next)
       return quotes === s.quotes ? s : { quotes }

@@ -1,4 +1,4 @@
-"""An app people sign in to (spec §10.6): its users, and a browser signed in as one of them."""
+"""An app people sign in to (spec §9.6): its users, and a browser signed in as one of them."""
 
 from __future__ import annotations
 

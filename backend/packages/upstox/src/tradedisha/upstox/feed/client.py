@@ -1,4 +1,4 @@
-"""Live market data from Upstox: the V3 websocket feed, decoded into Ticks (spec §14.2).
+"""Live market data from Upstox: the V3 websocket feed, decoded into Ticks (spec §13.2).
 
 Flow: ask REST for a one-time websocket address, connect, send a binary JSON subscribe
 request in `full` mode, then decode protobuf `FeedResponse` messages. On any drop the
@@ -267,7 +267,7 @@ async def _fetch_quotes(client: httpx.AsyncClient, token: str, keys: list[str]) 
 async def fetch_news(
     client: httpx.AsyncClient, token: str, keys: list[str]
 ) -> dict[str, list[dict[str, Any]]]:
-    """Every page of Upstox news for these instrument keys, merged per key (spec §12)."""
+    """Every page of Upstox news for these instrument keys, merged per key (spec §11)."""
     out: dict[str, list[dict[str, Any]]] = {}
     page = 1
     while True:
@@ -387,7 +387,7 @@ class UpstoxProvider:
         await self.drop()
 
     async def drop(self) -> None:
-        """Close the socket but keep the provider alive (logout, spec §14.1).
+        """Close the socket but keep the provider alive (logout, spec §13.1).
 
         `ticks()` goes on retrying; with no token it waits, and a new login reconnects and
         re-subscribes everything.

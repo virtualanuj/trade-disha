@@ -1,8 +1,8 @@
 """The checks in front of every `/api` route and every socket. A new route is behind them without
 asking for it.
 
-`OwnSite`, always on, refuses what another website's page sends (spec §10.7). `SignedIn` keeps an
-app with the sign-in on closed (spec §10.6): everything needs a signed-in user, but for the few
+`OwnSite`, always on, refuses what another website's page sends (spec §9.7). `SignedIn` keeps an
+app with the sign-in on closed (spec §9.6): everything needs a signed-in user, but for the few
 paths named here and those a connector declares.
 
 Plain ASGI, so they hold for sockets too: one that is open is closed within a second of its

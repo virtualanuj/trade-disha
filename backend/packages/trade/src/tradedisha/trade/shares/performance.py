@@ -1,4 +1,4 @@
-"""How the shares kept from day to day have done (spec §8.18). Pure.
+"""How the shares kept from day to day have done (spec §30.7). Pure.
 
 Each evening is one `PortfolioDay`: what the shares held are worth at the close, and the money
 that went into shares and came out of them that day. The return chains the days, each measured
@@ -21,7 +21,7 @@ class PortfolioDay:
     day: str  # ISO
     worth: float  # those held at the close, at its price
     cost: float  # what they were bought for, before charges
-    borrowed: float  # the broker's part of that (spec §8.15)
+    borrowed: float  # the broker's part of that (spec §30.4)
     bought: float  # what the day's purchases cost, charges included
     sold: float  # what the day's sales brought, after charges
     dividends: float  # the money of the events whose ex-date it was, before tax

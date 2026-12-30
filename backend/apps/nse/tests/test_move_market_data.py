@@ -1,4 +1,4 @@
-"""The running app moves the days before today into day files (spec §9.4)."""
+"""The running app moves the days before today into day files (spec §8.4)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The sessions of a share's day on the exchange (spec §8.16): the opening auction, the trading
+"""The sessions of a share's day on the exchange (spec §30.5): the opening auction, the trading
 in between, the closing auction, the session at the closing price, and the night, when orders wait
 for the next day. Pure: a clock and the exchange's times.
 

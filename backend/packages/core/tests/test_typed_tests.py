@@ -1,4 +1,4 @@
-"""The tests are type-checked as the code is (spec §28): none tells the checker to look away.
+"""The tests are type-checked as the code is (spec §31): none tells the checker to look away.
 A helper that takes anything is given real parameters instead, so a renamed field fails in the
 test that names it."""
 

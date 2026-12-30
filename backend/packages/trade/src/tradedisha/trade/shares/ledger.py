@@ -1,9 +1,9 @@
-"""The share book's ledger (spec §8.12): what an order got, written.
+"""The share book's ledger (spec §30.1): what an order got, written.
 
 One fill changes the order, its lots, the charges of every order it touches and the bank. The
 ledger writes all of it in one transaction, or none of it, and hands back what was written:
 the book puts that in memory once the transaction is through, so a write that fails leaves the
-book as it was, and as it is stored (spec §28).
+book as it was, and as it is stored (spec §31).
 
 The ledger reads the database alone, never the book in memory: inside its transaction the
 database is what will be true, and the book is not yet.

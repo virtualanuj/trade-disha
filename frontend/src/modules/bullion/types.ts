@@ -9,7 +9,7 @@ export interface BullionStatusOut {
   status: 'live' | 'stale' | 'closed' | 'holiday'
   /** when prices went stale */
   since_ms: number | null
-  /** lines of the US releases' file that could not be read: no pause for them (spec §26) */
+  /** lines of the US releases' file that could not be read: no pause for them (spec §25) */
   release_errors: string[]
 }
 
@@ -57,7 +57,7 @@ export interface BullionChainOut {
 }
 
 /**
- * One metal on the BULLION tab: its MCX near-month future (spec §23.1). Display only.
+ * One metal on the BULLION tab: its MCX near-month future (spec §22.1). Display only.
  * GOLD is quoted per 10 g, SILVER per kg. A null means Upstox has not sent it.
  */
 export interface BullionMetalOut {

@@ -1,4 +1,4 @@
-"""The past expiries' routes (spec §18.5): a view reads the database, only `fetch` asks the
+"""The past expiries' routes (spec §17.5): a view reads the database, only `fetch` asks the
 broker."""
 
 from __future__ import annotations

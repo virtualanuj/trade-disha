@@ -1,4 +1,4 @@
-"""Signing in with a name and a one-time code (spec §10.6), where `sign_in` is on.
+"""Signing in with a name and a one-time code (spec §9.6), where `sign_in` is on.
 
 All users are equal. The name is only a name, and the code is the one thing that proves who it
 is, so guesses are limited by address and by name. Cookies are stored as hashes; the

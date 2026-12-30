@@ -1,4 +1,4 @@
-"""An expiry week's middle strikes as charts, with the index (spec §18.4).
+"""An expiry week's middle strikes as charts, with the index (spec §17.4).
 
 The 1-minute candles of the ten strikes nearest the index, calls and puts, and of the index itself
 come from the broker's history the first time an expiry is opened, and are stored. Every later

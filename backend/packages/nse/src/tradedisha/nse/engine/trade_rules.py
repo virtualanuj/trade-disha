@@ -1,4 +1,4 @@
-"""NIFTY's paper-trading rules (spec §8): options are bought."""
+"""NIFTY's paper-trading rules (spec §28): options are bought."""
 
 from __future__ import annotations
 

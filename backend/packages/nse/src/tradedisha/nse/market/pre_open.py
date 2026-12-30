@@ -1,4 +1,4 @@
-"""NIFTY's pre-open, for its price cards (spec §19.7). Display only: no indicator, signal or
+"""NIFTY's pre-open, for its price cards (spec §18.7). Display only: no indicator, signal or
 paper trade reads it.
 
 From 09:00 the exchange gathers orders for the opening auction. The index's value is then an

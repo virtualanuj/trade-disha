@@ -1,4 +1,4 @@
-"""Whose page a request came from (spec §10.7): `OwnSite` before a stand-in app, so every case is
+"""Whose page a request came from (spec §9.7): `OwnSite` before a stand-in app, so every case is
 tried without starting a market. That each app has it in front of its routes and sockets is
 checked where an app runs."""
 

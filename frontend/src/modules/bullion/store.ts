@@ -44,7 +44,7 @@ export const useBullionStore = create<BullionStore>((set, get) => ({
     get().applyBullionChains(p.bullion_chains ?? [])
   },
   // a frame resends every contract and strike: one that did not move keeps its object, and a
-  // frame that moved nothing wakes nobody (spec §13.4)
+  // frame that moved nothing wakes nobody (spec §12.4)
   applyBullion: (next, candles) => {
     set((s) => {
       const bullion = keepSame(s.bullion, next)

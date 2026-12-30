@@ -1,4 +1,4 @@
-"""Shares sold before they are bought (spec §8.14): the margin, buying back, the square-off, and
+"""Shares sold before they are bought (spec §30.3): the margin, buying back, the square-off, and
 the auction when nobody sells them back."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """Bullion signals: buy or sell an MCX near-month future (GOLD, GOLDM, SILVER or SILVERM,
-each a market of its own). Spec §26.
+each a market of its own). Spec §25.
 
 The minute-close rule only: when a metal's trend bias reaches `bullion.entry_threshold`,
 a long (`BUY_FUT`) or short (`SELL_FUT`) signal fires at the future's latest price, with
@@ -253,7 +253,7 @@ class BullionSignalEngine:
             return False
         if self._rules is None:
             return True
-        # only while an intraday trade could still be opened (spec §8.1). An MCX future's
+        # only while an intraday trade could still be opened (spec §28.1). An MCX future's
         # hours are the same whatever its expiry, so the day stands for it
         day = ms_to_ist(now).date()
         return now < self._rules.intraday_ends(p, self._clock, day.isoformat(), day)

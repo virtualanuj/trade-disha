@@ -157,7 +157,7 @@ export function fetchBankStatement(
   return getJson<BankStatementOut>(`/api/bank/statement${query(q)}`, signal)
 }
 
-/** An order for shares as the trader asks for it (spec §8.12). */
+/** An order for shares as the trader asks for it (spec §30.1). */
 export interface ShareOrderAsk {
   symbol: string
   side: ShareSide
@@ -222,13 +222,13 @@ export interface HoldingAsGiven {
   cash: number
 }
 
-/** set what is held of a share by hand, after an event the app cannot work out (spec §8.13) */
+/** set what is held of a share by hand, after an event the app cannot work out (spec §30.2) */
 export function correctHolding(symbol: string, held: HoldingAsGiven): Promise<ShareBookOut> {
   const path = `/api/share-book/holdings/${encodeURIComponent(symbol)}`
   return postJson<ShareBookOut>(path, held, 'PUT')
 }
 
-/** repay the loan on a share from the bank: it is then held in full (spec §8.15) */
+/** repay the loan on a share from the bank: it is then held in full (spec §30.4) */
 export function payOffLoan(symbol: string): Promise<ShareBookOut> {
   return postJson<ShareBookOut>(`/api/share-book/payoff/${encodeURIComponent(symbol)}`)
 }
@@ -245,7 +245,7 @@ export interface ShareDays {
 }
 
 /** how the shares kept have done over the evenings from `from` on (ISO; all without), beside
- * the index (spec §8.18) */
+ * the index (spec §30.7) */
 export function fetchSharePerformance(
   from: string | null,
   signal?: AbortSignal,
@@ -254,7 +254,7 @@ export function fetchSharePerformance(
   return getJson<SharePerformanceOut>(`/api/share-book/performance${q}`, signal)
 }
 
-/** a tax year's sales of shares, dividends and totals (spec §8.19); this year's without `year`,
+/** a tax year's sales of shares, dividends and totals (spec §30.8); this year's without `year`,
  * which is the year its April is in */
 export function fetchShareTax(year: number | null, signal?: AbortSignal): Promise<ShareTaxOut> {
   const q = year === null ? '' : `?year=${String(year)}`

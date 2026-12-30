@@ -85,7 +85,7 @@ class Weights(BaseModel):
 
 
 class Bias(BaseModel):
-    """The |bias| levels at which the index reads Neutral, sets up and fires (spec §7.2, §21.4)."""
+    """The |bias| levels at which the index reads Neutral, sets up and fires (spec §7.2, §20.4)."""
 
     model_config = ConfigDict(extra="forbid")
     entry_threshold: float = Field(
@@ -145,7 +145,7 @@ class Bias(BaseModel):
 
 
 class OI(BaseModel):
-    """The open-interest group's votes on the index option chain (spec §20.2)."""
+    """The open-interest group's votes on the index option chain (spec §19.2)."""
 
     model_config = ConfigDict(extra="forbid")
     pcr_strike_range: int = Field(
@@ -169,7 +169,7 @@ class OI(BaseModel):
 
 
 class Premium(BaseModel):
-    """The premium-behaviour group's votes on the ATM legs' minute history (spec §20.3)."""
+    """The premium-behaviour group's votes on the ATM legs' minute history (spec §19.3)."""
 
     model_config = ConfigDict(extra="forbid")
     premium_roc_minutes: int = Field(
@@ -211,7 +211,7 @@ class Premium(BaseModel):
 
 
 class Flow(BaseModel):
-    """Order-flow score and the trigger that reads it. Spec §19.4, §21.4."""
+    """Order-flow score and the trigger that reads it. Spec §18.4, §20.4."""
 
     model_config = ConfigDict(extra="forbid")
     window_seconds: float = Field(
@@ -261,7 +261,7 @@ class Flow(BaseModel):
 
 
 class ExpiryPoints(BaseModel):
-    """One index's expiry-day target and stop, in index points (spec §21.2)."""
+    """One index's expiry-day target and stop, in index points (spec §20.2)."""
 
     model_config = ConfigDict(extra="forbid")
     target: float = Field(
@@ -281,9 +281,9 @@ class ExpiryPoints(BaseModel):
 
 
 class Signal(BaseModel):
-    """When an index signal may fire, how long it waits, and its target and stop (spec §21).
+    """When an index signal may fire, how long it waits, and its target and stop (spec §20).
 
-    Expiry day uses `expiry_points` in place of the percentage or ATR levels (spec §21.2).
+    Expiry day uses `expiry_points` in place of the percentage or ATR levels (spec §20.2).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -412,7 +412,7 @@ class Signal(BaseModel):
 
 
 class Chain(BaseModel):
-    """The index option chain's strike window and when it re-centres (spec §18.1)."""
+    """The index option chain's strike window and when it re-centres (spec §17.1)."""
 
     model_config = ConfigDict(extra="forbid")
     strike_window: int = Field(
@@ -427,7 +427,7 @@ class Chain(BaseModel):
 
 
 class Paper(BaseModel):
-    """Index paper trades: lots and the square-off time (spec §8)."""
+    """Index paper trades: lots and the square-off time (spec §28)."""
 
     model_config = ConfigDict(extra="forbid")
     square_off_time: time = Field(
@@ -456,7 +456,7 @@ class Paper(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _without_flat_cost(cls, data: object) -> object:
-        """A version saved before the charges (spec §8.8) has a flat cost; it still loads."""
+        """A version saved before the charges (spec §29.2) has a flat cost; it still loads."""
         if isinstance(data, dict):
             return {k: v for k, v in data.items() if k != "cost_per_trade"}
         return data
@@ -788,32 +788,32 @@ NSE_GUIDE: dict[str, Guide] = {
         "expiry-day signals stop earlier",
         f"{SIG}7.4",
     ),
-    # -- chain (spec.md §18.1) --------------------------------------------------------------
+    # -- chain (spec.md §17.1) --------------------------------------------------------------
     "chain.strike_window": g(
         "more strikes on the feed and in the chain's totals, from the next tick",
         "fewer strikes kept: fewer contracts on the feed, and narrower totals",
-        f"{SPEC}18.1",
+        f"{SPEC}17.1",
     ),
     "chain.recenter_strikes": g(
         "the chain re-centres less often, so its ATM strike trails spot further",
         "re-centres more often: more subscription changes, an ATM nearer spot",
-        f"{SPEC}18.1",
+        f"{SPEC}17.1",
     ),
-    # -- paper trades and the bank (spec.md §8) -------------------------------------------
+    # -- paper trades and the bank (spec.md §28) -------------------------------------------
     "paper.square_off_time": g(
         "intraday index trades stay open, and signals go on, later than a broker allows",
         "intraday index trades are closed, and signals stop, earlier",
-        f"{SPEC}8.1",
+        f"{SPEC}28.1",
     ),
     "paper.square_off_before_close": g(
         "the expiry day's square-off is earlier, with more market left to close in",
         "intraday trades and signals run nearer the moment the option stops trading",
-        f"{SPEC}8.1",
+        f"{SPEC}28.1",
     ),
     "paper.lots": g(
         "bigger index paper trades: P&L and money blocked scale up",
         "smaller trades",
-        f"{SPEC}8.1",
+        f"{SPEC}28.1",
     ),
     "macro.gift_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.4"),
     "macro.gift_fade_minutes": g(

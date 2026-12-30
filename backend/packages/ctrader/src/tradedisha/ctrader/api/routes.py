@@ -1,4 +1,4 @@
-"""Admin -> cTrader (spec §15.1): the credentials for spot gold and silver, and how the
+"""Admin -> cTrader (spec §14.1): the credentials for spot gold and silver, and how the
 stream is doing. Secrets go in and never come out: the page sees each one masked."""
 
 from __future__ import annotations

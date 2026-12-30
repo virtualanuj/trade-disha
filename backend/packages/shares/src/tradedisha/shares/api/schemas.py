@@ -25,7 +25,7 @@ class ShareLiveOut(BaseModel):
 
 
 class ShareYearOut(BaseModel):
-    """What a share's year to yesterday says of it (spec §32.6), for the list's rankings and
+    """What a share's year to yesterday says of it (spec §27.6), for the list's rankings and
     the chart's levels."""
 
     high: float  # the 52-week high and low, before today
@@ -52,7 +52,7 @@ class ShareOut(BaseModel):
 
 
 class WatchlistOut(BaseModel):
-    """One of the trader's watchlists (spec §32.8): its shares by symbol, in its order. One no
+    """One of the trader's watchlists (spec §27.8): its shares by symbol, in its order. One no
     longer listed on NSE is left out."""
 
     id: int
@@ -114,14 +114,14 @@ class ShareDetailOut(BaseModel):
     ltq: int | None
     tbq: int | None
     tsq: int | None
-    # while an auction is on (spec §8.16): the price it would trade at now, how many shares, and
+    # while an auction is on (spec §30.5): the price it would trade at now, how many shares, and
     # what its price limits are reckoned from
     iep: float | None
     ieq: int | None
     ref_price: float | None
     depth: list[LevelOut]
     bars: list[CandleOut]
-    # the chart's lines at the closed minutes among `bars` (spec §32.7); the minute in progress
+    # the chart's lines at the closed minutes among `bars` (spec §27.7); the minute in progress
     # has none yet
     lines: list[OverlayOut]
 
@@ -136,7 +136,7 @@ class ShareDayOut(BaseModel):
 
 class CompanyEventOut(BaseModel):
     """Something a company does to whoever holds its share the evening before `ex_day` (spec
-    §32.9)."""
+    §27.9)."""
 
     kind: EventKind
     ex_day: str  # ISO

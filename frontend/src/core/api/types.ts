@@ -1,4 +1,4 @@
-/** The session a share is in (spec §8.16): mirrors `core:engine/share_sessions.py:Phase`. */
+/** The session a share is in (spec §30.5): mirrors `core:engine/share_sessions.py:Phase`. */
 export type SharePhase =
   | 'overnight'
   | 'opening'
@@ -281,7 +281,7 @@ export interface DisclaimerPointOut {
   text: string
 }
 
-/** The day's disclaimer (spec §10.5); until it is accepted the server changes nothing. */
+/** The day's disclaimer (spec §9.5); until it is accepted the server changes nothing. */
 export interface DisclaimerOut {
   /** ISO, the IST date */
   day: string
@@ -292,7 +292,7 @@ export interface DisclaimerOut {
   accepted: boolean
 }
 
-/** Whether people sign in here (spec §10.6), and whose browser this is. */
+/** Whether people sign in here (spec §9.6), and whose browser this is. */
 export interface SessionOut {
   sign_in: boolean
   name: string | null
@@ -446,9 +446,9 @@ export interface EvidenceInfo {
 
 export interface IndicatorOut {
   name: string
-  /** 'macro': the other markets (USD/INR, crude, gold, the world price; spec §16.2), and
+  /** 'macro': the other markets (USD/INR, crude, gold, the world price; spec §15.2), and
    * NIFTY's GIFT Nifty gap; 'flow', bullion only: net traded volume and the order book's
-   * lean (spec §25) */
+   * lean (spec §24) */
   group: 'trend' | 'oi' | 'premium' | 'flow' | 'macro' | 'options'
   score: number
   note: string
@@ -567,7 +567,7 @@ export interface LiveLevelsOut {
 }
 
 export type SignalStatus = 'active' | 'traded' | 'lapsed' | 'reversed'
-/** index options are bought; a bullion future is bought or sold (spec §26) */
+/** index options are bought; a bullion future is bought or sold (spec §25) */
 export type SignalDirection = 'BUY_CE' | 'BUY_PE' | 'BUY_FUT' | 'SELL_FUT'
 
 /** A signal without its evidence: today's list in `hello`. */
@@ -715,7 +715,7 @@ export interface KeptOut {
   rows: number
 }
 
-/** One of the app's tick stores: a market's share of a tick table (spec §9.2). */
+/** One of the app's tick stores: a market's share of a tick table (spec §8.2). */
 export interface StoreUsageOut {
   id: string
   label: string
@@ -849,7 +849,7 @@ export interface FeedEventOut {
   problem: boolean
 }
 
-/** One story from Upstox's news API (spec §12), merged across the stocks it names. */
+/** One story from Upstox's news API (spec §11), merged across the stocks it names. */
 export interface HeadlineOut {
   heading: string
   summary: string | null
@@ -931,7 +931,7 @@ export interface RawTicksPayload {
   ticks: RawTickOut[]
 }
 
-/** The frames of `/ws/raw`, the Live Feeds drawer's own socket (spec §10.3). */
+/** The frames of `/ws/raw`, the Live Feeds drawer's own socket (spec §9.3). */
 export type RawFrame =
   | {
       type: 'raw_hello'

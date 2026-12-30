@@ -9,7 +9,7 @@ import tseslint from 'typescript-eslint'
 
 const SRC = path.resolve(import.meta.dirname, 'src')
 
-/** where a file sits (spec §11.4): core, a module, a connector, an app, or the entry */
+/** where a file sits (spec §10.4): core, a module, a connector, an app, or the entry */
 function areaOf(file) {
   const rel = path.relative(SRC, file).split(path.sep)
   if (rel[0] === '..' || rel.length === 1) return { kind: 'entry', name: '' }
@@ -56,7 +56,7 @@ function refusal(from, to, test) {
   return null
 }
 
-/** The frontend's boundaries (spec §11.4; type imports included), resolved by path. */
+/** The frontend's boundaries (spec §10.4; type imports included), resolved by path. */
 const boundaries = {
   rules: {
     folders: {

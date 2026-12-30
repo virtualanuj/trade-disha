@@ -1,4 +1,4 @@
-"""Earlier days' market data in day files: written, checked and read as SQLite's (spec §9.4)."""
+"""Earlier days' market data in day files: written, checked and read as SQLite's (spec §8.4)."""
 
 import sqlite3
 from collections.abc import Callable, Sequence

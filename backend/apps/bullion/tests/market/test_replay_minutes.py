@@ -1,5 +1,5 @@
 """A replay flat out tells the time by its ticks alone: a contract's minute still closes when
-the clock says it has ended, as the housekeeping does live (spec §26)."""
+the clock says it has ended, as the housekeeping does live (spec §25)."""
 
 from __future__ import annotations
 

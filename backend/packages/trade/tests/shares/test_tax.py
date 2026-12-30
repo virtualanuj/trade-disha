@@ -1,4 +1,4 @@
-"""The tax report's rows and totals (spec §8.19). Worked out by hand."""
+"""The tax report's rows and totals (spec §30.8). Worked out by hand."""
 
 from __future__ import annotations
 

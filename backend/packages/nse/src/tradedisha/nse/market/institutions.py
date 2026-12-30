@@ -1,4 +1,4 @@
-"""FII and DII figures, fetched once a day for NIFTY's two institution votes. Spec §19.6.
+"""FII and DII figures, fetched once a day for NIFTY's two institution votes. Spec §18.6.
 
 The exchange publishes a day's figures in the evening, so a trading day reads those of the
 trading day before. They are asked for from the morning until they come, and kept, so a

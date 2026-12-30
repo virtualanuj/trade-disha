@@ -1,4 +1,4 @@
-"""One-time codes from an authenticator app, and the waits after wrong ones (spec §10.6).
+"""One-time codes from an authenticator app, and the waits after wrong ones (spec §9.6).
 
 A code is TOTP (RFC 6238): six digits worked out from a key and the time, new every 30
 seconds. Time here is the wall clock, never the market clock: a replay drives that one.

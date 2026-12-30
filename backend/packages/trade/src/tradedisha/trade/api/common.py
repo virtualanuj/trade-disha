@@ -19,7 +19,7 @@ PriceIn = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class ChargeOut(BaseModel):
-    """One line of a trade's or an order's charges (spec §8.8)."""
+    """One line of a trade's or an order's charges (spec §29.2)."""
 
     name: str  # "Brokerage", "Transaction tax", ...
     amount: float

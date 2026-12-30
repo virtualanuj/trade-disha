@@ -5,7 +5,7 @@ import { toolClass } from '../../lib/toolbar'
 import { Rule } from '../TopBar/TopBar'
 
 /** Who is signed in to the app, and Sign out, at the bar's end, apart from the broker's Logout;
- * nothing where nobody signs in (spec §10.6). */
+ * nothing where nobody signs in (spec §9.6). */
 export function UserMenu() {
   const name = useSession((s) => s.name)
   const [failed, setFailed] = useState(false)

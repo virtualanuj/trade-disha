@@ -1,4 +1,4 @@
-"""The daily disclaimer's record (spec §10.5)."""
+"""The daily disclaimer's record (spec §9.5)."""
 
 from __future__ import annotations
 

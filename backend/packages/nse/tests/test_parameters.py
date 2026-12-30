@@ -143,7 +143,7 @@ def test_a_version_saved_before_a_field_loads_with_its_default(lacks: list[str])
 
 
 def test_a_version_with_the_flat_cost_still_loads_without_it() -> None:
-    """Charges replaced it, in the trades' section (spec §8.8)."""
+    """Charges replaced it, in the trades' section (spec §29.2)."""
     stored = NseParams().model_dump(mode="json")
     stored["paper"]["cost_per_trade"] = 60.0
     assert NseParams.model_validate(stored) == NseParams()

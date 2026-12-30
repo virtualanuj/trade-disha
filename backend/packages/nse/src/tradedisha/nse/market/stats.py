@@ -1,4 +1,4 @@
-"""Day statistics for one index, for the details view. Spec §19.3.
+"""Day statistics for one index, for the details view. Spec §18.3.
 
 Display only: no indicator, signal or paper trade reads these.
 """
@@ -81,7 +81,7 @@ def market_quotes(
 
 @dataclass(frozen=True)
 class IndexStats:
-    """One index's day statistics for the details view (spec §19.3): the day's range from its
+    """One index's day statistics for the details view (spec §18.3): the day's range from its
     spot candles and latest tick, the 52-week range widened by today, the futures premium,
     VIX and the sectors. A value not known yet is None."""
 
@@ -106,7 +106,7 @@ class IndexStats:
     fut_change_pct: float | None = None
     spot_ago_5m: float | None = None
     fut_ago_5m: float | None = None
-    # the price cards in the pre-open and the half hour after the open (spec §19.7)
+    # the price cards in the pre-open and the half hour after the open (spec §18.7)
     spot_pre_open: PreOpenReading | None = None
     fut_pre_open: PreOpenReading | None = None
     gift_pct: float | None = None  # GIFT Nifty's overnight move, beside the spot's

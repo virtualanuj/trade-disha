@@ -364,7 +364,7 @@ def test_no_bar_and_no_line_is_worked_out_while_nobody_takes_them() -> None:
 
 
 def test_each_bar_as_it_closes_has_the_line_a_reload_would_give_it() -> None:
-    """The lines are carried on from bar to bar (spec §13.3); at every close, at every interval,
+    """The lines are carried on from bar to bar (spec §12.3); at every close, at every interval,
     the bar sent has the point the whole series gives it at that moment."""
     checked: list[ChartBar] = []
 

@@ -63,7 +63,7 @@ def feed_session(client: TestClient) -> Session:
 
 def accept_disclaimer(client: TestClient) -> None:
     """Accept the day's disclaimer, as the page does: until then the app refuses every change
-    (spec §10.5). The `client` fixtures have done it; a test that starts its own app calls this."""
+    (spec §9.5). The `client` fixtures have done it; a test that starts its own app calls this."""
     r = client.post("/api/disclaimer/accept", json={"accepted": True})
     assert r.status_code == 200, r.text
 

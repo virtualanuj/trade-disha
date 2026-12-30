@@ -1,10 +1,10 @@
-"""The disclaimer the user accepts each day before using the app (spec §10.5).
+"""The disclaimer the user accepts each day before using the app (spec §9.5).
 
 The day is the IST date by the wall clock, even in a replay: it is the user's own day. The table
 is read each time, with nothing kept in memory, so what the command line or another app on the
 same database accepted counts at once.
 
-Where people sign in (spec §10.6) each accepts for themselves: `user_id` is who, and None where
+Where people sign in (spec §9.6) each accepts for themselves: `user_id` is who, and None where
 nobody signs in.
 """
 

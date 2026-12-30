@@ -1,4 +1,4 @@
-"""The page's files: what a browser may keep, and what is sent compressed (spec §13.3)."""
+"""The page's files: what a browser may keep, and what is sent compressed (spec §12.3)."""
 
 from __future__ import annotations
 

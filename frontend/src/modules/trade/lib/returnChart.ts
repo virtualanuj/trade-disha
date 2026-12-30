@@ -1,4 +1,4 @@
-/* The geometry of a chart of returns over days (spec §8.18): pure, so it is tested as numbers. */
+/* The geometry of a chart of returns over days (spec §30.7): pure, so it is tested as numbers. */
 
 export interface ReturnPoint {
   day: string

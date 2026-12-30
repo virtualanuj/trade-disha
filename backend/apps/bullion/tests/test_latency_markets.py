@@ -1,4 +1,4 @@
-"""MCX and spot prices measured like NSE's (spec §13): the same hops, suffixed by market, from the
+"""MCX and spot prices measured like NSE's (spec §12): the same hops, suffixed by market, from the
 tick bus to the page's frame."""
 
 from fastapi.testclient import TestClient

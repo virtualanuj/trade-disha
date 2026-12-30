@@ -76,7 +76,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "then run this again"
         )
     mb = 1024 * 1024
-    recorded = Path(recorded_path(db))  # the ticks are in it (spec §9.1)
+    recorded = Path(recorded_path(db))  # the ticks are in it (spec §8.1)
     for file in (db, recorded) if recorded.exists() else (db,):
         sys.stdout.write(f"compacting {file} ...\n")
         r = compact(file)

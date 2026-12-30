@@ -4,7 +4,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * `next`, with every part that equals `prev`'s part being `prev`'s own object (spec §13.4).
+ * `next`, with every part that equals `prev`'s part being `prev`'s own object (spec §12.4).
  * A frame resends a whole chain or snapshot as new objects; kept this way, a row that did
  * not move is the same object as before and its memoised component is not drawn again.
  * Both are JSON values (objects, arrays, numbers, strings, booleans, null); arrays are

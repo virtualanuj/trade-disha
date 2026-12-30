@@ -9,8 +9,8 @@ import {
 import { REASON_NOTE, soldAs } from '../../lib/shares'
 import type { ShareLotOut } from '../../types'
 
-/** Shares sold, a line for each purchase they came from, with what each made (spec §8.12). Those
- * sold short were bought after (spec §8.14). */
+/** Shares sold, a line for each purchase they came from, with what each made (spec §30.1). Those
+ * sold short were bought after (spec §30.3). */
 export function SoldShares({ lots }: { lots: ShareLotOut[] }) {
   return (
     <div className="overflow-x-auto">

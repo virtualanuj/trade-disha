@@ -1,4 +1,4 @@
-"""Scores every signal by what its option did next. Spec §21.3.
+"""Scores every signal by what its option did next. Spec §20.3.
 
 A signal is followed from the moment it fires, whether or not anyone traded it and
 whatever became of it (lapsed, reversed, traded), until the horizon or the square-off
@@ -53,7 +53,7 @@ class Outcome:
     spot_best_move: float | None = None
     final: bool = False
     # the option as the signal fired, as the feed sends it: IV a fraction, and the greeks
-    # (spec §19.2); None where it sent none
+    # (spec §18.2); None where it sent none
     iv: float | None = None
     delta: float | None = None
     gamma: float | None = None
@@ -136,7 +136,7 @@ class OutcomeTracker:
         intraday_ends: Callable[[Signal], int] | None = None,
     ) -> None:
         """`intraday_ends` is when the intraday day of a signal's option ends on the day it
-        fired (spec §8.1): without it, the square-off time as the parameter has it.
+        fired (spec §28.1): without it, the square-off time as the parameter has it.
         `spot_keys` maps each index to its spot instrument key; `spot_before(index, ms)`
         is the spot at the last minute close by `ms`; `leg` is a signal's option in the chain
         now. Outcomes left unfinished by a restart

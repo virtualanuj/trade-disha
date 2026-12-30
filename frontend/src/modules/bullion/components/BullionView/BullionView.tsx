@@ -26,8 +26,8 @@ const DETAILS_KEY = 'tradedisha.bullionDetailsOpen'
 const asOpen = (v: unknown): boolean => v === true
 
 /**
- * An MCX tab's tiles: its contract's future, then the gold/silver ratio (spec §23.1,
- * §27.2). GOLDM and SILVERM are tabs of their own. With `metal`, only that contract;
+ * An MCX tab's tiles: its contract's future, then the gold/silver ratio (spec §22.1,
+ * §26.2). GOLDM and SILVERM are tabs of their own. With `metal`, only that contract;
  * left out, every contract. With `onTrade` (stable), each card has Buy and Sell for a
  * paper trade by hand.
  */

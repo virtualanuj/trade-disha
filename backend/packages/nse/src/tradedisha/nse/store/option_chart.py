@@ -1,4 +1,4 @@
-"""The stored charts of an expiry week's middle strikes (spec §18.4): `option_contracts`,
+"""The stored charts of an expiry week's middle strikes (spec §17.4): `option_contracts`,
 `option_candles` and `option_charts`."""
 
 from __future__ import annotations

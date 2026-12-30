@@ -1,4 +1,4 @@
-"""The trades summary (spec §8): how the closed paper trades add up, per market, by hand and
+"""The trades summary (spec §28): how the closed paper trades add up, per market, by hand and
 in all."""
 
 from __future__ import annotations

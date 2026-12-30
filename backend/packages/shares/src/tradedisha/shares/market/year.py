@@ -1,4 +1,4 @@
-"""What a year of a share's days says of it (spec §32.6): the range the list ranks it in, the
+"""What a year of a share's days says of it (spec §27.6): the range the list ranks it in, the
 volume it usually trades and the day before's levels. Pure."""
 
 from __future__ import annotations

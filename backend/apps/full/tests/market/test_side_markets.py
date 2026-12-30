@@ -1,5 +1,5 @@
 """What the other markets' ticks must never touch: NIFTY's candles, its liveness and the `ticks`
-table. Each has a table of its own (spec §23, §24, §32)."""
+table. Each has a table of its own (spec §22, §23, §27)."""
 
 from __future__ import annotations
 

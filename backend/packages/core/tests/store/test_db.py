@@ -1,4 +1,4 @@
-"""Connection setup and the schema per package (spec §9.1)."""
+"""Connection setup and the schema per package (spec §8.1)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""What a company event does to the shares held (spec §8.13): the pure sums."""
+"""What a company event does to the shares held (spec §30.2): the pure sums."""
 
 from __future__ import annotations
 

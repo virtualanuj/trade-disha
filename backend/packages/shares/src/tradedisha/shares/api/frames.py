@@ -1,4 +1,4 @@
-"""The shares' frames on the main socket (spec §10.2): `shares`, the prices that moved, once
+"""The shares' frames on the main socket (spec §9.2): `shares`, the prices that moved, once
 a second; `share_list`, the list when it changes; and their part of `hello`."""
 
 from __future__ import annotations

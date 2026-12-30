@@ -1,4 +1,4 @@
-"""A book of paper trades in tests without a market (needs `tradedisha.trade`, spec §8): signals
+"""A book of paper trades in tests without a market (needs `tradedisha.trade`, spec §28): signals
 made by hand stand in for a market's signal engine, so the trade package's own tests run the
 manager as the app builds it, with the bank behind it."""
 
@@ -236,7 +236,7 @@ class BookHarness:
 
     def open(self, fill: float = 101.0) -> PaperTrade:
         """A signal at 100 (target 130, stop 85), taken when the price is `fill`: the trade's
-        levels are the signal's +30 % / -15 % from the fill, on the 0.05 tick (spec §8.1):
+        levels are the signal's +30 % / -15 % from the fill, on the 0.05 tick (spec §28.1):
         131.30 / 85.85 at the default 101."""
         signal = self.fire()
         self.tick(signal.instrument_key, fill)

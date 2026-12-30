@@ -35,7 +35,7 @@ export interface SharesStore {
   shares: ShareOut[]
   /** why there is no list */
   reason: string | null
-  /** the trader's watchlists, in their order (spec §32.8) */
+  /** the trader's watchlists, in their order (spec §27.8) */
   lists: WatchlistOut[]
   /** today's continuous trading, epoch ms; null with no list */
   session: { start: number; end: number } | null
@@ -50,7 +50,7 @@ export interface SharesStore {
   detail: ShareDetailOut | null
   /** its day, a minute a candle, the one in progress last */
   minutes: CandleOut[]
-  /** the chart's lines at its closed minutes (spec §32.7) */
+  /** the chart's lines at its closed minutes (spec §27.7) */
   lines: OverlayOut[]
   /** why the server cannot show it */
   unavailable: string | null

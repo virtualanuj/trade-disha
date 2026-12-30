@@ -1,4 +1,4 @@
-"""Who needs each recorded tick, and pruning by store with the last-owner rule (spec §9.2).
+"""Who needs each recorded tick, and pruning by store with the last-owner rule (spec §8.2).
 
 A **store** is one market's share of a tick table, declared by its package
 (`AppModule.tick_stores`): NSE's `ticks`, and bullion's MCX and spot ticks and macro's ticks
@@ -180,7 +180,7 @@ def read_groups(
     recorded for them (through the `(key, ts)` index: no table rows are read)."""
     present = db_tables(conn)
     tables = [t for t in tables if t in present]  # `ticks` is NSE's, `share_ticks` shares'
-    moved = {t: DayFiles.of(conn, t) for t in tables}  # the days in day files (spec §9.4)
+    moved = {t: DayFiles.of(conn, t) for t in tables}  # the days in day files (spec §8.4)
     owners: dict[tuple[str, str], set[str]] = {}
     if OWNED_TABLE in tables:
         for r in conn.execute("SELECT day, key, market FROM tick_owners"):
@@ -308,7 +308,7 @@ class TickOwners:
 
     def note(self, key: str, ts_ms: int) -> None:
         """Record which markets want `key` on the tick's day, once a day per key: raw ticks are kept
-        until every one of them has let go (spec §9.2)."""
+        until every one of them has let go (spec §8.2)."""
         d = day_number(ts_ms)
         if d != self._day:
             self._day, self._seen = d, set()

@@ -1,4 +1,4 @@
-"""A day of the portfolio and the return over several (spec §8.18). Worked out by hand."""
+"""A day of the portfolio and the return over several (spec §30.7). Worked out by hand."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The greeks in the index signals (spec §21.5): the decay limit, and target and stop from
+"""The greeks in the index signals (spec §20.5): the decay limit, and target and stop from
 gamma and decay as well as delta. Both are off until switched on."""
 
 from __future__ import annotations

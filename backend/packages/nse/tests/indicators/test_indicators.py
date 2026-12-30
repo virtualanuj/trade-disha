@@ -336,7 +336,7 @@ def test_expiry_day_halves_oi_weight_and_redistributes() -> None:
     assert w["macro"] > 0.10  # macro takes part of the cut too
 
 
-# -- macro group (spec §16.2) ----------------------------------------------------
+# -- macro group (spec §15.2) ----------------------------------------------------
 
 
 def _macro(score: float, name: str = "crude", quality: Quality = "ok") -> IndicatorResult:

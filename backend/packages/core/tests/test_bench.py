@@ -1,4 +1,4 @@
-"""The benchmark's own parts (spec §13.6): the recording it copies, the counters it reads,
+"""The benchmark's own parts (spec §12.6): the recording it copies, the counters it reads,
 its table and its pass rule. The runs themselves are `make bench`."""
 
 from __future__ import annotations

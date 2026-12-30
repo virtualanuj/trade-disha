@@ -1,4 +1,4 @@
-"""The books' daily backup (spec §9.3).
+"""The books' daily backup (spec §8.3).
 
 A copy of the books' file, taken with SQLite's own backup on a reader's connection, so the
 app keeps writing beside it and the copy is the books as they stood at one moment. It is

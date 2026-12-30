@@ -18,7 +18,7 @@ import { TradeLog } from '../TradeLog/TradeLog'
 /*
  * The Trade page's live pieces, each reading the trades and the bank itself, as the
  * dashboard's do (`TradeLive/TradeLive.tsx`). They are in the page's file, which is fetched
- * apart from the dashboard (spec §13.4).
+ * apart from the dashboard (spec §12.4).
  */
 
 /** The paper bank with the open trades' live P&L, on top of the Trade page. */

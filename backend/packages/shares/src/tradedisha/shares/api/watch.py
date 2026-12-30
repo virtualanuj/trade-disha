@@ -1,4 +1,4 @@
-"""One share for the page that shows it (spec §32.3), on a socket of its own: every move of
+"""One share for the page that shows it (spec §27.3), on a socket of its own: every move of
 its price and book, where the main socket sends the list once a second.
 
 The first frames are the share as it stands (`share`) and its minutes so far (`share_day`);
@@ -44,7 +44,7 @@ class _Sender:
         self.ws, self.state, self.part, self.share = ws, state, part, share
         self.key = share.instrument_key
         self._since = 0  # the minute the page has bars up to
-        # The chart's lines at the closed minutes (spec §32.7), worked out again only when a
+        # The chart's lines at the closed minutes (spec §27.7), worked out again only when a
         # minute closes or the parameters change, not at every tick.
         self._lines: list[ChartPoint] = []
         self._lined: tuple[int, int, int, int] | None = None

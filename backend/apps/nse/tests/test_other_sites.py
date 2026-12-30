@@ -1,4 +1,4 @@
-"""Another website's page gets nothing from the app, with the sign-in off too (spec §10.7)."""
+"""Another website's page gets nothing from the app, with the sign-in off too (spec §9.7)."""
 
 from __future__ import annotations
 

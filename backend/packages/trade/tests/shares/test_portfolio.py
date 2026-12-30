@@ -1,4 +1,4 @@
-"""The portfolio's evenings as the share book writes them (spec §8.18)."""
+"""The portfolio's evenings as the share book writes them (spec §30.7)."""
 
 from __future__ import annotations
 

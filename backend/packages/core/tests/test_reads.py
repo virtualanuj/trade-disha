@@ -1,4 +1,4 @@
-"""Every test that reads the repository's files as text is known to `make test` (spec §29),
+"""Every test that reads the repository's files as text is known to `make test` (spec §32),
 which testmon alone would not run when such a file changes."""
 
 from __future__ import annotations

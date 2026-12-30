@@ -9,9 +9,8 @@ orders are always placed by the trader in their broker's app: TradeDisha never p
 
 ## What it does
 
-The requirements are in [docs/intent.md](docs/intent.md), with enhancements not yet merged
-into it in [docs/enhancements.md](docs/enhancements.md); how it was built, milestone by
-milestone, is in [docs/plan.md](docs/plan.md).
+The requirements are in [docs/intent.md](docs/intent.md), the design in
+[docs/spec.md](docs/spec.md) and the implementation plan in [docs/plan.md](docs/plan.md).
 
 It comes as four apps from one code base, each with its own page ("The apps" below):
 
@@ -31,7 +30,7 @@ that read it. What follows is the full app.
   - NSE: NIFTY's spot, future and option chain around ATM, India VIX, the sector indices,
     SENSEX as a rate, GIFT Nifty for the opening gap, and the day before's FII and DII figures.
     From 09:00 the price cards show the pre-open's expected open and its gap.
-  - NSE shares: every F&O stock (218 today) and any other share you put on a watchlist (as many
+  - NSE shares: every F&O stock and any other share you put on a watchlist (as many
     watchlists as you like), with live prices, the day's
     circuit limits, the five best buyers and sellers, and a chart by the minute or by the day with
     its average price, moving averages and the day before's high, low and close. The
@@ -41,7 +40,7 @@ that read it. What follows is the full app.
   - MCX: the near-month futures of GOLD, SILVER and their minis (GOLDM, SILVERM), and the
     options on GOLD and SILVER. The world spot prices come from cTrader and the world futures
     from Coinbase.
-  - The currency futures and crude behind the macro evidence, and headlines for the heaviest
+  - The USD/INR future and crude behind the macro evidence, and headlines for the heaviest
     index stocks.
   - Ticks are recorded and can be replayed. Starting after the open backfills the day, and
     the minutes an outage missed are fetched once the feed is back; no signal fires on
@@ -58,9 +57,9 @@ that read it. What follows is the full app.
 - **Signals:** which ATM call or put to buy on NIFTY, or whether to buy or sell a metal's
   future, with entry, target and stop, shown as fired and live while it waits.
   - The levels are on the exchange's tick. The stop is sized from the 1-minute ATR and the
-    target is a multiple of it; on expiry day they are index points.
+    target is a multiple of it; on NIFTY's expiry day they are index points.
   - A signal fires with the bias inside a range you set for each market: a threshold, and an
-    optional ceiling. What the ceiling holds back is recorded and scored, never offered.
+    optional ceiling. What the ceiling holds back is recorded, never offered.
   - Every index signal is scored by what its option did next, and an order-flow trigger runs
     in shadow beside the minute-close rule. Bullion signals pause around hand-listed US data
     releases.
@@ -78,7 +77,7 @@ that read it. What follows is the full app.
   - While open, its target and stop can be changed, and it carries a hint with its reason:
     Book profit, Cut loss or Hold. Hints are advice only, and every change is kept.
 - **Paper trading shares:** bought and sold by hand from the open share, for delivery or intraday,
-  at the market or at a limit. There are no signals for shares yet.
+  at the market or at a limit. Shares have no signals.
   - An order trades only with the five best prices shown, so a large one can fill in parts, and one
     at a circuit limit waits. A waiting order can be changed or withdrawn, and lapses with the day.
   - An order can be placed at any hour. At night it waits for the next day's opening auction, and the
@@ -94,8 +93,8 @@ that read it. What follows is the full app.
     The tax report lists a tax year's sales as intraday, short-term and long-term, with
     dividends, and saves them as a CSV; it works out no tax.
   - Intraday, a share can be sold first and bought back. The app buys it back at 15:20; one
-    nobody sells back, as at the upper circuit, goes to the exchange's auction at up to 20 % over
-    the price.
+    nobody sells back, as at the upper circuit, goes to the exchange's auction, taken at 20 % over
+    that day's close or the highest price since, whichever is more.
   - With margin funding (MTF) you pay a part of the price and borrow the rest at interest, for the
     shares on Upstox's list. The margin follows each day's closing price. If the bank cannot give what
     is missing within five trading days, or the loss gets too large, the shares are sold. A loan
@@ -151,8 +150,9 @@ that read it. What follows is the full app.
 - **App and updates:** Admin → App shows which app runs (its markets and connectors), its version,
   what the last five updates brought and the changelog. Where the app is set up for it, the Admin
   button is marked when GitHub has commits the app lacks, and the pane upgrades to them or rolls
-  back to the release before on a click, asking first while a market is open. The app keeps running
-  on what it had when an update does not build or start.
+  back to the release before on a click, asking first while a market is open. The app goes back
+  to what it had when an update does not build or start, unless that update had already changed the
+  database.
 - **Latency:** Admin → Latency shows how long a price takes from the app taking its tick in to
   the page painting it, per market: the three budgeted hops added up against 250 ms, then each hop
   with its samples, p50, p95, p99 and worst, and a bar against its budget, over the last minute or
@@ -169,34 +169,32 @@ that read it. What follows is the full app.
   terminal. Admin → Logs shows its warnings and errors with their tracebacks, searchable and
   by package, and the feed's gaps in words; "All apps" shows every app's in the home.
 
-What is still open (spec §31):
+What is still open (spec §34):
 
 - The order-flow trigger goes live only once enough live sessions of shadow scores show it is
   better, and the bullion weights are starting values to be tuned on recorded weeks.
 - The FII and DII votes, and the two options that bring time decay and the greeks into NIFTY's
   signals, start switched off until recorded days show they help.
-- Shares have not been watched through a live day yet: how fast their ticks fill the disk, the
-  auctions on Upstox's feed, and the charges beside a real contract note.
-- Running an app on a cloud server, or opening the Mac's from anywhere over Tailscale, is planned
-  ([docs/deploy.md](docs/deploy.md)) and not set up.
+- Shares are to be watched through live days: the auctions on Upstox's feed, a company event on a
+  share held, and the charges beside a real contract note.
+- Running an app on a cloud server, or opening the Mac's from anywhere over Tailscale, is written
+  down ([docs/deploy.md](docs/deploy.md), Parts 3 and 4) and not yet tried.
 
 ## Documents
 
 | File | What it is |
 |---|---|
 | [docs/intent.md](docs/intent.md) | Requirements: purpose, scope, behaviour, qualities. No technical detail. |
-| [docs/plan.md](docs/plan.md) | Development plan and build history: the milestones, each ending in a runnable demo. |
-| [docs/spec.md](docs/spec.md) | Architecture and detailed design, in eight parts: the suite (packages, apps, bundles, configuration, time), core (paper trading and the share book included), the connectors, macro, NSE, bullion, quality (code standards, testing, security), and shares. Its section numbers are fixed; code cites them. |
+| [docs/spec.md](docs/spec.md) | Architecture and detailed design, in nine parts: the suite (packages, apps, bundles, configuration, time), core, the connectors, macro, NSE, bullion, shares, paper trading (the trades, the bank, share trading) and quality (code standards, testing, security). Code cites its section numbers. |
+| [docs/plan.md](docs/plan.md) | The implementation plan: the milestones, each ending in a runnable demo. |
 | [docs/signal.md](docs/signal.md) | How a signal is worked out, end to end: what the markets share, then Part A for NIFTY and Part B for gold and silver, with worked examples. |
-| [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time and then taken out (git keeps them); open questions and deferred ideas stay. |
-| [docs/developer.md](docs/developer.md) | A guided reading of the code: how the suite is put together (packages, apps, the module seam, connections), a signal from tick to screen, and checklists for adding a market or a connector. |
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents, and every table with the package that owns it. |
-| [docs/refactor.md](docs/refactor.md) | What a code change costs to test: how it was measured, what was found, and the rules that keep it low. |
-| [docs/deploy.md](docs/deploy.md) | Where the app can run: on your own machine, on a cloud server or on the Mac over Tailscale, always the same app (spec §2.4). The last two are plans, not set up. |
-| [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
-| [docs/signal_accuracy.md](docs/signal_accuracy.md) | Analysis: how the recorded signals turned out and what would improve them, NIFTY and MCX gold and silver apart, with the commands that rerun it. The base for the next analysis. |
-| [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
-| [CHANGELOG.md](CHANGELOG.md) | What changed for the user in each release. |
+| [docs/developer.md](docs/developer.md) | A guided reading of the code: how the suite is put together (packages, apps, the module seam, connections), a signal from tick to screen, and checklists for adding a market or a connector. |
+| [docs/deploy.md](docs/deploy.md) | Where the app can run, always the same app (spec §2.4): your own machine, a cloud server, the Mac over Tailscale (these two written, not yet tried), and the owner's live app with its releases (Part 5). |
+| [docs/research.md](docs/research.md) | Research and analysis, in four parts: how well each part of NIFTY's bias predicts; how the recorded signals turned out and what would improve them; what signals for ATM ±3 strikes would take; what a code change costs to test. |
+| [docs/enhancements.md](docs/enhancements.md) | Requests made after version 1, each with what was asked, what was decided and where it is built; what is still open; and the Deferred list of what is not built. |
+| [docs/future.md](docs/future.md) | Recommendations: possible bugs and improvements worth considering. |
+| [CHANGELOG.md](CHANGELOG.md) | What version 1 has, and what changes for the user after it. |
 
 ## Stack
 
@@ -226,36 +224,37 @@ named in the log at start.
 
 ### System requirements
 
-Measured on 18/12/2026 (`make bench`, spec §13.6) on an M3 Pro, the full, NSE and bullion apps
-replaying the same recorded market with one page open. **The figures are from before shares**,
-which no recording holds yet: on the synthetic feed 218 of them took the full app's CPU from 8 %
-to 17 % of a core (making up their prices included) and added 5 MB of memory. Memory is set by
-the start more than by the app chosen: it reads the instrument files, and a restart reads back
-recorded ticks.
+Measured on 28/12/2026 (`make bench`, spec §12.6) on an M3 Pro, the full, NSE and bullion apps
+replaying the same recorded market with one page open; the full app's container and live start on
+29/12/2026, the other two containers and bullion's live start on 18/12/2026. **The figures are
+without shares**, which that recording does not hold: on the synthetic feed 218 of them took the full
+app's CPU from 8 % to 17 % of a core (making up their prices included) and added 5 MB of memory.
+Memory is set by the start more than by the app chosen: it reads the instrument files, and a restart
+reads back recorded ticks.
 
 | | Full | NSE | Bullion |
 |---|---:|---:|---:|
-| CPU, % of one M3 Pro core | 5.8 | 3.2 | 2.7 |
-| Memory, settled | 134 MB | 140 MB | 95 MB |
-| Memory, peak at start (replay) | 354 MB | 326 MB | 348 MB |
-| Memory, peak at start (live feed) | to be measured | to be measured | 363 MB (restarted at 21:51) |
-| Smallest Linux container that ran it (replay) | 256 MB, 0.25 CPU | 256 MB, 0.25 CPU | 256 MB, 0.25 CPU |
-| Sent to one open page | 152 MB/h | 63 MB/h | 84 MB/h |
-| Database growth, a full session's ticks kept (estimate) | 740 MB/day | 330 MB/day | 425 MB/day |
+| CPU, % of one M3 Pro core | 6.3 | 3.7 | 3.3 |
+| Memory, settled | 204 MB | 154 MB | 105 MB |
+| Memory, peak at start (replay) | 375 MB | 341 MB | 366 MB |
+| Memory, peak at start (live feed) | 377 MB (started at 02:39) | to be measured | 363 MB (restarted at 21:51) |
+| Smallest Linux container that ran it (replay) | 384 MB, 0.25 CPU | 256 MB, 0.25 CPU | 256 MB, 0.25 CPU |
+| Sent to one open page | 178 MB/h | 82 MB/h | 95 MB/h |
+| Database growth in a full session (estimate), until the day is moved | 740 MB | 330 MB | 425 MB |
 
-**What to run it on** (provisional until the full and NSE apps are measured live):
+**What to run it on** (provisional until the full and NSE apps are measured in market hours):
 
 - **Any app, Mac or Linux server: 1 CPU and 1 GB of memory for the app.** That is
   over twice the live start's peak. The container's CPUs were the Mac's, and a cloud vCPU
   is usually slower, so 0.25 CPU is not a size to rent.
-- **Disk: 1 GB for the app, and the growth above** until old ticks are deleted (Admin →
-  Data). A month of sessions is about 16 GB for full without shares, 7 GB for NSE and 9 GB for
-  bullion. **Shares add far more**: every tick of every share is kept, about 1.7 GB a day or 35 GB a
-  month if they tick as often as NIFTY does. Watch the free space in the first weeks, and delete
-  old days of "Share ticks" as needed.
+- **Disk: 1 GB for the app, the day being recorded, and the days kept.** The day being recorded
+  takes the growth above, and the shares about 0.7 GB more. The next morning it is moved to day
+  files, about a tenth of the size: a whole day measured (28/12/2026) took 82 MB for 218 shares,
+  35 MB for NIFTY and 18 MB for MCX and the world's prices, so about 3 GB a month for the full
+  app. Old days are deleted in Admin → Storage.
 - Python 3.12 (uv installs it) and, to build a bundle, Node as above.
 
-To measure again: `make bench-fixture` once, then `make bench` (about 35 minutes),
+To measure again: `make bench-fixture` once, then `make bench` (four apps, about 11 minutes each),
 `make bench-docker`, and `make bench-attach` against the app running live.
 
 ### On a new machine
@@ -301,17 +300,22 @@ the backend:
 make start                 # then open http://127.0.0.1:8000
 ```
 
-To keep a live app apart from the folder you develop in, give it a home of its own and release
-commits to it ([docs/deploy.md](docs/deploy.md), Part 5):
-
-Development then takes a port of its own (`TRADEDISHA_BIND_PORT=8001` in the repository's `.env`),
-and code not yet committed runs with `make try`, `make dev` or `make start`; only a release needs a
-commit.
+To keep a live app apart from the folder you develop in, give it a home of its own
+(`~/apps/tradedisha` on a Mac) and release commits to it ([docs/deploy.md](docs/deploy.md),
+Part 5). Development then takes a port of its own (`TRADEDISHA_BIND_PORT=8001` in the
+repository's `.env`), and code not yet committed runs with `make try`, `make dev` or
+`make start`; only a release needs a commit.
 
 ```bash
-make release               # the last commit onto the live app; it restarts in seconds
-make rollback              # back to the release before
-make try DAY=2026-12-24    # a change from source on a recorded day, with nothing built
+make release               # the last commit onto the live app (COMMIT= another, APP= another app)
+make rollback              # back to the release before (TO=<release> a named one)
+make releases              # the releases, and which runs
+make live-app APP=nse      # the live app becomes another app, at the commit that runs
+make live-status           # what runs and what answers; live-logs, live-stop, live-start
+make live-install          # the app and its updater as launchd agents: from login on, after a crash
+make live-check            # what the updater does every 5 minutes, once, by hand
+make try                   # a change from source on the synthetic feed, in a throwaway home, page on :5174
+make try DAY=2026-12-24    # the same on a recorded day of the live app, with nothing built
 make try DAY=2026-12-28 FROM=11:00 BOOKS=1   # from 11:00 on, with your trades, bank and parameters
 make try LIVE=1            # beside the live app, on its prices (REPLAY_SHARES=0: a quicker start, no shares)
 ```
@@ -341,7 +345,8 @@ make user-reset NAME=...   # a new key for a lost phone; the old one ends
 make user-remove NAME=...  # ends their access at once
 ```
 
-Each draws a QR code to scan and asks for a code from the phone before it saves anything. For
+A new user or key is drawn as a QR code to scan, and nothing is saved until a code from the phone
+is typed. For
 someone else's phone, `QR=file.png NOCHECK=1` saves a picture to send and asks for no code; delete the
 picture afterwards, as whoever has it can sign in. On a server, the bundle's `dist/<app>/run.sh user add NAME`
 does the same. With the sign-in on and no user, the app does not start.
@@ -438,8 +443,8 @@ Things to know:
   `TRADEDISHA_HOME`, else `~/tradedisha` (its `.env`, `config/` and `data/`), copies
   in each default config file the home lacks, and serves on http://127.0.0.1:8000. To
   upgrade, replace the folder; the home keeps the data and your config edits. Machines
-  never share a database. Running one on a server is planned in
-  [docs/deploy.md](docs/deploy.md).
+  never share a database. Running one on a server is in
+  [docs/deploy.md](docs/deploy.md), Part 3 (written, not yet tried).
 
 The database is two files: the books (`TRADEDISHA_DB_PATH`: trades, the bank, signals,
 parameters, users, logins), which are small, and beside them `<name>.recorded.sqlite`, which
@@ -451,7 +456,7 @@ disk to survive this one.
 
 ```bash
 make backup                # back the books up now, the app running or not
-make split                 # once, the app stopped: divide a database made before there were two files
+make split                 # once, the app stopped: divide a database that is still one file
 make move-market-data      # the app stopped: move every day before today into day files
 ```
 
@@ -464,11 +469,11 @@ chart, a replay, the tools). A move that fails is tried again every 30 minutes; 
 button shows a number, and Admin → Ops says what to do (free space on a full disk, for one). `TRADEDISHA_MOVE_MARKET_DATA=false` keeps every day in SQLite. A
 copy of a database is its two files and that folder.
 
-A database made before the two files runs as it is, without backups, until `make split`
+A database that is still one file runs as it is, without backups, until `make split`
 divides it: that takes seconds, since the ticks are not rewritten.
 
 Deleting old ticks (Admin → Storage) gives the space back to the disk. A database file whose
-incremental vacuum is off (an older one) needs this once, with the app stopped:
+incremental vacuum is off needs this once, with the app stopped:
 
 ```bash
 make compact               # the database in .env; needs free disk about the size of the data kept
@@ -485,7 +490,7 @@ Set `TRADEDISHA_FEED_PROVIDER` in `.env`:
 |---|---|
 | `synthetic` (default) | Random-walk prices for NIFTY (spot, future and option chain), and for the MCX tabs (GOLD, GOLDM, SILVER, SILVERM, with the gold and silver options) and the macro contracts (USD/INR, crude) from made-up contracts, ticking regardless of market hours; `TRADEDISHA_SYNTHETIC_MCX=false` leaves those out. It also walks 20 F&O stocks (`TRADEDISHA_SYNTHETIC_SHARES`; 0 for none). With `TRADEDISHA_ENFORCE_SIGNAL_HOURS=true` each market ticks only in its own hours. Ticks are recorded to SQLite. `TRADEDISHA_SYNTHETIC_TREND_PER_TICK=0.02` adds an upward drift (in strike steps per spot tick) to exercise re-centring. |
 | `replay` | Replays a recorded day from SQLite, driving the app clock from tick timestamps. `TRADEDISHA_REPLAY_DATE=YYYY-MM-DD` picks the day (default: latest); `TRADEDISHA_REPLAY_SPEED=0` runs as fast as possible. `TRADEDISHA_REPLAY_DROP='["10:05:00-10:07:30"]'` withholds the ticks in those IST time ranges, to see how the app behaves through a feed outage. |
-| `upstox` | Live market data. Make an Analytics Token on Upstox's Developer Apps page (read-only, lasts a year), paste it in **Admin → Upstox**, press Test, then Save: there is no daily login. Or choose the daily login there: it needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`; press **Login** in the top bar once a day (it ends at 03:30 IST), and **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks (`APP=bullion` replays them without it). SENSEX is recorded with the NSE ticks, so a replay of a day recorded with it shows it. The macro ticks (currency futures, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Admin → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
+| `upstox` | Live market data. Make an Analytics Token on Upstox's Developer Apps page (read-only, lasts a year), paste it in **Admin → Upstox**, press Test, then Save: there is no daily login. Or choose the daily login there: it needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`; press **Login** in the top bar once a day (it ends at 03:30 IST), and **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks (`APP=bullion` replays them without it). SENSEX is recorded with the NSE ticks, so a replay of a day recorded with it shows it. The macro ticks (USD/INR, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Admin → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
 
 Trading holidays, NSE's and MCX's (which differ, and include evening-only days), are
 fetched from Upstox on the live feed and kept in the database. `config/nse/nse-holidays.txt`
@@ -500,7 +505,7 @@ signals can be seen at any hour. The intraday day ends as at a broker: for the i
 trades are squared off then, none opens after, and signals stop, so the last signal can still
 be taken. Signals start at 09:15 for the indices and at `bullion.first_signal_time` (09:00)
 while MCX is open. A carried trade is not squared off, and one can be opened until its contract
-stops trading (spec §8.1, §8.10). With hours enforced, a trade opens only while its market is live and
+stops trading (spec §28.1, §28.7). With hours enforced, a trade opens only while its market is live and
 before its square-off; one opened by hand, also before the signal cut-off. Set
 `TRADEDISHA_ENFORCE_SIGNAL_HOURS` to override either way.
 
@@ -518,8 +523,8 @@ on the right that shows the version in force, with three tabs:
   flip is saved at once as its own version.
 - **Versions**: the versions that changed this app's settings (Show all lists every one),
   the one in force marked; any other can be reverted to, as a new version. A revert
-  restores this app's markets, and the shared settings (news, hints, settlement,
-  charges, the shares' too, and the bank) only when you tick that box.
+  restores this app's markets, and the shared settings (news, the time days are moved, hints,
+  settlement, charges, the shares' too, and the bank) only when you tick that box.
 
 Each signal shows the config version it fired under; hover it for that version's values.
 
@@ -530,7 +535,7 @@ history. Each section's file (`config/core/params.toml`, the shared values;
 `config/trade/params.toml`, the trades' hints, settlement, charges and bank) only supplies it
 for a new database, and an app edits only its own sections.
 
-Every signal is scored by what its option did next (target first, stop first or neither
+Every NIFTY signal is scored by what its option did next (target first, stop first or neither
 within `outcome_horizon_minutes`), whether or not it was paper-traded; "Signals today"
 shows it. To judge a parameter change before using it, replay recorded days with a trial
 file and compare the scorecards:
@@ -539,32 +544,35 @@ file and compare the scorecards:
 cd backend
 uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite
 uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite --params /path/to/trial.toml
-uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite --days 2026-11-17 2026-11-18
+uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite --days 2026-12-23 2026-12-24
 ```
 
 `--days` picks the days to replay (default: every recorded day).
 
-The recorded database is opened read-only; each day is replayed in a scratch copy.
+The recorded database is opened read-only; each day is replayed in a scratch copy. The day's
+`instruments-<day>.json.gz` is read from the data folder of the settings in force, not from beside
+`--db`: for a live app's database, copy it into the repository's `data/` first, or the day is replayed
+on made-up contracts and shows no signals.
 
 To study the bias over days the app did not record, `nse:tools/research.py` pulls NIFTY's
 1-minute history from Upstox (with the app's login), replays it through the same pipeline,
 measures each factor's rank IC, fits weights and scores rules in net rupees per signal. See
-[docs/bias_research.md](docs/bias_research.md) for the commands and the month of
+[docs/research.md](docs/research.md), Part 1, for the commands and the month of
 16/11 to 16/12/2026. Its `signals` command reports how the recorded signals turned out, cut by
 bias, time of day, expiry and more, for NIFTY's options signals and for gold's and silver's futures
-signals: [docs/signal_accuracy.md](docs/signal_accuracy.md) has what it found and what it
+signals: [docs/research.md](docs/research.md), Part 2, has what it found and what it
 recommends.
 
-Two entry rules exist (`signal.entry_mode`): `minute_close`, the original, and `trigger`,
-which waits for live order flow to agree with a weaker bias and buys at the ask. The one
+Two entry rules exist (`signal.entry_mode`): `minute_close`, which fires at a minute's
+close on the entry threshold, and `trigger`, which waits for live order flow to agree with a weaker bias and buys at the ask. The one
 that is not live runs in shadow: its signals are listed greyed in "Signals today" and
 scored on their own scorecard row, but cannot be traded. Switch only when the shadow row
 has beaten the live one over several sessions.
 
 A signal fires only with the bias from the entry threshold up to an entry ceiling
 (`bias.entry_ceiling` for NIFTY, `bullion.entry_ceiling` for the metals; 1.0, the default, is no
-upper limit). Signals above the ceiling are listed greyed as "over limit", scored on a line of
-their own, and cannot be traded, so you can see whether the ceiling was right.
+upper limit). Signals above the ceiling are listed greyed as "over limit" and cannot be traded;
+NIFTY's are scored on a line of their own, so you can see whether the ceiling was right.
 
 ## Check
 
@@ -576,10 +584,10 @@ make gate APP=bullion      # one app gate: that app's packages alone in backend/
 ```
 
 `make test` picks the tests by what each one ran the last time and by what the changed files
-define; its first run is the whole suite. [docs/refactor.md](docs/refactor.md) says how, and
-what it saves.
+define; its first run is the whole suite. [docs/research.md](docs/research.md), Part 4, says
+how, and what it saves.
 
-`make check` always runs everything. A milestone is not done while it is red. The pre-commit
+`make check` always runs everything. A piece of work is not done while it is red. The pre-commit
 hook runs the lint, format and type gates (ruff, ruff format, mypy, ESLint, Prettier, tsc) on
 each commit, but not the tests, so run `make check` before calling something done.
 
@@ -589,18 +597,19 @@ each commit, but not the tests, so run `make check` before calling something don
 backend/packages/   core; the connectors upstox, ctrader and coinbase; the markets macro,
                     nse, shares and bullion; trade (paper trades, the share book and the bank);
                     testsupport. Each is src/tradedisha/<name>/ with tests/ beside it
-backend/apps/       full, nse, shares, bullion: one app declaration each (the full app's tests too)
+backend/apps/       full, nse, shares, bullion: one app declaration each, with the tests that start it
 frontend/src/       core/ (the page's frame), modules/<market>/, modules/trade/ (paper trades
                     and the bank), connectors/<name>/, apps/<app>.ts (what each app's page loads)
 config/             each package's files: core/ (params.toml, news-stocks.txt), nse/
                     (params.toml, nse-holidays.txt), shares/ (params.toml), macro/
                     (mcx-holidays.txt), bullion/ (params.toml, us-events.txt, the US releases
                     that pause bullion), trade/ (params.toml)
-docs/               intent, enhancements, spec, signal, plan, developer, data dictionary,
-                    deploy, refactor, bias research, signal accuracy, strike ladder
-                    analysis
-scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build),
-                    bench.Dockerfile (make bench-docker)
+docs/               intent, spec, plan, signal, data dictionary, developer, deploy, research,
+                    enhancements, future
+scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build and
+                    make start), try.sh (make try), bench.Dockerfile (make bench-docker)
+deploy/mac/         the live app on a Mac: live.sh (make release and its companions),
+                    updates.py (its updater), the launchd templates, move-home.sh
 data/, dist/        the database, logs and instrument cache; the built bundles (both ignored by git)
 ```
 

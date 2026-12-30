@@ -1,5 +1,5 @@
 """The shares' routes: the list, the search, adding and removing one, and a year of days
-(spec §32.3). Prices only: nothing here trades."""
+(spec §27.3). Prices only: nothing here trades."""
 
 from __future__ import annotations
 
@@ -227,7 +227,7 @@ def _listed_share(part: SharesMarket, symbol: str) -> Instrument:
 
 @router.get("/shares/{symbol}/news", response_model=list[HeadlineOut])
 async def news(symbol: str, state: State) -> list[HeadlineOut]:
-    """The share's headlines of the last days, newest first (spec §32.9). None in a replay."""
+    """The share's headlines of the last days, newest first (spec §27.9). None in a replay."""
     part = _part(state)
     share = _listed_share(part, symbol)
     try:
@@ -250,7 +250,7 @@ async def news(symbol: str, state: State) -> list[HeadlineOut]:
 
 @router.get("/shares/{symbol}/events", response_model=list[CompanyEventOut])
 async def events(symbol: str, state: State) -> list[CompanyEventOut]:
-    """The share's company events, past and to come, the latest first (spec §32.9). None in a
+    """The share's company events, past and to come, the latest first (spec §27.9). None in a
     replay."""
     part = _part(state)
     share = _listed_share(part, symbol)
@@ -274,7 +274,7 @@ async def events(symbol: str, state: State) -> list[CompanyEventOut]:
     ]
 
 
-# -- watchlists (spec §32.8). Under a path of their own: `/shares/{symbol}` would take them. --
+# -- watchlists (spec §27.8). Under a path of their own: `/shares/{symbol}` would take them. --
 
 
 def _changed(part: SharesMarket, change: Callable[[], object]) -> SharesOut:

@@ -20,7 +20,7 @@ import { ANALYTICS_HASH, BANK_HASH, SHARES_HASH, VIEW_TITLES } from './lib/views
 import { useTradeStore } from './store'
 import type { BankFrame, PaperTradeFrame, ShareBookFrame, TradeHello } from './types'
 
-/** the Trade page is a file of its own, fetched once the dashboard is up (spec §13.4) */
+/** the Trade page is a file of its own, fetched once the dashboard is up (spec §12.4) */
 const TradePage = later(() => import('./components/TradePage/TradePage').then((m) => m.TradePage))
 
 /** the Equity menu's panes, each a file of its own */

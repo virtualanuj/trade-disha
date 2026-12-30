@@ -8,7 +8,7 @@ const FIELD =
   'mt-1.5 w-full rounded-md border border-border bg-bg px-3 py-2 text-fg focus:border-accent focus:outline-none'
 const asName = (v: unknown) => (typeof v === 'string' ? v : '')
 
-/** A name and the code an authenticator app shows for it, once a day (spec §10.6). The name last
+/** A name and the code an authenticator app shows for it, once a day (spec §9.6). The name last
  * signed in with here is filled in, and the code is then the only thing to type. */
 export function SignIn() {
   useTheme() // the page's colours, as last chosen here

@@ -11,7 +11,7 @@ const PRODUCT_TEXT: Record<Product, { label: string; title: string }> = {
   CARRY: { label: 'Carry', title: 'Held overnight, until you close it or its contract ends' },
 }
 
-/** Intraday or Carry for a trade about to open (spec §8.10). */
+/** Intraday or Carry for a trade about to open (spec §28.7). */
 export function ProductChoice({
   value,
   onChange,

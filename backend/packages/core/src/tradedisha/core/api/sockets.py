@@ -1,4 +1,4 @@
-"""A socket of one page's own (spec §10.4): open while the page shows something the main
+"""A socket of one page's own (spec §9.4): open while the page shows something the main
 socket does not carry, such as the next expiry's chain or one share. The socket being open
 is the watch; its closing, for whatever reason, ends it."""
 

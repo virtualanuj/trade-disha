@@ -32,7 +32,7 @@ const STATE_TEXT: Partial<Record<ShareEventState, { label: string; title: string
   }
 
 /**
- * The company events on the shares held (spec §8.13): dividends, bonuses and splits, done by
+ * The company events on the shares held (spec §30.2): dividends, bonuses and splits, done by
  * themselves on their ex-date, and the ones the trader has to see to, which come first.
  */
 export function ShareEvents({

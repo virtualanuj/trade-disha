@@ -120,7 +120,7 @@ def test_live_ticks_carry_on_after_the_restored_minutes() -> None:
 
 
 def test_a_restore_reads_no_more_of_a_tick_than_the_columns_it_names() -> None:
-    """The start reads only `RESTORE_COLS` of each recorded tick (spec §13.3): a tick with
+    """The start reads only `RESTORE_COLS` of each recorded tick (spec §12.3): a tick with
     every other field left out restores what the whole tick does."""
     whole = [
         Tick(

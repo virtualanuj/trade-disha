@@ -98,7 +98,7 @@ interface Props {
 
 /**
  * The paper bank's statement, a view of the Trade page: every cash move with the
- * cash, the margin held, the money arriving and what is free after it (spec §8.9); newest first
+ * cash, the margin held, the money arriving and what is free after it (spec §29.1); newest first
  * unless the trader flips the order.
  */
 export function BankStatement({

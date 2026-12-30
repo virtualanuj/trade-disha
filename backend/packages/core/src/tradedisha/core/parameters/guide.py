@@ -39,17 +39,17 @@ WIN_UP = "a longer look-back: steadier, slower to notice a turn"
 WIN_DOWN = "a shorter look-back: quicker to react, more swayed by noise"
 
 CORE_GUIDE: dict[str, Guide] = {
-    # -- headlines (spec.md §12) ----------------------------------------------------------
+    # -- headlines (spec.md §11) ----------------------------------------------------------
     "news.poll_seconds": g(
         "headlines are fetched less often: fewer calls to Upstox, later news",
         "fresher headlines, more calls to Upstox",
-        f"{SPEC}12",
+        f"{SPEC}11",
     ),
-    # -- the recorded data (spec.md §9.4) ---------------------------------------------------
+    # -- the recorded data (spec.md §8.4) ---------------------------------------------------
     "storage.move_time": g(
         "the earlier days are moved later in the day",
         "the earlier days are moved earlier in the day",
-        f"{SPEC}9.4",
+        f"{SPEC}8.4",
     ),
 }
 

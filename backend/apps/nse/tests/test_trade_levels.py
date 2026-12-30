@@ -1,4 +1,4 @@
-"""The target and stop of an open trade, changed by the trader (spec §8): each change is
+"""The target and stop of an open trade, changed by the trader (spec §28): each change is
 recorded, and the next tick is judged on it."""
 
 from __future__ import annotations

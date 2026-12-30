@@ -13,7 +13,7 @@ export function riskReward(t: PaperTradeOut): { risk: number; reward: number } {
 }
 
 /** The money risked at the entry: from the fill to the stop the trade opened with, times its
- * quantity (spec §8.3). Moving the stop later does not change it; it is not positive for a
+ * quantity (spec §28.3). Moving the stop later does not change it; it is not positive for a
  * trade that filled at or past that stop. */
 export function riskTaken(t: PaperTradeOut): number {
   return side(t) * (t.entry_price - t.first_stop) * t.qty

@@ -1,4 +1,4 @@
-"""What `make test` runs for a change (spec §29): testmon follows the code a test runs, and
+"""What `make test` runs for a change (spec §32): testmon follows the code a test runs, and
 `testsupport:affected.py` adds the tests a change reaches in ways testmon cannot see."""
 
 from __future__ import annotations

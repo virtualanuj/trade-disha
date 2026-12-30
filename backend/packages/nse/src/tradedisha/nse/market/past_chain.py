@@ -1,4 +1,4 @@
-"""The closing chain of an expiry that has passed, to view (spec §18.5).
+"""The closing chain of an expiry that has passed, to view (spec §17.5).
 
 A past expiry shows its chain as its last day closed. The app's own recording of that day comes
 first; one that stopped before the close is made good from the broker's history of expired

@@ -1,4 +1,4 @@
-"""The exchange's opening and closing auctions (spec §8.16): what one came to, read off the feed,
+"""The exchange's opening and closing auctions (spec §30.5): what one came to, read off the feed,
 what paper orders get out of it, and what each session takes.
 
 An auction gathers orders for some minutes and then trades all it can at one price. While it

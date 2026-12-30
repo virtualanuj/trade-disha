@@ -1,4 +1,4 @@
-"""Until the day's disclaimer is accepted the server changes nothing (spec §10.5)."""
+"""Until the day's disclaimer is accepted the server changes nothing (spec §9.5)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
--- The people who may sign in (spec §10.6), used only while `sign_in` is on.
+-- The people who may sign in (spec §9.6), used only while `sign_in` is on.
 CREATE TABLE users (
     id           INTEGER PRIMARY KEY,
     name         TEXT    NOT NULL,

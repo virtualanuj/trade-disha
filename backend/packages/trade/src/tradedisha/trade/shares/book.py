@@ -1,4 +1,4 @@
-"""The paper orders and holdings of shares (spec §8.12).
+"""The paper orders and holdings of shares (spec §30.1).
 
 An order fills against the five levels the feed shows, at once or as they change, and lapses
 when its day ends. What it bought is kept as lots; holdings and positions are the open lots
@@ -10,14 +10,14 @@ What falls due at the end of a day (orders lapsing, intraday shares sold or deli
 worked out from what is stored, so a day the app missed is done at the next start, and doing it
 twice changes nothing.
 
-Intraday, shares may be sold first and bought back (spec §8.14). A share is held one way at a
+Intraday, shares may be sold first and bought back (spec §30.3). A share is held one way at a
 time: an order adds to what is there or closes it. What nobody sells back is bought in at the
 exchange's auction.
 
-Outside continuous trading (spec §8.16) an order waits: at night for its day, in an auction for
+Outside continuous trading (spec §30.5) an order waits: at night for its day, in an auction for
 the one price everyone gets, and after the close for others to trade at the closing price.
 
-Shares can also be bought with borrowed money and kept (spec §8.15); `loans.py` looks after what
+Shares can also be bought with borrowed money and kept (spec §30.4); `loans.py` looks after what
 is owed on them. Why an order is refused is in `refusals.py`, and what is held, at the prices now,
 in `positions.py`.
 """
@@ -135,7 +135,7 @@ class OrderQuote:
     needed: float | None  # what must be free in the bank
     available: float
     settles_on: str  # the day a delivery is in the account, ISO
-    phase: Phase  # the session it would go into (spec §8.16)
+    phase: Phase  # the session it would go into (spec §30.5)
     day: str  # and its day, ISO
     iep: float | None  # what the auction that is on would trade at now, and how many shares
     ieq: int | None
@@ -628,10 +628,10 @@ class ShareOrders:
     def _left_alone(self, order: Order, q: ShareQuote) -> bool:
         """Whether a sale of shares held overnight waits at this price, as their stop would:
         the share is in doubt, or the price is outside limits that are still yesterday's
-        (spec §8.13)."""
+        (spec §30.2)."""
         return not order.opens and order.product in KEPT and self._events.waits(order.symbol, q)
 
-    # -- the auctions and the last session (spec §8.16) -------------------------------------
+    # -- the auctions and the last session (spec §30.5) -------------------------------------
 
     def _run_sessions(self, now: int, key: str | None = None) -> bool:
         """Give the orders of a share (every share's without a `key`) what its auctions came to,
@@ -998,7 +998,7 @@ class ShareOrders:
     def _look_after(self, now: int) -> bool:
         """What falls due on the shares kept from day to day: interest, the evening's margin,
         company events, and the calls. The evening's closing price, and the portfolio's evening
-        (spec §8.18), are of the shares as they were before the next day's events. True:
+        (spec §30.7), are of the shares as they were before the next day's events. True:
         something changed."""
         did = self._loans.charge(now)
         did = self._loans.review(now, late=False) or did
@@ -1019,7 +1019,7 @@ class ShareOrders:
                 did = self._sell_for_margin(symbol, now, "live") or did
         return did
 
-    # -- the portfolio's performance (spec §8.18) -----------------------------------------------
+    # -- the portfolio's performance (spec §30.7) -----------------------------------------------
 
     def performance(self, first: str | None = None, last: str | None = None) -> Performance:
         """How the shares kept have done over the evenings from `first` to `last` (ISO),

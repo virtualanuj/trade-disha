@@ -41,7 +41,7 @@ const HEADS: readonly { by: PortfolioSort; label: string; title: string }[] = [
 ]
 
 /**
- * The portfolio (spec §8.17): every share kept from day to day in one table, at the price
+ * The portfolio (spec §30.6): every share kept from day to day in one table, at the price
  * now, with what each has made and how much of the whole it is. Display only: orders are
  * placed from the share itself, which a click on its symbol opens.
  */

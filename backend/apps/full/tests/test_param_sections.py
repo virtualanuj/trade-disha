@@ -151,7 +151,7 @@ def _targets(old: str) -> list[str]:
     return [f"nse.{old}"]
 
 
-# a flat cost per trade, which the trades' charges replaced (spec §8.8)
+# a flat cost per trade, which the trades' charges replaced (spec §29.2)
 GONE = ("paper.cost_per_trade", "bullion.cost_fixed_per_lot", "bullion.cost_pct_of_value")
 
 

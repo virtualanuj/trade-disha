@@ -169,7 +169,7 @@ describe('ShareList', () => {
     expect(section('All shares').getAllByRole('listitem')[0]).toHaveTextContent('−8.5%')
   })
 
-  describe('watchlists (spec §32.8)', () => {
+  describe('watchlists (spec §27.8)', () => {
     const SWING = { id: 7, name: 'Swing', symbols: ['TCS'] }
     const LONG = { id: 9, name: 'Long term', symbols: [] }
     const listed = (lists = [SWING, LONG]) => ({

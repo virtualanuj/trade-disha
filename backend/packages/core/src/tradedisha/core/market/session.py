@@ -190,7 +190,7 @@ class Session:
         self.modules: list[AppModule] = list(
             modules if modules is not None else _default_modules(settings)
         )
-        # opens each market's book of trades (§8); an app without the `trade` feature has none
+        # opens each market's book of trades (§28); an app without the `trade` feature has none
         self.trading: Trading = next(
             (t for m in self.modules if (t := m.trading(self)) is not None), NoTrades()
         )
@@ -385,7 +385,7 @@ class Session:
         )
 
     async def drop_feed(self) -> None:
-        """After a logout: close the exchange socket and wait for the next login (spec §14.1).
+        """After a logout: close the exchange socket and wait for the next login (spec §13.1).
 
         Everything else stays wired; with no ticks the feed reads as down (degraded mode,
         §4), and the provider reconnects by itself once a new token exists.
@@ -644,7 +644,7 @@ class Session:
         records nothing: its ticks are the recording. Nor is a tick a market keeps for the
         page alone."""
         t = st.tick
-        if self.is_side_market(t.key):  # each has its own candles (§23, §16.1, §32)
+        if self.is_side_market(t.key):  # each has its own candles (§22, §15.1, §27)
             self.prices.update(t)
             if self.settings.feed_provider != "replay":
                 if table_for(t.key) == "share_ticks":
@@ -702,7 +702,7 @@ class Session:
         """`_seed_chart` for some keys: a chart added after the start brings its own.
 
         Late in the day they are hundreds of thousands of ticks and seconds of work, so they
-        are read in a thread on a connection of its own while the app goes on (spec §13.3):
+        are read in a thread on a connection of its own while the app goes on (spec §12.3):
         the keys' live ticks wait meanwhile and follow, `chart_seeded` waits for the bars, and
         only what is recorded by now is read (`TickStore.mark`), so no tick counts twice. A
         database in memory has no second connection, and is read here and now."""
@@ -783,7 +783,7 @@ class Session:
 
     @functools.cached_property
     def tick_owners(self) -> TickOwners:
-        """Which markets need each recorded side-market key, per day (spec §9.2)."""
+        """Which markets need each recorded side-market key, per day (spec §8.2)."""
         return TickOwners(self._conn, self.markets_wanting)
 
     def markets_wanting(self, key: str) -> list[str]:

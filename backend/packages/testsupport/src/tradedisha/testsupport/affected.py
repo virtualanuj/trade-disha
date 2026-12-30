@@ -1,4 +1,4 @@
-"""The backend tests a change needs (spec §29.1): `make test`, or
+"""The backend tests a change needs (spec §32.1): `make test`, or
 `python -m tradedisha.testsupport.affected`.
 
 testmon knows which functions each test ran, and picks the tests of those that changed. This

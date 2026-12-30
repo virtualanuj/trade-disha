@@ -1,4 +1,4 @@
-"""An order for shares (spec §8.12), and what it is charged and keeps free in the bank."""
+"""An order for shares (spec §30.1), and what it is charged and keeps free in the bank."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ class Order:
     reserved: float = 0.0
     short: bool = False  # it sells shares short, or buys them back
     note: str | None = None  # why it lapsed, where that is not just the end of its day
-    entered: bool = True  # False: it waits for its day's opening auction (spec §8.16)
+    entered: bool = True  # False: it waits for its day's opening auction (spec §30.5)
     pledge: bool = False  # it carries the day's fee for pledging the share, or freeing it
 
     @property

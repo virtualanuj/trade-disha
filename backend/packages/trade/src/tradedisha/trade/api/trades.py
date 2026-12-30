@@ -59,9 +59,9 @@ class PaperTradeOut(BaseModel):
     target_price: float
     stop_price: float
     # the stop it opened with: the risk taken at the entry, which its result in R is measured
-    # against (spec §8.3), is from the fill to here whatever the stop is changed to
+    # against (spec §28.3), is from the fill to here whatever the stop is changed to
     first_stop: float
-    # the round trip's charges (spec §8.8): what it paid, or would if it closed now
+    # the round trip's charges (spec §29.2): what it paid, or would if it closed now
     cost: float
     charges: list[ChargeOut]  # line by line
     # what opening it cost, and its closing order's charges as a flat part and a % of the
@@ -80,18 +80,18 @@ class PaperTradeOut(BaseModel):
     gross: float | None
     net: float | None
     warning: str | None
-    blocked: float  # margin held in the paper bank while open; 0 for an option (§8.9)
+    blocked: float  # margin held in the paper bank while open; 0 for an option (§29.3)
     banked: bool
     # what its close brings into the bank later and the ISO day it arrives; None until it
     # closes, and for a trade from before the payments
     arriving: float | None = None
     arrives_on: str | None = None
-    # INTRADAY, or CARRY: held overnight (spec §8.10); the ISO day an open one ends at the
+    # INTRADAY, or CARRY: held overnight (spec §28.7); the ISO day an open one ends at the
     # latest; and when a margin call closes it unless money is added (epoch ms)
     product: Product = "INTRADAY"
     last_day: str | None = None
     call_due: int | None = None
-    # opened on its contract's expiry day, or the market's last trading day before it (spec §8.3)
+    # opened on its contract's expiry day, or the market's last trading day before it (spec §28.3)
     expiry_when: ExpiryWhen | None = None
     levels_edited: bool  # target or stop changed after it opened
     manual: bool = False  # opened by hand, with no signal
@@ -157,14 +157,14 @@ class ArrivalOut(BaseModel):
 
 
 class MarginCallOut(BaseModel):
-    """The bank does not cover the futures held overnight (spec §8.10)."""
+    """The bank does not cover the futures held overnight (spec §28.7)."""
 
     short: float  # what to add, or free, to clear it
     due: int  # epoch ms: from then on futures are closed until it is covered
 
 
 class BankOut(BaseModel):
-    """The paper bank (spec §8.5, §8.9, §8.12): the cash in it, the margin open trades hold,
+    """The paper bank (spec §29.1, §29.3, §30.1): the cash in it, the margin open trades hold,
     what is on its way, and what is free."""
 
     opening_balance: float
@@ -178,7 +178,7 @@ class BankOut(BaseModel):
     available_options: float  # with what options were sold for, which buys options at once
     on_orders: float  # kept for the share orders still waiting
     shares_at_cost: float  # what the shares held were bought for, already out of `balance`
-    borrowed: float  # the broker's part of the shares bought with borrowed money (§8.15)
+    borrowed: float  # the broker's part of the shares bought with borrowed money (§30.4)
     arriving: float
     arrivals: list[ArrivalOut]  # `arriving` by day, soonest first
     open_trades: int
@@ -205,7 +205,7 @@ class StatementRowOut(BaseModel):
     direction: str | None
     strike: float | None
     trading_symbol: str | None
-    order_id: str | None = None  # a share order's row (spec §8.12), and its shares
+    order_id: str | None = None  # a share order's row (spec §30.1), and its shares
     qty: int | None = None
     # a cash move, or a trade of one of this app's markets; False: another app's market's
     # trade, a plain ledger row without its detail (one account per database)
@@ -213,13 +213,13 @@ class StatementRowOut(BaseModel):
 
 
 class BankStatementOut(BaseModel):
-    """Every cash move in the paper bank, oldest first, with the figures after it (§8.5)."""
+    """Every cash move in the paper bank, oldest first, with the figures after it (§29.1)."""
 
     rows: list[StatementRowOut]
 
 
 class DayCashOut(BaseModel):
-    """What one day did to the bank's cash (§8.11)."""
+    """What one day did to the bank's cash (§28.8)."""
 
     start: float
     paid_in: float
@@ -229,13 +229,13 @@ class DayCashOut(BaseModel):
 
 
 class TradeDayOut(BaseModel):
-    """One day's trades and cash, for every market (§8.11)."""
+    """One day's trades and cash, for every market (§28.8)."""
 
     day: date
     today: bool  # the market clock's day: its open trades carry their live P&L
     trades: list[PaperTradeOut]  # held at any time that day, newest first
-    shares: list[ShareLotOut]  # sold that day, newest first (§8.12)
-    share_events: list[ShareEventOut]  # done that day, by ex-date (§8.13)
+    shares: list[ShareLotOut]  # sold that day, newest first (§30.1)
+    share_events: list[ShareEventOut]  # done that day, by ex-date (§30.2)
     cash: DayCashOut
 
 
@@ -259,7 +259,7 @@ class HintChangeOut(BaseModel):
 
 
 class MarkOut(BaseModel):
-    """One evening's settlement of a future held overnight (spec §8.10)."""
+    """One evening's settlement of a future held overnight (spec §28.7)."""
 
     day: str  # the trading day, ISO
     ts: int
@@ -522,7 +522,7 @@ async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperT
 
 @router.patch("/paper-trades/{trade_id}/product", response_model=PaperTradeOut)
 async def set_product(trade_id: str, body: ProductRequest, state: State) -> PaperTradeOut:
-    """Switch an open trade between intraday and carried overnight (spec §8.10)."""
+    """Switch an open trade between intraday and carried overnight (spec §28.7)."""
     try:
         known = PaperTradeStore(state.conn).get(trade_id)
         if known is None:

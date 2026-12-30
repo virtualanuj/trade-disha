@@ -1,4 +1,4 @@
-"""Which shares a sale takes, and what buying and selling do to the bank (spec §8.12)."""
+"""Which shares a sale takes, and what buying and selling do to the bank (spec §30.1)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""What the data folder holds, each file counted once (spec §9.5)."""
+"""What the data folder holds, each file counted once (spec §8.5)."""
 
 from pathlib import Path
 

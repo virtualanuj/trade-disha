@@ -39,7 +39,7 @@ export interface NseStore {
 }
 
 /** the store with `slice` as `map`; the store itself, so nobody is woken, when it is the same.
- * A frame resends what did not move: a row keeps its object until it does (spec §13.4) */
+ * A frame resends what did not move: a row keeps its object until it does (spec §12.4) */
 function kept<K extends 'prices' | 'chains' | 'flow' | 'stats'>(
   s: NseStore,
   slice: K,

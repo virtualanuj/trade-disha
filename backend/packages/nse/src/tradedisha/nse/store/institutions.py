@@ -1,4 +1,4 @@
-"""FII and DII figures, one row per day, investor and segment (spec §19.6)."""
+"""FII and DII figures, one row per day, investor and segment (spec §18.6)."""
 
 from __future__ import annotations
 

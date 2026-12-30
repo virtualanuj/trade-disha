@@ -1,5 +1,5 @@
 """Every share listed on NSE, which of them have futures and options, and the search that
-finds one to add (spec §32.1). Pure: over instruments the exchange connection has read."""
+finds one to add (spec §27.1). Pure: over instruments the exchange connection has read."""
 
 from __future__ import annotations
 

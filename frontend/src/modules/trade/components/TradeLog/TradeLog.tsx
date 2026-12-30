@@ -565,7 +565,7 @@ function DetailBody({
   )
 }
 
-/** A future held overnight: what each evening paid in or took out (spec §8.10). */
+/** A future held overnight: what each evening paid in or took out (spec §28.7). */
 function Evenings({ marks }: { marks: MarkOut[] }) {
   return (
     <div data-testid="evenings">

@@ -37,7 +37,7 @@ make try        # see a change in the browser: the app from source in a throwawa
                 # leaves the shares (and the Equity tab) out of a replay. Ctrl-C removes the home
                 # (uncommitted code runs with try, dev and start; only a release needs a commit)
 make release    # put HEAD on the owner's live app (COMMIT=, APP= to change the app): built from the
-                # commit in a worktree, backed up, switched, restarted; rollback, releases,
+                # commit in a clone of its own, backed up, switched, restarted; rollback, releases,
                 # live-app APP=, live-status, live-logs, live-stop, live-start, live-check
                 # (deploy.md, Part 5); a pushed commit can also go live from Admin → App
 make start      # build the working folder's bundle (dist/<app>/) and run it on the .env's port, the repo as home
@@ -45,24 +45,24 @@ make start APP=nse      # the NSE-only app; APP=shares, APP=bullion the other le
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
 make start APP=nse,shares   # apps in a list run as one (spec §2.2); full is never in a list
 make build APP=bullion  # the bundle alone: wheels, page, config, pinned pyproject, run.sh
-make accept     # accept the day's disclaimer without the page (YES=1: without asking; spec §10.5)
+make accept     # accept the day's disclaimer without the page (YES=1: without asking; spec §9.5)
 make user-new NAME=...  # a user for a server, before it is deployed: into deploy/home.env; user-add,
-                # user-list, user-reset, user-remove: this home's database (spec §10.6)
+                # user-list, user-reset, user-remove: this home's database (spec §9.6)
 make env-example        # regenerate .env.example from the settings models
-make test       # while working: only the tests the changes need, backend and page (spec §29.1)
+make test       # while working: only the tests the changes need, backend and page (spec §32.1)
 make check      # every gate: ruff check, ruff format --check, mypy, every test (in parallel), the
                 # app gates, then frontend check
 make gate APP=bullion   # one app gate: in backend/.venv-<app> (that app's packages only),
-                        # mypy, test collection, the smoke test and the page's bundle (spec §29)
-make bench      # what each app costs to run (spec §13.6): CPU, memory, disk, latency, on a
+                        # mypy, test collection, the smoke test and the page's bundle (spec §32)
+make bench      # what each app costs to run (spec §12.6): CPU, memory, disk, latency, on a
                 # recorded stretch; first make bench-fixture. bench-attach measures the app
                 # running on :8000 (reads only), bench-docker finds the smallest server
-make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
-make split      # one-off: divide a database from before the books and the recorded data were two
-                # files (stop the app first; spec §9.1)
-make backup     # back the books up now; the running app does it at its start and every hour (spec §9.3)
+make compact    # one-off: shrink a database an earlier build made (stop the app first)
+make split      # one-off: divide a one-file database into the books and the recorded data
+                # (stop the app first; spec §8.1)
+make backup     # back the books up now; the running app does it at its start and every hour (spec §8.3)
 make move-market-data   # move every day before today into day files (stop the app first; the running
-                # app moves each new day by itself; spec §9.4)
+                # app moves each new day by itself; spec §8.4)
 ```
 
 Individual gates and single tests:
@@ -120,12 +120,12 @@ with `testsupport:settings.py:FullSettings`, and a package's own tests its own m
   `share_ticks`, without the flag, and each takes the latest day from its own. Replay does not
   re-record ticks.
 - `upstox`: live feed; on Upstox's year-long Analytics Token (the default, saved in Admin →
-  Upstox, spec §14.4), or a daily login through the app, which needs the API key/secret. MCX hours
+  Upstox, spec §13.4), or a daily login through the app, which needs the API key/secret. MCX hours
   are `TRADEDISHA_MCX_OPEN` / `TRADEDISHA_MCX_CLOSE` (23:30, or 23:55 while the US is on
   standard time; changed by hand). Holidays of both exchanges are fetched from Upstox into
   `market_days`; a line in `config/nse/nse-holidays.txt` or
   `config/macro/mcx-holidays.txt` wins for its day (spec §4.1). US data releases that
-  pause bullion signals are hand-kept in `config/bullion/us-events.txt` (IST; spec §26).
+  pause bullion signals are hand-kept in `config/bullion/us-events.txt` (IST; spec §25).
 
 Live recordings are kept in a separate file (`TRADEDISHA_DB_PATH=data/live.sqlite`)
 because synthetic and live data use the same instrument keys. `data/` is gitignored.
@@ -134,7 +134,8 @@ because synthetic and live data use the same instrument keys. `data/` is gitigno
 `~/apps/tradedisha` (`.env` with the credentials, `config/`, `data/live.sqlite` and its day files,
 logs in `data/logs/`, its releases and the link to the one that runs). The repository's `.env` is a development one. Read the
 live home, never write to it: a tool that needs the recordings takes
-`--db ~/apps/tradedisha/data/live.sqlite`, and only `make release` and its companions change what
+`--db ~/apps/tradedisha/data/live.sqlite` (and finds a day's instrument file in the data folder of
+its own settings, not beside that file), and only `make release` and its companions change what
 runs. A restart while a market is open is the owner's decision.
 
 ## Backend architecture (`backend/packages/`)
@@ -236,13 +237,13 @@ and the MCX gold and silver near futures (its own copy, so NIFTY's gold vote nev
 bullion tracker; the shared key is subscribed once), read by the macro group of both biases
 (`macro:indicators/votes.py`; the metals' `peer_metal` and `world_metal` are in
 `bullion:indicators/metals.py`). Spot gold and silver (`bullion:market/world.py:WorldTracker`,
-E65) come from cTrader's Open API on a socket of their own, the `spot_metals` connection
+spec §23.2) come from cTrader's Open API on a socket of their own, the `spot_metals` connection
 (`ctrader:connection.py`, `ctrader:feed/stream.py`; it can send only the messages in `SENDABLE`,
 never a trading one), published on the same tick bus as `CT|<symbol>` keys
 (`core:connections/sources.py:spot_key`), for the bullion `world_metal` vote; the credentials are entered
 in Admin → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
 `Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`) without
-a restart. The world's gold and silver futures (E98, spec §24.4) are a second `WorldTracker`
+a restart. The world's gold and silver futures (spec §23.4) are a second `WorldTracker`
 (`BullionMarket.futures`) on Coinbase's public quotes (`coinbase:connection.py`, no login), the
 `metal_futures` connection, as `CB|<contract>` keys; `BullionMarket.find_futures` picks the most
 traded contracts in the background after the start, and `world_metal` reads them only with
@@ -250,13 +251,13 @@ traded contracts in the background after the start, and `world_metal` reads them
 and `CB|` ticks on its one stream, so the world vote reads as it did live. Every `MCX_FO|` /
 `NCD_FO|` / `CT|` / `CB|` key is a side market (`Session.is_side_market`): never the index
 candles or liveness, recorded in `bullion_ticks`. So is every `NSE_EQ|` key (a share), recorded
-in `share_ticks` (`core:store/ticks.py:table_for`). (`US|` is too: the Alpaca US ETFs were
-removed in E66, but older recorded days still hold such ticks.) `nse:market/gift.py:GiftNifty` is
+in `share_ticks` (`core:store/ticks.py:table_for`). (`US|` is too: a recorded day may
+hold such ticks, and nothing reads them.) `nse:market/gift.py:GiftNifty` is
 not on the socket: Upstox has GIFT Nifty only as `GLOBAL_INDEX|SGX NIFTY`, refreshed every 120 s,
 so it is fetched over REST once NSE is open, stored per day in `gift_nifty` (replay and
 `nse:tools/score.py` read that row) and used only as NIFTY's opening-gap vote in the macro group.
 
-Headlines (spec §12) sit outside this pipeline: `core:market/news.py:NewsService` hangs on
+Headlines (spec §11) sit outside this pipeline: `core:market/news.py:NewsService` hangs on
 `AppState.news`, polls the exchange connection's headlines (Upstox's news API) while the
 login is valid, and publishes
 `NewsChanged` on the `EventBus`; `WsHub` sends a `news` frame. Display only, nothing stored,
@@ -303,30 +304,30 @@ Things that are easy to get wrong, by package.
   chain series (no api, feed or store module, no connector; the boundary test checks). The
   engines in its `engine/` folder orchestrate them and do the persistence. Each bias and signal is
   stored with its full evidence breakdown.
-- **Paper trades are behind a seam** (`core:engine/trading.py`, spec §8). A market opens its
+- **Paper trades are behind a seam** (`core:engine/trading.py`, spec §28). A market opens its
   book with `session.trading.open_book(BookSpec(...))` and calls it after its signals;
   `trade:module.py` gives the session its `Trading` (`NoTrades` without it). Core and the
   markets never import `trade`; its older tables stay in
   core's shipped migrations, and a new one goes in its own (`trade:store/migrations/`).
-  A trade is `INTRADAY` or `CARRY` (spec §8.10). `PaperTradeManager._settle_up` does what falls
+  A trade is `INTRADAY` or `CARRY` (spec §28.7). `PaperTradeManager._settle_up` does what falls
   due day by day, and start-up runs it for the days missed, so a new end-of-day step goes there
   and must do nothing the second time.
-- **Shares have a book of their own** (`trade:shares/`, spec §8.12), not `PaperTradeManager`: orders
+- **Shares have a book of their own** (`trade:shares/`, spec §30.1), not `PaperTradeManager`: orders
   that wait and fill in parts, and lots. The shares market opens it with
   `session.trading.open_share_book(ShareBookSpec(...))` (`core:engine/share_book.py`). Holdings and
   positions are the open lots added up, never stored, and each fill writes its order, lots and one
   `bank_moves` row in one transaction. `PaperBank` adds those moves to the trades'. Company events
-  (`trade:shares/events.py`, `share_events`, spec §8.13) change the lots on the ex-date; a share in
+  (`trade:shares/events.py`, `share_events`, spec §30.2) change the lots on the ex-date; a share in
   doubt sells nothing. Upstox lists a changed share's events under its new ISIN alone, and not
   always beforehand.
-- **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
+- **Schema.** Each package owns its tables (spec §8.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes
   its own packages' schemas, tools and tests get every installed one. A new table goes in a
   new numbered file of the package that owns it; never edit one that has shipped (the
-  `001_baseline.sql` files included). `PRAGMA user_version` stays at 18 (the retired legacy
-  chain's last), and an unversioned file at any other version is refused.
-- **Two files, one connection** (spec §9.1). The books (`db_path`: trades, the bank, signals,
+  `001_baseline.sql` files included). `PRAGMA user_version` stays at 18 (the last of the
+  numbering before each package had its own), and an unversioned file at any other version is refused.
+- **Two files, one connection** (spec §8.1). The books (`db_path`: trades, the bank, signals,
   parameters, users, logins) and, attached as `recorded`, `<name>.recorded.sqlite` (ticks,
   candles, chain and bias minutes, feed events, latency: each package's `Schema.recorded`). A
   query names a table plainly; a PRAGMA of one file names it (`schema_of`). Never write to both
@@ -334,8 +335,8 @@ Things that are easy to get wrong, by package.
   (use `connect`, or `read_only` for a reader), and remove or list databases with
   `database_files` / `is_books`. A copy of the live database is both files and its day files. A file from before
   the two runs as it is until `make split`. Only the books are backed up (`core:store/backup.py`,
-  spec §9.3; off in the tests' settings).
-- **Earlier days are in day files** (spec §9.4): a finished day of `ticks`, `bullion_ticks`,
+  spec §8.3; off in the tests' settings).
+- **Earlier days are in day files** (spec §8.4): a finished day of `ticks`, `bullion_ticks`,
   `share_ticks` and `bias_minutes` is moved out of SQLite into `<name>.days/<table>/<day>.parquet`
   beside the database, read through DuckDB (`core:store/day_files.py`). Read these tables through
   `TickStore`, `BiasStore` or `stored_rows`, never with SQL of your own: it would see only the days
@@ -349,12 +350,12 @@ Things that are easy to get wrong, by package.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
   Several statements that belong together go in `core:store/db.py:transaction`, never
   `with conn:` (in autocommit mode it opens nothing and commits an enclosing transaction).
-- **Write, then adopt** (spec §28): a change is written to the database first and put in memory
+- **Write, then adopt** (spec §31): a change is written to the database first and put in memory
   and on the page after, so a write that fails leaves them agreeing (`PaperTradeManager._save`;
   a share fill is written by `trade:shares/ledger.py`, which reads the database alone, and the
   book takes what it wrote after the commit).
   Raw ticks are pruned per **tick store** (`AppModule.tick_stores`, `core:store/owners.py`;
-  spec §9.2): a side-market key's owners are recorded per day in `tick_owners` from the
+  spec §8.2): a side-market key's owners are recorded per day in `tick_owners` from the
   hub (each part's `owners` names its hub owners; a new owner name goes there), and a row
   goes only when every owner's store has a `prune_marks` mark past its day.
 - **One app per home at a time.** The apps on a machine share its home's database, one
@@ -374,18 +375,18 @@ Things that are easy to get wrong, by package.
   request in the home's requests folder; the deployment's updater (`deploy/mac/updates.py`, `live.sh tick`) writes
   the one and acts on the other. Change the file's shape on both sides together
   (`core:tests/test_deploy_updates.py` reads the updater's file through the app's reader).
-- **The day's disclaimer** (`core:disclaimer.py`, spec §10.5). `create_app` puts
+- **The day's disclaimer** (`core:disclaimer.py`, spec §9.5). `create_app` puts
   `require_disclaimer` on every `/api` router: until it is accepted for the IST day (wall clock, in
   a replay too), anything but a GET answers 403. Never cache whether it is accepted, as
   `make accept` and the other apps write the row themselves. The `client` fixtures accept it; a test
   that starts its own app calls `testsupport:app.py:accept_disclaimer` before changing anything.
-- **Signing in** (`core:users.py`, spec §10.6) is off unless `sign_in` is set (a server). On,
+- **Signing in** (`core:users.py`, spec §9.6) is off unless `sign_in` is set (a server). On,
   `core:api/signed_in.py` closes every `/api` route and socket, so a new one is covered; one that must
   answer a stranger goes in `OPEN_PATHS` or a connector's `open_paths`, and in
   `apps/full/tests/test_closed_to_strangers.py`. Who is asking is `core:api/deps.py:SignedInUser`, None with
   the sign-in off; the disclaimer is per user, so a frame that says it goes to that user's pages
   only. `OwnSite`, in the same file, refuses other websites' pages in every app, signed in to or not
-  (spec §10.7). The app does not start on a `bind_host` other machines can reach with the sign-in
+  (spec §9.7). The app does not start on a `bind_host` other machines can reach with the sign-in
   off, unless `open_bind` says so (the benchmark's container). On the page every call to the API goes through `core/api/client.ts:send`, which finds a 401.
   Users are made on the command line alone. Tests: `testsupport:users.py`.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
@@ -401,12 +402,12 @@ Things that are easy to get wrong, by package.
   `gift`; bullion's `tracker`, `desk`, `world`; macro's `tracker`) are `None` until
   then, as are the session's `provider` and `hub`. `provider` is the hub's `exchange_feed` stream,
   read-only; a test that needs a connected feed calls `testsupport:app.py:connected(session)`.
-- **The day's chart bars are read in a thread** (spec §13.3): `Session.seed_chart` holds the
+- **The day's chart bars are read in a thread** (spec §12.3): `Session.seed_chart` holds the
   keys (`ChartBars.hold`), fills builders of their own on a read-only connection of its own and
   `release`s them on the loop. A thread never touches the shared connection or a live builder, and
   reads a few thousand ticks at a time (`TickStore.iter_key`). What a bias reads back at a start
   (the bullion book, the options) stays before the start goes on.
-- **A tick's work does not grow with the day** (spec §13.3). A closed chart bar's lines carry on
+- **A tick's work does not grow with the day** (spec §12.3). A closed chart bar's lines carry on
   from the bar before (`core:indicators/chart.py:LineRun`); change `overlay_series` and it
   together (a property test holds them equal). The clock keeps a day's hours and the bullion
   chains their keys until they change: nothing at every tick walks the day or builds a list anew.
@@ -428,7 +429,7 @@ Things that are easy to get wrong, by package.
 
 **Bullion:**
 
-- **Bullion has its own pipeline** (spec §23, §26). The MCX gold and silver futures come
+- **Bullion has its own pipeline** (spec §22, §25). The MCX gold and silver futures come
   from the same Upstox socket but must never reach the shared `CandleBuilder` (it drives
   the index bias engine) or the `ticks` table (MCX trades until 23:30 and would stretch
   replays); they go to `BullionTracker`'s own builder and `bullion_ticks`.
@@ -442,36 +443,36 @@ Things that are easy to get wrong, by package.
   and unit (`family`), and each contract's peer is the other metal's full future. A
   bullion signal's paper trade opens its own contract with that contract's lots.
 
-**Shares** (spec §32):
+**Shares** (spec §27):
 
 - **Traded by hand**: no bias and no signals; the market gives the share book each share's terms and
-  price (`ShareBookSpec`, spec §32.5). An order fills against the five levels, or at its own limit
+  price (`ShareBookSpec`, spec §27.5). An order fills against the five levels, or at its own limit
   when others trade past it; never at the last price.
 - The list is every F&O stock (the shares with a stock future in the day's NSE file) and those on
-  a watchlist (`share_watchlists`, spec §32.8; `share_picks` is read no more); all of it is
+  a watchlist (`share_watchlists`, spec §27.8; no code reads `share_picks`); all of it is
   streamed and recorded, the five book levels included (`Tick.depth`,
   packed into `share_ticks.depth`; the best bid and ask are read back from it).
 - **Two ways to the page.** The list's prices go once a second in the `shares` frame; the open
   share's every move goes on its own socket, `/ws/share/{symbol}` (`core:api/sockets.py`,
-  `core/api/ownSocket.ts`, spec §10.4). Never put per-tick share frames on `/ws`.
+  `core/api/ownSocket.ts`, spec §9.4). Never put per-tick share frames on `/ws`.
 - **A share's key is its ISIN** (`NSE_EQ|INE...`), which a split changes: find a kept share by its
   symbol when the key is gone. Funds (`INF`) are not shares and are left out.
-- **A short sale** (spec §8.14) is a lot with `short` set: its sale opens it, so `day`, `price` and
+- **A short sale** (spec §30.3) is a lot with `short` set: its sale opens it, so `day`, `price` and
   `order_id` are the sale's and the `sold_`/`sale_` fields the purchase's. Ask `Order.opens`, never
   `side`, whether an order opens or closes. One nobody sells back gets the product `AUCTION`, which
   only the book gives, and waits for `SharesMarket.ask_auctions`.
-- **Margin funding** (spec §8.15) is the product `MTF`: a kept lot with `borrowed` and a
+- **Margin funding** (spec §30.4) is the product `MTF`: a kept lot with `borrowed` and a
   `margin`. Use `lots.py:KEPT` for what is held from day to day (`DELIVERY` and `MTF`), never
   `DELIVERY` alone. `trade:shares/loans.py` does the interest, the evening's margin and the calls
   from `ShareOrders._look_after`, before company events for a closing price and after them for a
   late one.
-- **Sessions** (spec §8.16): ask `ShareDay.phase` (`core:engine/share_sessions.py`) what a share is
+- **Sessions** (spec §30.5): ask `ShareDay.phase` (`core:engine/share_sessions.py`) what a share is
   doing, never `in_session` alone: orders are placed at night for `order_day`, wait in the opening
   and closing auctions (`Order.entered` False until the opening one is over) and trade at the closing
   price until 16:00. While an auction gathers orders the last price is old and the morning's volume
   is only what would trade; `trade:shares/auctions.py:AuctionWatch` reads how it ended. The day's
   evening work is due at `ShareDay.over`, not at the close.
-- **The portfolio's evenings** (spec §8.18): `trade:shares/portfolio.py` writes one row of
+- **The portfolio's evenings** (spec §30.7): `trade:shares/portfolio.py` writes one row of
   `share_portfolio_days` a trading day from `ShareOrders._look_after`, before `events.due()`, and
   never twice. A lot changed by a split or bonus since is priced at the daily close alone
   (`ShareBookSpec.close`, which the broker restates), any other at the day's tick first.
@@ -482,7 +483,7 @@ Things that are easy to get wrong, by package.
 
 **Connectors:**
 
-- **Two Upstox logins** (`upstox:auth.py`, spec §14.4): the daily one and the Analytics
+- **Two Upstox logins** (`upstox:auth.py`, spec §13.4): the daily one and the Analytics
   Token. Read the token through `valid_token` / `AuthService.token`, which follow the choice,
   and never send Upstox's logout with the Analytics Token: it would end it for good.
 - **Upstox's quirks.** Its full quote returns the live price in `ohlc.close`, and an
@@ -498,7 +499,7 @@ Things that are easy to get wrong, by package.
 
 ## Frontend architecture (`frontend/src/`)
 
-- **Layout and boundaries** (spec §11.4): `core/` (the page's frame:
+- **Layout and boundaries** (spec §10.4): `core/` (the page's frame:
   `App.tsx`, the socket, client, core's store and shared components and lib),
   `modules/<market>/` (`nse`, `shares`, `bullion`, `macro`: each a `FrontendModule` in `module.ts`,
   its own store, types, components and test fixtures), `modules/trade/` (the feature: paper
@@ -523,12 +524,12 @@ Things that are easy to get wrong, by package.
   claiming the name, else NSE) and never call a module's hook in a loop. The list is
   filtered at run time by `health.modules` (`useModules()`), so a page against a backend
   running fewer markets shows only those.
-- **A module's menus** (spec §11.5): `FrontendModule.menus` puts entries in a menu on the top bar
+- **A module's menus** (spec §10.5): `FrontendModule.menus` puts entries in a menu on the top bar
   (`core/components/ModuleMenus/`), each a `later` drawer; the shares and `trade` share "Equity"
   (Watchlists; Portfolio, Performance and Tax report, with `needs: 'shares'`). A pane opens a
   share on its tab through `core/lib/showInMarket.ts` (`MarketContribution.show`), never by
   importing the shares module.
-- **Trades on the page** (spec §11.4): `modules/trade/module.ts` has a `TradingContribution`
+- **Trades on the page** (spec §10.4): `modules/trade/module.ts` has a `TradingContribution`
   (its page, the open trades panel, an overlay, `SignalActions` under a signal, `ShareActions`
   under a share, the ticket).
   Core and the markets reach it only through `useTrading()` / `useTicket()`, and must work when
@@ -546,8 +547,8 @@ Things that are easy to get wrong, by package.
   `share_book`) go to the module that declares them (`frameRoutes`). `pong` answers the client's ping. Live data is never
   polled.
 - Admin → Logs reads the server's log, one file per app, `data/logs/tradedisha-<app>.log`
-  (rotating JSON lines with `app` and `pkg`; the older `tradedisha.log` is the full app's
-  history; `core:logs.py`, set up by `create_app` only when it builds its own settings, so
+  (rotating JSON lines with `app` and `pkg`; a `tradedisha.log` beside it is read as the
+  full app's; `core:logs.py`, set up by `create_app` only when it builds its own settings, so
   tests leave logging alone; `testsupport:logs.py` sets it up and puts it back), and
   `feed_events` (`core:api/logs.py`; each row's `source` package and `app`, its kind
   declared by that package: `EventKind` in `core:store/feed_events.py`, on its `AppModule`
@@ -564,7 +565,7 @@ Things that are easy to get wrong, by package.
   `core/components/StorageDrawer/`): sizes from `/data/disk` (`core:store/disk_use.py`: each file in
   one line, so the lines add up to the total; a connector names the files it downloads in
   `ConnectorDeclaration.data_files`), tick counts from `/data/usage`.
-- **Frames are applied once per screen refresh** (spec §13.4): a socket puts each frame in a
+- **Frames are applied once per screen refresh** (spec §12.4): a socket puts each frame in a
   `FrameBatch` (`core/lib/frameBatch.ts`), applied in order at the next animation frame. In a
   test `FakeSocket.message` applies at once and `arrive` leaves the frame waiting. A store takes
   a frame through `keepSame` / `keptIn` (`core/lib/keep.ts`) so an unchanged row keeps its object
@@ -617,43 +618,48 @@ Things that are easy to get wrong, by package.
 
 ## Documents and how work is organised
 
-- `docs/intent.md` requirements, `docs/spec.md` design (section numbers are cited in code
-  comments), `docs/plan.md` milestones, `docs/signal.md` how a signal is worked out
-  (section 1 what the markets share, Part A NIFTY, Part B gold and silver),
-  `docs/developer.md` a guided reading of the code (section 0 how the suite is put
-  together, section 1 the signal from tick to screen, section 2 the checklists for adding
-  a market or a connector), `docs/dd.md` data dictionary (with each table's owning
-  package), `docs/enhancements.md` enhancements (the companion to intent.md),
-  `docs/bias_research.md` the research on NIFTY's factors, `docs/signal_accuracy.md` how the
-  recorded signals turned out and what to change (NIFTY and MCX apart; the base for the next
-  analysis, rerun with `nse:tools/research.py signals`), `docs/strike_ladder_analysis.md`
-  an analysis of ATM ±3 signals (not built), `docs/deploy.md` where the app can
-  run (enhancements 86 and 111; its Part 3, a cloud server, and Part 4, the Mac over Tailscale, are not
-  set up).
+- The documents describe **version 1**: `docs/intent.md` requirements, `docs/spec.md` design
+  (section numbers are cited in code comments), `docs/plan.md` the implementation plan. The guides:
+  `docs/signal.md` how a signal is worked out (section 1 what the markets share, Part A NIFTY,
+  Part B gold and silver), `docs/developer.md` a guided reading of the code (section 0 how the
+  suite is put together, section 1 the signal from tick to screen, section 2 the checklists for
+  adding a market or a connector), `docs/dd.md` data dictionary (with each table's owning
+  package), `docs/deploy.md` where the app can run (its Part 3, a cloud server, and Part 4, the Mac
+  over Tailscale, are written and not yet tried). `docs/research.md` holds the measurements behind
+  the design: NIFTY's factors (Part 1), how the recorded signals turned out and what to change
+  (Part 2; the base for the next analysis, rerun with `nse:tools/research.py signals`), the strike
+  ladder, not built (Part 3), and what a change costs to test (Part 4). `docs/enhancements.md`
+  takes the requests after version 1, and `docs/future.md` the builder's recommendations and
+  the defects found and not yet fixed.
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
-  request gets its own numbered item there: what was asked, what was decided (with the
-  owner, and the builder's calls) and where it is built. Do not edit intent.md for it.
-  From time to time the owner compacts by hand, merging the enhancements into intent.md
-  as if they had always been requirements and taking the merged items out of
+  request gets its own numbered item there (the numbers start at 1 after version 1): what was
+  asked, what was decided (with the owner, and the builder's calls) and where it is built. Do not
+  edit intent.md for it. From time to time the owner compacts by hand, merging the enhancements
+  into intent.md as if they had always been requirements and taking the merged items out of
   enhancements.md (git keeps them; the numbers carry on); until then intent.md plus
   enhancements.md together are the requirements. Only change intent.md when the owner
   asks for that.
-- spec.md describes the design as it is, as one design: no milestone tags, dates or
-  "added later" wording. It is in eight parts (the suite, core, connectors, macro, NSE,
-  bullion, quality, shares; spec §1 to §32), each section opening with the package that owns
-  it. Its section numbers stay fixed (code and the docs cite them, `spec §19.4`): a new
-  topic is a new subsection at the end of the section it belongs to, never a renumbering.
+- CHANGELOG.md describes version 1 for the user, and what changes after it goes under "Unreleased"
+  (Admin → App shows that section and the newest dated one, 8,000 characters of each). The git tags
+  carry on from `release-2.1.1`; those before mark steps in the building of version 1.
+- A defect or an improvement noticed along the way and not asked for goes in future.md; one that is
+  fixed or built is taken out of it.
+- intent.md, spec.md and the guides describe the app as it is, as one design: no milestone tags,
+  dates or "added later" wording. spec.md is in nine parts (the suite, core, connectors, macro,
+  NSE, bullion, shares, paper trading, quality; spec §1 to §34), each section opening with the
+  package that owns it. Its section numbers stay fixed (code and the docs cite them, `spec §18.4`):
+  a new topic is a new subsection at the end of the section it belongs to, never a renumbering.
   `core:tests/test_spec_citations.py` checks that every `§` in code, tests, the page and
-  the living docs names a heading of spec.md (or of signal.md, written `signal.md §…`).
-- A feature's design goes in spec.md, its milestone in plan.md and the request in enhancements.md.
-  Never make design or plan files of their own, such as a `superpowers` folder in `docs/`, even
-  when a skill says to.
+  the living docs names a heading of spec.md (or of signal.md, written `signal.md §…`). It does
+  not read SQL, TOML or the files in `config/`: check a citation there by hand.
+- A feature's design goes in spec.md, its milestone at the end of plan.md and the request in
+  enhancements.md. Never make design or plan files of their own, such as a `superpowers` folder in
+  `docs/`, even when a skill says to.
 - The `user-login` branch is a stand-alone proof of concept. Never merge it or plan around it, and
   never run it on a live database: it upgrades the file in a way `main` does not expect.
 - Work is done in milestones; each ends with a runnable demo, one commit
   (`Milestone N: ...`) and the README's "What it does" summary kept current. A behaviour
-  change is reflected in enhancements.md, spec and plan as well as the code; plan.md is
-  the build history.
+  change is reflected in enhancements.md, spec and plan as well as the code.
 - **Finishing a piece of work (the owner's rule):**
   1. Once the implementation is done and `make check` is green, stop and ask the owner
      whether to run an end-to-end test of it in the running app. Do not skip the
@@ -666,8 +672,7 @@ Things that are easy to get wrong, by package.
 - Trading logic (indicators, signal rules, paper-trade exits) is written test-first, with
   table-driven lifecycle tests and hypothesis property tests for score bounds.
 
-The original plan named some tools that were not adopted (plan.md "Stack" lists them).
-Trust `pyproject.toml` and `package.json`: there is no SQLAlchemy, numpy, orjson,
+For the stack, trust `pyproject.toml` and `package.json`: there is no SQLAlchemy, numpy, orjson,
 import-linter, TanStack Query, TanStack Virtual, Playwright test suite or OpenAPI type
 generation. Within a package the layering holds by convention: `api` depends on `engine` /
 `market`, which depend on `store`; between packages the boundary test enforces it (above).
@@ -675,7 +680,8 @@ generation. Within a package the layering holds by convention: `api` depends on 
 ## Code standards enforced by the gates
 
 - Comments say what the code does and why, in intent.md's and dd.md's words, and cite the spec
-  (`spec §8.5`), never an enhancement or milestone number: those are in plan.md and git.
+  (`spec §29.1`), never an enhancement or milestone number: those are in enhancements.md, plan.md
+  and git.
 
 - Python 3.12, ruff with a broad rule set including `ANN` (annotate everything), `T20`
   (no `print`), `DTZ` (no date or time without its zone) and `PL` with at most 8 arguments, line
@@ -687,12 +693,12 @@ generation. Within a package the layering holds by convention: `api` depends on 
   `--import-mode=importlib`, so a test folder has no `__init__.py` and test modules import
   only from `tradedisha.*`.
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
-- **A test lives in the lowest place that can run it** (spec §29.2): its package, then its market's
+- **A test lives in the lowest place that can run it** (spec §32.2): its package, then its market's
   lean app (`apps/<app>/tests`), and `apps/full/tests` only for two markets at once or the whole
   suite. A book of paper trades is tested in `trade` on signals made by hand
   (`testsupport:trade_book.py:BookHarness`); a market's tests keep what the trade takes from that
   market. The `client` and `settings` fixtures start the app whose folder the test is in.
-- `make test` (`testsupport:affected.py`, spec §29.1) picks tests by the code they run (testmon) and
+- `make test` (`testsupport:affected.py`, spec §32.1) picks tests by the code they run (testmon) and
   the definitions they import. A test that reads the repository's files as text goes in its
   `READS` table with what it reads (`core:tests/test_reads.py` checks). Never pass testmon
   `--tmnet`: it sends its record to a server.

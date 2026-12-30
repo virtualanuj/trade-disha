@@ -56,7 +56,7 @@ def test_the_default_lots_come_from_the_parameters() -> None:
 @pytest.mark.parametrize("day", [TODAY, EXPIRY_DAY])
 def test_the_last_signal_on_the_shipped_times_can_be_traded(day: date) -> None:
     """On the shipped times signals stop with the intraday day, at 15:25 as at a broker, on
-    an expiry day too: none is shown that cannot be taken intraday (spec §8.1)."""
+    an expiry day too: none is shown that cannot be taken intraday (spec §28.1)."""
     h = IndexPaperHarness(day=day)
     h.params = NseParams()
     h.now = at(15, 24, day=day)

@@ -17,7 +17,7 @@ export interface ShareLiveOut {
   day_low: number | null
 }
 
-/** What a share's year to yesterday says of it (spec §32.6). */
+/** What a share's year to yesterday says of it (spec §27.6). */
 export interface ShareYearOut {
   /** the 52-week high and low, before today */
   high: number
@@ -48,7 +48,7 @@ export interface ShareOut {
   year: ShareYearOut | null
 }
 
-/** One of the trader's watchlists (spec §32.8): its shares by symbol, in its order. */
+/** One of the trader's watchlists (spec §27.8): its shares by symbol, in its order. */
 export interface WatchlistOut {
   id: number
   name: string
@@ -96,14 +96,14 @@ export interface ShareDetailOut {
   tbq: number | null
   tsq: number | null
   /** while an auction is on: the price it would trade at now, how many shares, and what its price
-   * limits are reckoned from (spec §8.16) */
+   * limits are reckoned from (spec §30.5) */
   iep: number | null
   ieq: number | null
   ref_price: number | null
   /** best level first; empty before the first tick */
   depth: LevelOut[]
   bars: CandleOut[]
-  /** the chart's lines at the closed minutes among `bars` (spec §32.7) */
+  /** the chart's lines at the closed minutes among `bars` (spec §27.7) */
   lines: OverlayOut[]
 }
 
@@ -116,7 +116,7 @@ export interface ShareDayOut {
 }
 
 /** Something a company does to whoever holds its share the evening before `ex_day` (spec
- * §32.9). */
+ * §27.9). */
 export interface CompanyEventOut {
   kind: 'DIVIDEND' | 'BONUS' | 'SPLIT' | 'OTHER'
   /** ISO */

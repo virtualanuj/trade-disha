@@ -1,5 +1,5 @@
 """A pytest plugin (`-p tradedisha.testsupport.also`) that names tests to run whatever testmon
-leaves out, so one run takes testmon's choice and what `affected.py` adds (spec §29.1):
+leaves out, so one run takes testmon's choice and what `affected.py` adds (spec §32.1):
 `--also FILE` a whole test file, `--also-random FILE` only its property tests."""
 
 from __future__ import annotations

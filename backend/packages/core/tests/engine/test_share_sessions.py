@@ -1,4 +1,4 @@
-"""The sessions of a share's day (spec §8.16): which one a moment is in, and which day an order
+"""The sessions of a share's day (spec §30.5): which one a moment is in, and which day an order
 placed then is for."""
 
 from __future__ import annotations

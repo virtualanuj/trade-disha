@@ -13,7 +13,7 @@ def test_a_stored_version_without_a_bank_still_loads() -> None:
 
 
 def test_a_stored_version_with_the_shared_minutes_before_the_close_still_loads() -> None:
-    """Each market has its own now (spec §8.1); the one all shared is dropped."""
+    """Each market has its own now (spec §28.1); the one all shared is dropped."""
     stored = TradeParams().model_dump(mode="json")
     stored["settlement"]["square_off_before_close"] = 10
     assert TradeParams.model_validate(stored) == TradeParams()

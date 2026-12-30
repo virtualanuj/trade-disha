@@ -48,7 +48,7 @@ class SyntheticUniverse:
     is_open: Callable[[int], bool] | None = None  # ticks only while this is true; None: always
     # A share (its key as `fut_key`, `anchor` its previous close): its price step.
     tick_size: float | None = None
-    # A share's session at a moment (spec §8.16), in place of `is_open`; None: always trading.
+    # A share's session at a moment (spec §30.5), in place of `is_open`; None: always trading.
     session: Callable[[int], Phase] | None = None
 
     @classmethod

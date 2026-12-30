@@ -86,7 +86,7 @@ def test_call_and_put_at_the_same_strike_give_the_same_iv() -> None:
 @pytest.mark.parametrize("call", [True, False])
 @pytest.mark.parametrize("strike", [97.0, 100.0, 104.0])
 def test_the_greeks_are_the_slopes_of_the_price(strike: float, call: bool) -> None:
-    """Each against the price nudged by a little, in the feed's units (spec §19.2): per point
+    """Each against the price nudged by a little, in the feed's units (spec §18.2): per point
     of the underlying, per calendar day, per point of IV and per point of the rate."""
     f, vol, h = 100.0, 20.0, 1e-3
 

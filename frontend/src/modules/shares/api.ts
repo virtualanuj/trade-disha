@@ -22,7 +22,7 @@ export function removeShare(symbol: string): Promise<SharesOut> {
 
 const lists = (id?: number) => `/api/share-lists${id === undefined ? '' : `/${String(id)}`}`
 
-/* The watchlists (spec §32.8): each change answers with the list as it then is. A refusal
+/* The watchlists (spec §27.8): each change answers with the list as it then is. A refusal
  * throws `Refused` with the server's reason. */
 
 export function newWatchlist(name: string): Promise<SharesOut> {
@@ -61,7 +61,7 @@ export function fetchShareDays(symbol: string, signal?: AbortSignal): Promise<Sh
   return getJson<ShareDaysOut>(`${path(symbol)}/days`, signal)
 }
 
-/** the share's headlines of the last days, newest first (spec §32.9); a refusal throws
+/** the share's headlines of the last days, newest first (spec §27.9); a refusal throws
  * `Refused` with the server's reason */
 export function fetchShareNews(symbol: string, signal?: AbortSignal): Promise<HeadlineOut[]> {
   return getJson<HeadlineOut[]>(`${path(symbol)}/news`, signal)

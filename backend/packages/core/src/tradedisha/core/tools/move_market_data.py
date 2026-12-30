@@ -1,4 +1,4 @@
-"""Move earlier days' market data out of the database into day files (spec §9.4).
+"""Move earlier days' market data out of the database into day files (spec §8.4).
 
     uv run python -m tradedisha.core.tools.move_market_data             # the database in .env
     uv run python -m tradedisha.core.tools.move_market_data --db PATH

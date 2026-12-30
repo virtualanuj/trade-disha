@@ -1,4 +1,4 @@
-"""Premium-behaviour group: CE vs PE momentum, IV change, premium confirmation. Spec §20.3.
+"""Premium-behaviour group: CE vs PE momentum, IV change, premium confirmation. Spec §19.3.
 
 All three read the chain's per-minute history. The two that measure a premium's change follow
 one strike, the one at the money now, across the window: at the money moves with the spot, and

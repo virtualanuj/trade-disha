@@ -1,4 +1,4 @@
-"""Bullion's market part (spec §23, §26): GOLD, GOLDM, SILVER and SILVERM in the session.
+"""Bullion's market part (spec §22, §25): GOLD, GOLDM, SILVER and SILVERM in the session.
 
 The tracker and its own candle builder, the MCX options chains, the trading desk (bias,
 signals, paper trades on `mcx_clock`), the US data releases and the spot metals
@@ -127,9 +127,9 @@ class BullionMarket(MarketPart):
         self._clear()
 
     def _clear(self) -> None:
-        self.tracker: BullionTracker | None = None  # GOLD, GOLDM, SILVER, SILVERM (§23)
+        self.tracker: BullionTracker | None = None  # GOLD, GOLDM, SILVER, SILVERM (§22)
         self.gaps = self._new_watch()
-        self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§26)
+        self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§25)
         self.chains: BullionChains | None = None  # GOLD and SILVER's MCX options
         self.world: WorldTracker | None = None  # spot gold and silver, `spot_metals`
         self.futures: WorldTracker | None = None  # their world futures, `metal_futures`
@@ -182,7 +182,7 @@ class BullionMarket(MarketPart):
         self._clear()
 
     async def _load_live(self, today: date) -> BullionTracker | None:
-        """Gold and silver contracts, their start-of-day data and today's candles (§23.1)."""
+        """Gold and silver contracts, their start-of-day data and today's candles (§22.1)."""
         rest = self.session.rest()
         if rest is None:
             return None
@@ -230,7 +230,7 @@ class BullionMarket(MarketPart):
         keys = sorted(tracker.near_key(m) for m in tracker.contracts)
         store = self.session.bullion_tick_store
         # each contract through its own index, and only what the book and the split read:
-        # late in the day they are hundreds of thousands of ticks (spec §13.3)
+        # late in the day they are hundreds of thousands of ticks (spec §12.3)
         ticks = [t for key in keys for t in store.iter_key(day, key, cols=RESTORE_COLS)]
         max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
         restored = tracker.restore(ticks, before_ms=before_ms, max_gap_ms=max_gap_ms)
@@ -387,7 +387,7 @@ class BullionMarket(MarketPart):
             if add or remove:
                 queue(SubscriptionChange(change.index, add, remove))
 
-    # -- spot gold and silver, the `spot_metals` connection (spec §15.2) ---------
+    # -- spot gold and silver, the `spot_metals` connection (spec §14.2) ---------
 
     def _new_world(self) -> WorldTracker | None:
         """Named after where the prices come from: the spot connection, or in a replay
@@ -420,7 +420,7 @@ class BullionMarket(MarketPart):
                 s.chart.add(tracker.symbols[name], key, key, trend=self._trend, minute_frames=True)
         tracker.candles.on_close(s.chart.on_minute_close)
 
-    # -- the world's gold and silver futures, `metal_futures` (spec §24.4) --------
+    # -- the world's gold and silver futures, `metal_futures` (spec §23.4) --------
 
     def tasks(self) -> list[Coroutine[Any, Any, None]]:
         """Live: the futures' contracts are looked for once the feed runs, so a connection
@@ -675,7 +675,7 @@ class BullionMarket(MarketPart):
     # -- liveness ---------------------------------------------------------------------
 
     def status(self) -> tuple[BullionState, int | None] | None:
-        """MCX session state for the MCX tabs, and since when prices are stale (spec §23.2).
+        """MCX session state for the MCX tabs, and since when prices are stale (spec §22.2).
         Bullion signals and paper trades need it live (`live`). With hours not enforced
         (the synthetic feed, by default) MCX is open whenever its ticks are fresh, as the
         index feed's liveness never reads the hours. None without bullion."""

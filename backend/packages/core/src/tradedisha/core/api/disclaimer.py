@@ -1,4 +1,4 @@
-"""The day's disclaimer: what the page shows, and accepting it (spec §10.5)."""
+"""The day's disclaimer: what the page shows, and accepting it (spec §9.5)."""
 
 from __future__ import annotations
 

@@ -25,8 +25,8 @@ const HELD_AS: Record<ShareProduct, string> = {
 }
 
 /**
- * Under the open share: buy or sell it on paper, what is held of it or sold short (spec §8.14),
- * and its orders still waiting (spec §8.12). Everything held is on the Trade page's Shares view.
+ * Under the open share: buy or sell it on paper, what is held of it or sold short (spec §30.3),
+ * and its orders still waiting (spec §30.1). Everything held is on the Trade page's Shares view.
  */
 export function ShareActions({
   symbol,

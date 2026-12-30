@@ -1,4 +1,4 @@
-"""What a Python file defines beside its functions' code (spec §29.1): what testmon, which follows
+"""What a Python file defines beside its functions' code (spec §32.1): what testmon, which follows
 the code a test runs, does not see change."""
 
 from __future__ import annotations

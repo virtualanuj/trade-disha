@@ -23,7 +23,7 @@ import { ShareActions } from '../ShareActions/ShareActions'
 import { useOpenTrades, useSharesHeld } from './hooks'
 
 /** a trade's chart and the ticket are opened now and then: each is a file of its own, fetched
- * once the page is up (spec §13.4) */
+ * once the page is up (spec §12.4) */
 const TradeChart = later(() => import('../TradeChart/TradeChart').then((m) => m.TradeChart))
 const TradeTicket = later(() => import('../TradeTicket/TradeTicket').then((m) => m.TradeTicket))
 

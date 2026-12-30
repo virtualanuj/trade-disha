@@ -1,4 +1,4 @@
-"""GIFT Nifty's overnight snapshot (spec §19.5): when it is fetched, from which day, and how it
+"""GIFT Nifty's overnight snapshot (spec §18.5): when it is fetched, from which day, and how it
 is stored."""
 
 from __future__ import annotations

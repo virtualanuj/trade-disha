@@ -9,10 +9,10 @@ import type { ShareEventOut, ShareHistoryOut, ShareLotOut } from '../../types'
 import { Figure } from '../TradeSummary/TradeSummary'
 
 /**
- * The shares sold, on the Analytics tab as a group of their own (spec §8.11, §8.12): each
+ * The shares sold, on the Analytics tab as a group of their own (spec §28.8, §30.1): each
  * purchase sold, or short sale closed, counts once. The tab's dates apply, by the day sold; a share has no market,
  * exit or fill to filter by, so the group is left out while one of those is picked. What company
- * events made is a figure apart (spec §8.13).
+ * events made is a figure apart (spec §30.2).
  */
 export function ShareAnalytics({
   revision,

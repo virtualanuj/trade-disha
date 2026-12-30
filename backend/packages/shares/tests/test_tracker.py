@@ -1,4 +1,4 @@
-"""What a share's ticks add up to: its day, book and minutes (spec §32.2)."""
+"""What a share's ticks add up to: its day, book and minutes (spec §27.2)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""What an order meets in a share's book (spec §8.12): worked cases, and what must always hold."""
+"""What an order meets in a share's book (spec §30.1): worked cases, and what must always hold."""
 
 from __future__ import annotations
 

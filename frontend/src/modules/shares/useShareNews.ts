@@ -22,7 +22,7 @@ const WAITING: ShareNews = {
 
 const reason = (e: unknown): string => (e instanceof Error ? e.message : 'could not be fetched')
 
-/** The open share's headlines and company events (spec §32.9), asked for when the share
+/** The open share's headlines and company events (spec §27.9), asked for when the share
  * changes; each answers, or fails, by itself. */
 export function useShareNews(symbol: string | null): ShareNews {
   const [held, setHeld] = useState<ShareNews & { symbol: string | null }>({

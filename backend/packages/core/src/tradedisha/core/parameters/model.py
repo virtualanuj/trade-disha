@@ -43,7 +43,7 @@ def parse_time(v: object) -> object:
 
 
 class Trend(BaseModel):
-    """The price-trend group's votes on spot and futures candles (spec §20.1)."""
+    """The price-trend group's votes on spot and futures candles (spec §19.1)."""
 
     model_config = ConfigDict(extra="forbid")
     ema_fast: int = Field(
@@ -102,7 +102,7 @@ def drop_retired(data: object, names: tuple[str, ...]) -> object:
 
 
 class News(BaseModel):
-    """The Headlines panel (spec §12). Display only: nothing here shapes a signal."""
+    """The Headlines panel (spec §11). Display only: nothing here shapes a signal."""
 
     model_config = ConfigDict(extra="forbid")
     poll_seconds: int = Field(
@@ -124,7 +124,7 @@ def parse_optional_time(v: object) -> object:
 
 
 class Storage(BaseModel):
-    """Where the recorded market data is kept (spec §9.4). Nothing here shapes a signal."""
+    """Where the recorded market data is kept (spec §8.4). Nothing here shapes a signal."""
 
     model_config = ConfigDict(extra="forbid")
     move_time: time | None = Field(

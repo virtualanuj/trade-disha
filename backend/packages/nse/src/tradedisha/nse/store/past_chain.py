@@ -1,4 +1,4 @@
-"""The closing chain of a past expiry (spec §18.5): as the app recorded it (`chain_minutes`), or as
+"""The closing chain of a past expiry (spec §17.5): as the app recorded it (`chain_minutes`), or as
 fetched from the broker's history (`expiry_closes`)."""
 
 from __future__ import annotations

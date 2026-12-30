@@ -1,4 +1,4 @@
-"""Every market's latency hops side by side (spec §13): in the full app's figures, and in what the
+"""Every market's latency hops side by side (spec §12): in the full app's figures, and in what the
 browser posts."""
 
 from fastapi.testclient import TestClient

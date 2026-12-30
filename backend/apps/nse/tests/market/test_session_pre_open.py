@@ -1,4 +1,4 @@
-"""The price cards' pre-open and opening gap over a replayed morning (spec §19.7)."""
+"""The price cards' pre-open and opening gap over a replayed morning (spec §18.7)."""
 
 from dataclasses import asdict
 from datetime import date

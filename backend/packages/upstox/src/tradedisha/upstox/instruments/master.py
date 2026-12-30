@@ -1,4 +1,4 @@
-"""The real instrument master: Upstox's daily files of what is tradable (spec §17.1, §23.1).
+"""The real instrument master: Upstox's daily files of what is tradable (spec §16.1, §22.1).
 
 The file is public (no login). It is downloaded once per day into the data folder and kept,
 so a recorded session can later be replayed against the instruments of its own day.
@@ -194,7 +194,7 @@ def parse_instruments(
 def parse_commodities(
     records: Iterable[Mapping[str, Any]], names: Iterable[str]
 ) -> list[Instrument]:
-    """The MCX futures of each wanted commodity (spec §23.1)."""
+    """The MCX futures of each wanted commodity (spec §22.1)."""
     return parse_instruments(records, [futures("MCX_FO", names)])
 
 
@@ -208,7 +208,7 @@ def parse_commodity_options(
 def parse_currency_futures(
     records: Iterable[Mapping[str, Any]], names: Iterable[str]
 ) -> list[Instrument]:
-    """NSE monthly currency futures (`NCD_FO`) of each wanted pair, e.g. USDINR (§16.1)."""
+    """NSE monthly currency futures (`NCD_FO`) of each wanted pair, e.g. USDINR (§15.1)."""
     return parse_instruments(records, [futures("NCD_FO", names)])
 
 

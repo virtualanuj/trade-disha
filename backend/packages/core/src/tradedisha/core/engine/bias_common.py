@@ -83,7 +83,7 @@ _EVIDENCE = ("minute_ts", "bias", "breakdown_json")
 class BiasStore:
     """`bias_minutes`: one row per market and minute, shared by the index and bullion
     engines (a metal's name is its `idx`). A finished day's minutes are moved to a day file
-    (spec §9.4) and read from there; a minute of a moved day that is written again (a
+    (spec §8.4) and read from there; a minute of a moved day that is written again (a
     replay of it) is in SQLite until the next move, and is the one read."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:

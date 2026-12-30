@@ -11,6 +11,6 @@
 [news]                         # the Headlines panel; display only, never an input to a signal
 poll_seconds = 900             # seconds between asks to Upstox while logged in; applies at once
 
-[storage]                      # where the recorded market data is kept (spec §9.4)
+[storage]                      # where the recorded market data is kept (spec §8.4)
 # move_time = "08:00"          # when the days before today are moved to day files, IST; left
                                # out, the .env's TRADEDISHA_MOVE_MARKET_DATA_TIME is used

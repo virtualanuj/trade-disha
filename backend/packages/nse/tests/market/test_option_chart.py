@@ -1,4 +1,4 @@
-"""The charts of an expiry week's middle strikes (spec §18.4): what is fetched, once, and what
+"""The charts of an expiry week's middle strikes (spec §17.4): what is fetched, once, and what
 a view reads."""
 
 from __future__ import annotations

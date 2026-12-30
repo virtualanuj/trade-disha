@@ -1,4 +1,4 @@
-"""WebSocket push: `hello` snapshot on connect, then the frames of spec §10.2 (prices, chains,
+"""WebSocket push: `hello` snapshot on connect, then the frames of spec §9.2 (prices, chains,
 candles, bias, signals, trades, the bank, bullion, charts, health, parameters, headlines).
 
 Every frame carries t_src (exchange ts of the newest data in it), t_in (backend ingest of
@@ -244,7 +244,7 @@ class WsHub:
     def hello(self, disclaimer: DisclaimerOut) -> str:
         """The full snapshot a page gets on connecting, and every page on a new day's
         session; it replaces all the page's live state. Each market adds its keys. Only the
-        disclaimer is the page's own: each user accepts it for themselves (spec §10.5)."""
+        disclaimer is the page's own: each user accepts it for themselves (spec §9.5)."""
         s = self.state
         latest = [b for src in self.sources for b in src.latest_bias()]
         payload: dict[str, object] = {
@@ -316,7 +316,7 @@ class WsHub:
 
     def _push_disclaimer(self) -> None:
         """A new day, or an acceptance, wherever it was made: another tab, another app on the
-        database, the command line (spec §10.5). All show here as a changed state."""
+        database, the command line (spec §9.5). All show here as a changed state."""
         for now, pages in self._by_user():
             behind = [p for p in pages if p.disclaimer != now]
             if not behind:
@@ -417,7 +417,7 @@ class WsHub:
         if not bars or bars == self._last_forming:
             return
         self._last_forming = bars
-        # the newest bar's start: the frame is no fresher than that (latency, §11.1)
+        # the newest bar's start: the frame is no fresher than that (latency, §12.5)
         t_src = max(f.candle.minute_ts for f in forming)
         self.broadcast(self.frame("chart_forming", {"bars": bars}, t_src=t_src, t_in=None))
 

@@ -1,312 +1,202 @@
 # Deploy TradeDisha
 
-**Status (25/12/2026):** Parts 1 (E84) and 2 (E85) are built; Part 2 works with a real Analytics
-Token. Part 3 (E86, the open request in [enhancements.md](enhancements.md)) is planned, not
-built: none of its files or `make` commands exist yet. Reviewed on 20/12/2026 against the code
-and Oracle's, Upstox's and WebKit's own pages; what the review changed is listed at the end. Part 4
-(26/12/2026) is another option, this Mac over Tailscale: planned, not set up.
+Where the app can run, and how each way is set up and looked after.
 
-## The app and its deployment
-
-**The app is the same wherever it runs** (spec §2.4). A deployment sets the app's settings, may put a
-proxy or a tunnel in front of it, and starts, stops or replaces its bundle. It never edits the app, and
-the app never asks how it is deployed. So the types can be swapped, and a home folder can move from
-one to another.
-
-| | Local | Cloud server (Part 3) | Tailscale (Part 4) |
-|---|---|---|---|
-| App | the bundle | the same bundle | the same bundle |
-| Home | the repo, or any folder | `/srv/tradedisha` | as local |
-| In front of it | nothing | Caddy, for HTTPS | Tailscale, for HTTPS |
-| `TRADEDISHA_SIGN_IN` | off, or on | on | on |
-| `TRADEDISHA_UPSTOX_REDIRECT_URI`, for the daily login only | the default | the server's address | the Tailscale address, or the default to log in on the Mac |
-| Kept running by | the owner, or launchd (Part 5) | systemd | the owner, with `caffeinate` |
-| Status | in use | planned | planned |
-
-- **Local** needs nothing from this document: `make start`, or a bundle's `./run.sh`. The owner's
-  live app on this Mac has a home and releases of its own: Part 5.
-- The rest is alike for all of them: the app listens on `127.0.0.1`, its settings are in the home's
-  `.env`, and the markets' hours, parameters and data are the app's own business. On any other
-  address the app does not start without the sign-in (spec §10.7), so a proxy or a tunnel on the
-  same machine is how others reach it.
-- What is only a deployment's (Terraform, Caddy, systemd, Tailscale commands, `deploy.sh`) goes in
-  `deploy/` or `scripts/deploy.sh`, never in `backend/` or `frontend/`. A test checks that the app's
-  code names none of them.
-
-## Context
-
-The app runs only on the Mac today. The bundles (`scripts/build.sh`) were made portable for a
-cloud server, but the server part was parked on 18/12/2026 (plan.md, Milestone E77.10). It is
-now wanted on OCI, in `ap-mumbai-1`.
-
-**The owner's decisions (20/12/2026)**
-- The server runs the **full app by default**, and can run `nse` or `bullion` instead, one app
-  at a time. It has its own Upstox account. The Mac uses another Upstox account, on synthetic or
-  replay, and can also run any of the three.
-- The OCI account is a free one with Mumbai as its home region. The owner has a domain.
-- Everything is automated: Terraform for the cloud side, scripts for the server.
-- The page is behind **the app's own sign-in** (25/12/2026, E108). It replaces the one username and
-  password asked by Caddy (20/12), which replaced "no sign-in" (16/12). No social login.
-- **Admin gets a choice of Upstox login**: the daily login as today, or Upstox's Analytics
-  Token.
-- **The Mac's current parameters become the defaults** for every new install.
-
-**Since this plan was written (25/12/2026), to settle before Part 3 is built:**
-- There is a fourth app, `shares` (E103), and apps run together from a list (`nse,shares`). `full`
-  now has shares too. `make deploy` and `scripts/deploy.sh` below take `full`, `nse` or `bullion`
-  only.
-- **The data disk is too small for shares.** The README's estimate for their ticks is about 35 GB a
-  month, on top of the 16 GB of the rest of `full`. 100 GB would fill in about two months, so the
-  choice is a bigger disk, deleting old share ticks sooner, or a server without shares.
-- **The app signs people in itself** (E108, spec §10.6), with a name and an authenticator code. The
-  owner chose it in place of Caddy's password, so Caddy only does HTTPS. Part 3 below says it so.
-- Coinbase's market data is for the owner's own use. A page behind the owner's sign-in keeps to
-  that; one shown to others would not (enhancements.md, item 86).
-
-**Outcome:** `https://<domain>` opens the live app from anywhere after the sign-in, and
-`make deploy` ships a new version from the Mac.
-
-**Order of work:** Part 1 (defaults, small), Part 2 (Upstox login choice), Part 3 (the
-server). Each is its own enhancement and milestone: E84, E85, E86.
-
----
-
-## Part 1: the current parameters become the defaults (E84)
-
-**Built on 20/12/2026.** This is the app's, in every deployment.
-
-`config/<section>/params.toml` seeds every new database, so the values go there. The server and
-any new install then start with them. Existing databases don't change. These are the values in
-force in the Mac's `data/live.sqlite` (version 22) that differ from the files:
-
-| Section | Changes (file → new default) |
-|---|---|
-| core | `news.poll_seconds` 180 → 900 |
-| nse bias, weights | `entry_threshold` 0.50 → 0.65; `trend` 0.40 → 0.50; `oi` 0.35 → 0.30; `premium` 0.25 → 0.20 |
-| nse signal | `atr_period` 14 → 25; `target_pct` 30 → 20; `last_signal_time` 15:00 → 15:30; `last_signal_time_expiry` 13:00 → 15:30 |
-| nse other | `supertrend_period` 10 → 20; `iv_change` factor on → off; `square_off_time` 15:15 → 15:45; `chain.strike_window` 10 → 8 (not read by the app) |
-| bullion | `atr_period` 14 → 25; `supertrend_period` 10 → 20; `target_pct` 0.4 → 1.0; `stop_pct` 0.2 → 1.0; `signal_ttl_seconds` 300 → 120; `eval_offset_seconds` 20 → 10 |
-| bullion times | `first_signal_time` 09:15 → 09:00; `last_signal_time` 22:45 → 23:55; `square_off_time` 23:00 → 23:58 |
-
-- **Not carried:** the old flat costs and BANKNIFTY's values, which the app no longer has (it drops
-  both when it reads a saved version). The
-  charges and settlement settings (E82) already matched.
-- **Late signals:** these times run up to the close, and past it for bullion's square-off. A trade
-  is squared off 10 minutes before its contract stops trading and none opens after that, so a
-  signal on NIFTY's expiry day from 15:20, or in MCX's last ten minutes, is shown but cannot be
-  traded. The values are carried as they are; the owner decides if it matters.
-- Also updated: the table in spec §3.2, the defaults in `signal.md`, and the tests that assert
-  the old values.
-
----
-
-## Part 2: Admin → Upstox, a choice of login (E85)
-
-**Built on 20/12/2026.** This is the app's, in every deployment. The design as built is spec §14.4; what follows is the plan,
-with one change since: the Analytics Token is the default, not the daily login.
-
-A new Upstox drawer in Admin, built like the cTrader one (`ctrader:api/routes.py`,
-`frontend/src/connectors/ctrader/`):
-
-```
-Upstox login   (•) Daily login      ( ) Analytics Token
-Token          ••••ab12   saved 21/12/2026, lasts to about 21/12/2027
-               [ paste a new token ]  [Save]  [Test]  [Forget]
-```
-
-- **Daily login** works as it does today.
-- **Analytics Token** is created on Upstox's Developer Apps page, in its Analytics tab. It is
-  read-only, lasts a year, is limited to one per account, and cannot place orders. Prices and
-  candles work with it from any server.
-- With the token chosen, the top bar shows no Login or Logout. A missing or refused token shows
-  a banner that points to this drawer.
-- Switching takes effect without a restart, keeps both credentials and never revokes either.
-  The token is stored in the database as cTrader's is, and is masked on the page and in the log.
-
-**A new trading day.** Today the morning login is what loads the day's contracts. With a yearly
-token nothing would, so core gains a check from 08:45 IST: when the session is from an earlier
-day and the login is valid, it calls the existing `AppState.start_session()`, and tries again if
-that fails. With the daily login it does nothing, because the old token ended at 03:30.
-
-**Test** tries a price request and the live price stream. One user [reports a
-403](https://community.upstox.com/t/market-data-feed-v3-http-403-forbidden-during-websocket-handshake-despite-successful-authorisation/18828)
-on the stream with this token. The app reads a 403 as "too many connections", so that message must
-also name the token as a possible cause.
-
-**Code:** in the `upstox` package, a new migration, `upstox:auth.py` (`valid_token` included, which
-the history tool uses), `upstox:connection.py` and new routes; in core, the day check, the kind of
-login in the connection's health, and the banner; on the page, the drawer in
-`frontend/src/connectors/upstox/`.
-
----
-
-## Part 3: the server (E86)
-
-### Design
-
-```
-browser --HTTPS--> Caddy :443 --> TradeDisha 127.0.0.1:8000 (sign-in; page, /api, /ws*)
-                                             home: /srv/tradedisha (separate data disk)
-```
-
-| Item | Choice | Why |
+| Part | What it covers | State |
 |---|---|---|
-| Server | `VM.Standard.A1.Flex`, Ubuntu 24.04 Arm, **2 OCPU, 2 GB**, 1 GB swap | The app needs 1 CPU and 1 GB (README). The second CPU leaves room for Caddy and a deploy. The free allowance is 2 OCPU and 12 GB |
-| Disks | 50 GB boot, **100 GB data** (200 GB free in total) | The full app's ticks grow about 16 GB a month in SQLite; moved to day files (spec §9.4) they took about a tenth of that on the recorded days, shares not yet measured. History survives replacing the server |
-| Backup | Weekly volume backup, kept 4 weeks | Stays within the 5 free backups |
-| Address | Reserved public IP and a DNS A record | The address survives a server rebuild |
-| Ports | 80 and 443 open; 22 only from the owner's IP (`admin_cidr`) | The app itself stays on 127.0.0.1 |
-| Runs as | systemd, not Docker | The bundle's `run.sh` already does the install and start |
+| 1 | The app and its deployment: what is the same everywhere | in use |
+| 2 | Your own machine | in use |
+| 3 | A cloud server | written, not yet tried |
+| 4 | The Mac, opened from anywhere over Tailscale | written, not yet tried |
+| 5 | The owner's live app on the Mac: its own home, releases, updates from the page | in use |
 
-### Which app runs
+---
 
-`make deploy` ships the full app. `make deploy APP=nse` or `APP=bullion` ships that one instead.
+## Part 1: the app and its deployment
 
-| App | Markets | Logins | Tick growth, a month (README's estimate) |
-|---|---|---|---|
-| `full` (default) | NIFTY, gold and silver | Upstox, cTrader, Coinbase | about 16 GB |
-| `nse` | NIFTY | Upstox | about 7 GB |
-| `bullion` | gold and silver | Upstox, cTrader, Coinbase | about 9 GB |
+**The app is the same wherever it runs** (spec §2.4). A deployment sets the app's settings, may
+put a proxy or a tunnel in front of it, and starts, stops or replaces its bundle. It never edits
+the app, and the app never asks how it is deployed. So the ways below can be swapped, and a home
+folder can move from one to another.
 
-- **One app at a time.** The apps share the server's one database, so for both markets run `full`.
-  Each deploy replaces the app that was running.
-- **Switching keeps everything:** trades, bank, parameters and history carry over. The market left
-  out records nothing while it is off, and its open paper trades are not followed until it runs
-  again, so close them first.
-- The server's size, disk, users and address are the same for every app. One Upstox API app
-  serves them all, since the redirect address doesn't change.
-- The Mac's choice is separate (`make start APP=...`). Its replays use only days recorded on the Mac.
+| | Your own machine (Part 2) | Cloud server (Part 3) | Tailscale (Part 4) | The live app (Part 5) |
+|---|---|---|---|---|
+| App | from source, or the bundle | the bundle | the bundle | the bundle, one per release |
+| Home | the repository, or any folder | a folder on the server's data disk | as Part 5 | `~/apps/tradedisha` |
+| In front of it | nothing | a proxy, for HTTPS | Tailscale, for HTTPS | nothing |
+| `TRADEDISHA_SIGN_IN` | off, or on | on | on | off, or on |
+| Kept running by | you | a service of the server's | as Part 5 | launchd |
+
+### What a deployment works with
+
+- **The bundle** (spec §2.3). `make build APP=<app>` writes `dist/<app>/`: the app's wheels, its
+  page, its default `config/` files, `.env.example`, a `pyproject.toml` that pins every library
+  to the repository's `uv.lock`, `MANIFEST`, a README and `run.sh`. It is code only. `./run.sh`
+  needs uv on the machine, installs the libraries into the bundle's own `.venv`, and starts the
+  app serving its own page. A list of apps (`nse,shares`) is one bundle, in `dist/nse-shares/`.
+- **The home folder** holds the machine's state: `.env` (and `.env.<app>` over it for one app),
+  `config/` and `data/` (both database files, the day files, backups, logs, instrument files).
+  It is `TRADEDISHA_HOME`, read from the real environment only; a bundle's `run.sh` takes
+  `~/tradedisha` without it, and the app run from source takes the repository. `run.sh` copies
+  each default config file the home lacks and never overwrites one that is there. Replacing the
+  bundle keeps the home.
+- **One app per home at a time** (spec §2.3). The apps on a machine share its home's database,
+  one after another. Nothing stops a second one, but two at once would record shared ticks twice
+  and could undo each other's parameter saves. Machines never share a database.
+
+### The settings a deployment sets
+
+All are keys of the home's `.env` (spec §3.1; `.env.example` lists every key with its help).
+
+| Key | Default | What it is for |
+|---|---|---|
+| `TRADEDISHA_APP` | `full` | The app that runs. A bundle's `run.sh` sets it to its own. |
+| `TRADEDISHA_BIND_HOST`, `TRADEDISHA_BIND_PORT` | `127.0.0.1`, `8000` | Where the app listens. |
+| `TRADEDISHA_SIGN_IN`, `TRADEDISHA_USERS` | off, none | Ask everyone for a name and an authenticator code (spec §9.6). `make user-new` writes both. |
+| `TRADEDISHA_OPEN_BIND` | off | Start on an address other machines can reach with the sign-in off. Only where nothing else reaches the port, such as a container whose port is published to its own machine alone. |
+| `TRADEDISHA_CORS_ORIGINS` | the Vite dev page | With the sign-in off, the address of a proxy or tunnel the page is opened by. |
+| `TRADEDISHA_FEED_PROVIDER`, `TRADEDISHA_DB_PATH` | `synthetic`, `data/tradedisha.sqlite` | The live feed is `upstox`, with a database of its own (`data/live.sqlite`). |
+| `TRADEDISHA_UPSTOX_REDIRECT_URI` | `http://127.0.0.1:8000/api/auth/callback` | For Upstox's daily login only: the address the login returns to, registered in the Upstox app exactly. The Analytics Token needs none (spec §13.4). |
+| `TRADEDISHA_BACKUP_DIR`, `TRADEDISHA_BACKUP_KEEP_DAYS`, `TRADEDISHA_BACKUP_MINUTES` | `data/backups`, 14, 60 | The books' backup (spec §8.3). Name a folder on another disk to survive this one. |
+| `TRADEDISHA_UPDATES_FILE`, `TRADEDISHA_REQUESTS_DIR` | `updates.json`, `requests` in the home | Where the app and an updater meet (spec §2.6, Part 5). |
+
+### What the app does for any deployment
+
+- **It refuses to start open.** On a `TRADEDISHA_BIND_HOST` other machines can reach with the
+  sign-in off, the app does not start and the log says why (spec §9.7), unless
+  `TRADEDISHA_OPEN_BIND` is set. With the sign-in on and no user, it does not start either. So
+  others reach it through a proxy or a tunnel on the same machine, with the sign-in on.
+- **It answers at any address.** The page calls the API at the address it was opened from. With
+  the sign-in on, the app takes its own page to be the one at the `Host` it was asked by, so a
+  proxy must pass on the `Host`, and the browser's address and scheme (`X-Forwarded-For`,
+  `X-Forwarded-Proto`): wrong codes are counted against the visitor's address, and the cookie
+  is marked `Secure` when the page is on HTTPS.
+- **It says whether it may be stopped.** `/api/up` needs no sign-in and lists every open market
+  in `open_markets`, holidays and special sessions included. A restart loses a few seconds of an
+  open market's ticks, so a deployment asks first and keeps no market hours of its own.
+- **Backend and page are one build** (spec §2.5). A page served by another build reloads itself
+  when the new one answers.
+- **The database follows the code, forwards only.** Pending migrations are applied when the app
+  opens the database. A build older than the database refuses to open it, so a release cannot be
+  put back across a change to the database.
+- **It backs up its books** at its start and every hour, one file a day, into
+  `TRADEDISHA_BACKUP_DIR`. Recorded ticks are not backed up.
+- **The day's disclaimer** (spec §9.5) is accepted on the page, or from a terminal:
+  `make accept`, or a bundle's `./run.sh accept` (`--yes` for a script).
+- **It names no deployment.** The app's code, the page's and `scripts/build.sh` hold no name of
+  a cloud, proxy or tunnel (`core:tests/test_boundaries.py` scans). What is a deployment's own
+  goes in `deploy/`.
+
+---
+
+## Part 2: your own machine
+
+Nothing to set up beyond the README's "Setup".
+
+- `make dev` runs the backend with reload and the Vite page on `http://localhost:5173`.
+- `make start` builds the working folder's bundle and runs it with the repository as its home, on
+  the `.env`'s `TRADEDISHA_BIND_PORT` (8000 without one). `make start APP=nse` runs that app.
+- A bundle anywhere else: copy `dist/<app>/` to a machine with uv and run `./run.sh`. Its home
+  is `TRADEDISHA_HOME`, else `~/tradedisha`. To upgrade, stop the app, replace the folder and
+  run it again.
+- Nobody signs in, and the app listens on `127.0.0.1` only.
+
+To keep a live app apart from the folder you develop in, see Part 5.
+
+---
+
+## Part 3: a cloud server
+
+**Written, not yet tried.** No server has been set up. The repository has what the app needs for
+one (the bundle, the sign-in, `make user-new`, `/api/up`), and nothing that creates a server,
+installs a proxy or a service on it, or ships a release to it: those steps are done by hand, with
+the tools of your choice.
+
+```
+browser --HTTPS--> proxy :443 --> TradeDisha 127.0.0.1:8000 (sign-in; page, /api, /ws*)
+                                             home: a folder on a data disk of its own
+```
+
+### What the server needs
+
+- **Size:** 1 CPU and 1 GB of memory for the app (README, "System requirements"; `make bench-docker`
+  finds the smallest container each app runs in, spec §12.6). Linux, with uv; uv installs
+  Python 3.12.
+- **Disk:** a data disk for the home, apart from the system's, so the history survives replacing
+  the server. Size it from the README's growth figures; the shares' ticks are the largest part.
+  Finished days are moved to day files, about a tenth of the size (spec §8.4).
+- **A proxy** on the same machine that ends HTTPS and passes everything to `127.0.0.1:8000`,
+  WebSockets included, with the `Host`, `X-Forwarded-For` and `X-Forwarded-Proto` headers. The
+  app's port stays closed to other machines.
+- **A service** that starts `run.sh` at boot and again after a crash, with `TRADEDISHA_HOME` set,
+  and that waits for the data disk: started without it, the app would make a new, empty database.
+- **Its own Upstox account**, on the Analytics Token (spec §13.4). The daily login also works:
+  set `TRADEDISHA_UPSTOX_REDIRECT_URI` to `https://<domain>/api/auth/callback` and register the
+  same address in the Upstox app.
 
 ### The sign-in
 
-- The app asks for a name and an authenticator code (spec §10.6) and covers `/api` and the
-  WebSockets with it. Caddy adds HTTPS and passes everything on. The page's own files are open;
-  they hold no data.
-- **The first user is made on the Mac**, before the server is: `make user-new NAME=...` draws the QR code,
-  checks a code from the phone, and writes the user and `TRADEDISHA_SIGN_IN=true` to `deploy/home.env`.
-  With the sign-in on and no user, the app refuses to start.
-- **Later users**, on the server: `./run.sh user add NAME` over SSH, with the server's `TRADEDISHA_HOME`. A
-  lost phone is `user reset NAME` there, or `make user-new` again and the new `home.env` installed.
-- Safari sends a cookie on WebSockets, so it needs nothing more. (It does not send a `basic_auth`
-  password: [WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362).)
-- Caddy must pass on the browser's address (`X-Forwarded-For`, as it does by default) and its `Host`: the
-  app counts wrong codes by the one, and refuses other sites' requests by the other.
-- HTTP/3 is off: port 443 is open for TCP only, and an iOS 26 WebSocket fault may involve it.
+- The app asks for a name and the 6-digit code of an authenticator app, once a day, until
+  midnight IST (spec §9.6), and closes `/api` and every socket to anyone else. The page's own
+  files are open; they hold no data.
+- **The first user is made before the server is**, on your own machine:
+  `make user-new NAME=...` draws the QR code, checks a code from the phone, and writes the user
+  and `TRADEDISHA_SIGN_IN=true` into `deploy/home.env`, which git ignores. That file is the start
+  of the server's `.env`.
+- **Later users**, on the server: `./run.sh user add NAME` in the bundle, with the server's
+  `TRADEDISHA_HOME`. `user list`, `user reset NAME` (a lost phone) and `user remove NAME` do the
+  rest.
+- All users are equal: they share the paper trades, the bank and Admin.
+- Signing in is no permission to share. Upstox's API policy bars showing its data to others, and
+  Coinbase's market data is for your own use.
 
-### Free-account risks
+### Steps
 
-- **Idle reclaim.** Oracle may reclaim a server whose CPU, network *and* memory all stay under
-  20% for 7 days. 20% of 2 GB is about 400 MB. The app (134 MB settled, in a replay) plus Ubuntu
-  is near that, not safely above it, so the real figure is checked after a day.
-- **Pay As You Go is still recommended**, mainly because Arm servers are easier to get. Users say
-  it also stops idle reclaim, but Oracle's pages don't say so: ask Oracle. Use within the free
-  allowance costs nothing, and Terraform adds a small budget with an email alert (an alert, not
-  a cap).
-- **"Out of host capacity"** when creating an Arm server: retry later, or upgrade. The free AMD
-  micro (1/8 OCPU, 1 GB) is too small to fall back on.
-
-### Files
-
-New:
-- `deploy/oci/*.tf`, `terraform.tfvars.example`: network, security list, server, data disk,
-  backup policy, reserved IP, budget. State stays local and gitignored; no app secrets go in
-  Terraform.
-  - `prevent_destroy` on the server, data disk and IP.
-  - The server ignores changes of image (`ignore_changes`). Otherwise a newer Ubuntu image would
-    make a later `terraform apply`, even one that only updates `admin_cidr`, try to replace it.
-- `deploy/server/setup.sh`: safe to run again. Formats the data disk **only if it has no
-  filesystem**, mounts it, adds swap, opens 80/443 in Ubuntu's own iptables (OCI's images block
-  them), installs uv and Caddy, creates the `tradedisha` user, checks that the domain points at
-  this server, and installs the files below.
-- `deploy/server/{tradedisha.service,Caddyfile}`: the app's unit has `Restart=always` and
-  `RequiresMountsFor=/srv/tradedisha`, so it never writes a fresh database to the boot disk.
-- `deploy/server.env.example` (domain) and `deploy/home.env.example` (the server's
-  `.env`). Real copies are gitignored and installed with mode 600.
-- `scripts/deploy.sh [full|nse|bullion]`: build, upload, switch, check, roll back (below).
-
-Changed:
-- `Makefile`: `server-setup`, `server-status` (disk, database size, memory,
-  running app and release), `server-logs`, `server-rollback`, `deploy`.
-- `.gitignore`: Terraform state, tfvars and the real env files.
-- Docs, with each part as it is built: `enhancements.md`, `plan.md`, `spec.md` (for the server, a
-  new last subsection in §2, and §30), and `README.md`, `intent.md` and `CLAUDE.md` where they
-  say the server is planned.
-
-### `make deploy`
-
-1. **Builds** the app with `scripts/build.sh <app>`: `APP`, else `full`, whatever `TRADEDISHA_APP`
-   says in the Mac's `.env`. `TRADEDISHA_DIST` is the absolute path of the repo's `data/deploy`,
-   never `dist/`, which the Mac's app may be running from. If the server runs a different app, it
-   names both and asks before switching.
-2. **Refuses while a market is open**, as a restart leaves a gap in the ticks. It asks the
-   running app (`/api/up`, over SSH, which needs no sign-in), which knows the holidays and special
-   sessions, and waits until its `open_markets` is empty. NSE's clock ends at 15:30, while its options
-   trade to 15:45 and shares to 16:00, so it also refuses until 16:00 for an app with NSE or shares. If the
-   app can't answer, it refuses on weekdays from 08:30 to midnight IST. It always refuses 08:30
-   to 09:00 IST. `FORCE=1` overrides.
-3. **Copies the database first** when the release has a new migration, with the app stopped. If
-   the copy would not fit on the disk, the deploy stops and says so. The old code would open the
-   newer database without complaint (`core:store/db.py`), so it can't be relied on to object.
-4. **Uploads** to `/opt/tradedisha/releases/<app>-<commit>-<time>` and runs `uv sync` there while the
-   old version still runs, then switches the `current` link and restarts.
-5. **Checks** `/api/up` (the app's name included), that `/api/health` answers 401 to it, so the
-   sign-in is on, the running release's commit, and the
-   startup log. Health alone is not enough: it says `ok` even when the feed did not start. On
-   failure it switches back, restores the database copy if there is one, and prints the log.
-6. **Reports** `config/` files that differ from the server's, since an upgrade never overwrites
-   them (`CONFIG=push` sends the repo's holiday and US-event lists), and warns when the data
-   disk is over 70% full. The last 3 releases are kept.
-
-With the daily login, a night deploy can't prove the live feed works, because there is no valid
-login until morning. `make server-rollback` is for that morning. It returns to the release before,
-which may be another app, and says which. Going back across a migration
-also restores the database copy, so it asks first: anything recorded since is lost.
-
-### Steps to go live
-
-1. **Owner:** `brew install hashicorp/tap/terraform oci-cli`, then `oci setup config`, and add the
-   API key in the OCI console. Ideally upgrade to Pay As You Go.
-2. **Create the server:** fill in `terraform.tfvars`, run `terraform plan`, and after the owner
-   has read it, `terraform apply`. Add the DNS A record for the IP it prints.
-3. **Check Upstox from the server early**, before the rest is built: fetch an instrument file
-   from `assets.upstox.com` and reach `api.upstox.com`. Access from an OCI address is untested.
-4. **Owner:** in the server's Upstox account, create an API app with redirect
-   `https://<domain>/api/auth/callback`.
-5. **Fill in the env files.** `home.env` sets `TRADEDISHA_FEED_PROVIDER=upstox`,
-   `TRADEDISHA_DB_PATH=data/live.sqlite`, the Upstox key and secret,
-   `TRADEDISHA_UPSTOX_REDIRECT_URI` (as in step 4) and `TRADEDISHA_MCX_CLOSE=23:55`
-   (back to 23:30 when US daylight time starts). Then `make user-new NAME=...` adds the first user to
-   it, with the phone at hand.
-6. `make server-setup`, then `make deploy` (or with `APP=nse` or `APP=bullion`).
-7. Open the page, sign in, accept the disclaimer, paste the server account's Analytics Token in Admin →
-   Upstox, press Test, then Save. Enter the cTrader credentials in Admin → cTrader (not for
-   `nse`, which has no cTrader).
-8. If the Test fails, choose the daily login in Admin → Upstox and log in. Going live does not
-   depend on the token.
+1. On your own machine: `make user-new NAME=...`, then add to `deploy/home.env`
+   `TRADEDISHA_FEED_PROVIDER=upstox`, `TRADEDISHA_DB_PATH=data/live.sqlite` and, while the US is
+   on standard time, `TRADEDISHA_MCX_CLOSE=23:55`.
+2. `make build` (or `make build APP=nse`, `APP=bullion`, `APP=shares`, or a list). Copy
+   `dist/<app>/` to the server. The wheels are pure Python, and `run.sh` installs the libraries
+   there.
+3. On the server: make the home on the data disk, put `home.env` there as `.env` (mode 600), and
+   set up the proxy and the service.
+4. Start the service. `/api/up` answers with the app's name, and `/api/health` answers 401
+   without a sign-in.
+5. Open the page, sign in, accept the disclaimer, and paste the server account's Analytics Token
+   in Admin → Upstox: Test, then Save. Enter the cTrader credentials in Admin → cTrader (not for
+   `nse` or `shares`).
 
 ### Running it
 
-- **Each day:** nothing to do with the Analytics Token. With the daily login, log in to Upstox
-  before 09:00.
-- **Each month or so:** delete old ticks in Admin → Storage, and look at `make server-status`. OCI
-  has no alert for a full disk.
-- **Backups (to be built with this part):** the app's own daily backup of the books (spec §9.3)
-  lands on the server's one disk, which does not survive losing the server. Going live includes
-  a copy off the machine: the day's backup file sent to object storage each night, or the
-  books' file replicated as it changes (Litestream). Until then `TRADEDISHA_BACKUP_DIR` on the
-  server is only a guard against a bad write, not against a lost disk.
-- **When the home IP changes:** update `admin_cidr` and run `terraform apply`, or SSH and
-  `make deploy` stop working. The page is not affected.
-- **History:** the server starts with a new database, since machines share nothing (16/12). It
-  has the parameters from Part 1, but none of the Mac's trades, signals or ticks.
+- **A new version:** build the bundle, copy it beside the one that runs, and switch with one
+  restart, once `/api/up` shows no open market. Keep the bundle before, to go back to; that
+  works only while the new one has changed no table (Part 1).
+- **Each day:** nothing with the Analytics Token. With the daily login, log in before 09:00.
+- **Each month or so:** look at the free space and delete old ticks in Admin → Storage.
+- **Backups:** the app's backup lands on the server's own disk by default. A copy off the machine
+  is the deployment's to add: `TRADEDISHA_BACKUP_DIR` on another volume, or the day's backup
+  file sent elsewhere each night.
+- **History:** the server starts with a new database and the default parameters. It has none of
+  another machine's trades, signals or ticks.
+
+### To check when it is tried
+
+- Upstox's files and API answer from the server's address.
+- Prices move in Chrome, Safari on a Mac and Safari on an iPhone, through the proxy.
+- From outside, the app's own port is closed.
+- On a server whose clock is UTC, market hours, cut-offs and square-offs happen in IST.
+- A reboot brings everything back, and a bundle put back after a failed start runs.
+- After one full session: CPU, peak memory at the live start, tick-to-screen latency
+  (Admin → Latency) and disk growth.
 
 ---
 
-## Part 4: another option, this Mac over Tailscale
+## Part 4: the Mac over Tailscale
 
-**Status (26/12/2026):** an option beside Part 3, not a replacement. Nothing is set up and nothing is tested.
+**Written, not yet tried.** Nothing is set up. It needs no file of the repository beyond the app
+itself; the Tailscale commands below are from Tailscale's pages and have not been run here.
 
-The app keeps running on the Mac, at no monthly cost, and the owner alone opens it from anywhere:
+The app keeps running on the Mac (Part 5), and its owner alone opens it from anywhere:
 
 ```
 own phone/laptop + Tailscale --> Serve  :8443 (private) --+
@@ -314,95 +204,108 @@ own phone/laptop + Tailscale --> Serve  :8443 (private) --+
 any browser                  --> Funnel :443  (public)  --+
 ```
 
-- **Own devices** use Tailscale Serve, which only they can reach. **A borrowed computer** uses Tailscale Funnel, a
-  public address that needs nothing installed, turned on only when needed.
-- **The sign-in is the app's own, unchanged** (spec §10.6): a name and an authenticator code, once a day in each
-  browser, until midnight IST. No app code should be needed.
-- **How it gets through the router:** the Mac calls out to Tailscale and keeps the line open, so there is no port to
-  forward and no fixed address. Funnel gets 443, as a borrowed computer's network may block other ports.
+- **Own devices** use Tailscale Serve, which only they can reach. **A borrowed computer** uses
+  Tailscale Funnel, a public address that needs nothing installed, turned on only when needed.
+- **The sign-in is the app's own** (spec §9.6): a name and an authenticator code, once a day in
+  each browser.
+- **How it gets through the router:** the Mac calls out to Tailscale and keeps the line open, so
+  there is no port to forward and no fixed address.
 - **Only the owner may see it.** Upstox's policy forbids showing its data to anyone else.
-- **Cost:** Tailscale's free Personal plan is enough (checked 26/12/2026): up to 6 users, any number of devices, with
-  no end date. It is for non-commercial use only; business use needs Standard, at $8 a user a month. Funnel comes
-  with every plan, but it is in beta and has a speed limit that Tailscale does not publish and no setting changes.
-  The app needs about 0.35 Mbps for each open page.
+- **Cost:** Tailscale's free Personal plan, for non-commercial use (checked 26/12/2026). Funnel
+  has a speed limit that Tailscale does not publish. The app sends about 0.4 Mbps to each open
+  page (the README's 178 MB an hour).
 
 **To set it up**
+
 1. Install Tailscale on the Mac and the phone, and approve HTTPS and Funnel.
-2. Try it first on port 8001, from source, with a temporary `TRADEDISHA_HOME`, the synthetic feed and a test user.
-3. With the markets closed: `make user-add NAME=...`, `TRADEDISHA_SIGN_IN=true` in `.env`, then
-   `caffeinate -is make start`.
+2. Try it first away from the live app: `make user-add NAME=...` and `TRADEDISHA_SIGN_IN=true` in
+   the repository's `.env`, on the synthetic feed, then `make start` and the commands of steps 4
+   and 5 with that port.
+3. For the live app, with the markets closed: add a user with the release that runs,
+   `TRADEDISHA_HOME=~/apps/tradedisha ~/apps/tradedisha/current/run.sh user add NAME`, put
+   `TRADEDISHA_SIGN_IN=true` in the live home's `.env`, then `make live-stop` and
+   `make live-start`.
 4. Once `/api/health` answers 401 without a sign-in: `tailscale serve --bg --https=8443 8000`.
-5. For a borrowed computer, before leaving home: `tailscale funnel --bg 8000`. Sign out there at the end, then
-   `tailscale funnel --https=443 off`.
+5. For a borrowed computer, before leaving home: `tailscale funnel --bg 8000`. Sign out there at
+   the end, then `tailscale funnel --https=443 off`.
 
 **What it asks of the Mac**
-- Plugged in, lid open and online from about 08:45 to 23:55. While it sleeps or is offline, recording and signals
-  stop, and open paper trades miss their targets and stops.
-- The app is started by hand after a restart.
-- Disk: 30 GB was free on 26/12/2026, against an estimated 2.4 GB a trading day for `full` with shares. Prune
-  weekly, or run `APP=nse,bullion` at about 0.74 GB.
+
+- Plugged in, lid open and online while the markets are open. While it sleeps or is offline,
+  recording and signals stop, and open paper trades miss their targets and stops.
 - Upstox: nothing to do with the Analytics Token. The daily login returns to the one address in
-  `TRADEDISHA_UPSTOX_REDIRECT_URI`, which must also be the Upstox app's redirect URL: as it is, log in on the
-  Mac; to log in from elsewhere, set both to the Tailscale address.
+  `TRADEDISHA_UPSTOX_REDIRECT_URI`: as it is, log in on the Mac; to log in from elsewhere, set it
+  and the Upstox app's redirect URL to the Tailscale address.
 
-**To check in the trial**
-- Prices move through Funnel and Serve (Tailscale's pages don't mention WebSockets). If not, Cloudflare Tunnel is
-  the next to try.
-- The cookie is marked `Secure`, and wrong codes count against the visitor's address, not `127.0.0.1`.
-- The private address does not open without Tailscale, and the public one closes when Funnel is off.
+**To check when it is tried**
 
-**Noted while comparing**
-- **For Part 3:** the free 200 GB leaves 150 GB for data after the boot disk, not 100 GB.
-- **A rented server other than OCI:** Contabo Storage VPS 10 in India (4 GB, 300 GB) at about €8.80 a month, its
-  India fee to be confirmed, or Lightsail Mumbai (2 GB, 160 GB) at $22.
+- Prices move through Funnel and Serve (Tailscale's pages do not mention WebSockets).
+- The cookie is marked `Secure`, and wrong codes count against the visitor's address, not
+  `127.0.0.1`.
+- The private address does not open without Tailscale, and the public one closes when Funnel is
+  off.
 
-Sources: Tailscale [Serve](https://tailscale.com/kb/1312/serve), [Funnel](https://tailscale.com/kb/1223/funnel) and
-[pricing](https://tailscale.com/pricing) ·
-[SSD Nodes: Tailscale pricing explained](https://www.ssdnodes.com/learn/tailscale-pricing-explained) ·
-[Upstox: API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) ·
-[Contabo Storage VPS](https://contabo.com/en/storage-vps/) · [Lightsail](https://aws.amazon.com/lightsail/pricing/)
+Sources: Tailscale [Serve](https://tailscale.com/kb/1312/serve),
+[Funnel](https://tailscale.com/kb/1223/funnel) and [pricing](https://tailscale.com/pricing) ·
+[Upstox: API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/)
 
 ---
 
 ## Part 5: the live app on this Mac, apart from development
 
-**Status (28/12/2026):** in use. The live app ran from `dist/full/` with the repository as its home;
-since then the repository is for development alone.
+The owner's live app has a home of its own, outside the repository, and runs a release built
+from a commit. The repository is for development alone: its `.env` is a development one, on a
+port of its own (`TRADEDISHA_BIND_PORT=8001`).
 
 ```
-~/apps/tradedisha/                 the live home (TRADEDISHA_HOME); other apps may sit beside it in ~/apps
+~/apps/tradedisha/                 the live home (TRADEDISHA_HOME)
   .env, config/, data/             the machine's state: settings, both database files, day files,
                                    backups, logs, instrument files
-  releases/<time>-<commit>/<app>/  a bundle of scripts/build.sh each, with its own .venv
+  releases/<time>-<commit>/        one release:
+    <app>/                           a bundle of scripts/build.sh, with its own .venv
+    deploy/                          its own copy of deploy/mac/
+    RELEASE                          its commit, when it went live, what ran before, and the
+                                     database's schema versions before and after
   current -> releases/.../<app>    the one that runs
-  build/                           a clone of GitHub's repository the releases are built in
+  build/                           a clone of the repository's origin, which the releases are built in
   updates.json, requests/          what the app is told of its updates, and what it asks for (spec §2.6)
-  live                             runs the running release's own copy of live.sh (releases/<id>/deploy/)
+  live                             runs the running release's own copy of live.sh
+  data/logs/console.log            the app's console; data/logs/updates.log the updater's
 ```
 
-Everything here is `deploy/mac/live.sh`, reached through `make` (`LIVE_HOME` names another home):
+Everything here is `deploy/mac/live.sh`, reached through `make`. `LIVE_HOME` names another home
+than `~/apps/tradedisha`. The port and the database are read from the home's `.env`.
 
 | Command | What it does |
 |---|---|
-| `make release` | Builds `HEAD` (`COMMIT=` another), pushed or not, in the clone, which fetches it from the working folder, so uncommitted work is never in it; installs its libraries; backs the books up; switches `current`; restarts; waits for `/api/up`. If the new one does not answer, the one before runs again and the new one is removed. Keeps the newest six. |
+| `make release` | Builds `HEAD` (`COMMIT=` another), pushed or not, in the clone, which fetches it from the working folder, so uncommitted work is never in it (the command says so when there is some). Then it installs the release's libraries, backs the books up, switches `current`, restarts and waits for `/api/up`. If the new one does not answer, it is removed and the one before runs again, unless the new one had already changed the database's tables: the earlier build cannot open those, so nothing runs and the way out is a corrected release. It keeps the newest six releases, and always the one that runs and the one before it. |
 | `make release APP=nse` | The same, and the live app becomes that app. Without `APP` a release keeps the app that runs. |
 | `make live-app APP=bullion` | Switches the app at the commit that runs, building that bundle in the same release if it is not there. |
-| `make rollback` | Back to what ran before (`TO=<release>` a named one). Refused when the database was upgraded since that release ran: fix it in a new release. |
-| `make releases`, `make live-status`, `make live-logs` | The releases and which runs; what answers; the console. |
+| `make rollback` | Back to what ran before (`TO=<release>` a named one, with the app that runs). Refused when the database was upgraded since that release ran: fix it in a new release. |
+| `make releases` | The releases, each with its app and commit, and which runs. |
+| `make live-status` | The home, what runs and how (the service, or by hand), what `/api/up` answers, the schema versions, and whether the updater is installed. |
+| `make live-logs` | The end of the console, and what follows. |
 | `make live-stop`, `make live-start` | By hand. |
-| `make live-install` | Makes the app a launchd agent (`com.tradedisha.live`, from `service.plist.template`): from login on, again after a crash, the Mac kept awake. Until then `live.sh` runs it itself and keeps its process id in the home. Also installs the updater (below); an app that is already a service is not restarted. |
+| `make live-install` | Makes the app a launchd agent (`com.tradedisha.live`, from `deploy/mac/service.plist.template`): from login on, again after a crash, the Mac kept from idle sleep while it runs. Until then `live.sh` runs it itself and keeps its process id in the home. It also installs the updater (below). An app that is already a service is not restarted. |
 | `make live-check` | What the updater does, once, by hand: carries out a request from the page, then looks at GitHub and writes `updates.json`. |
 
-**Two ways to release:**
+`deploy/mac/live.sh restart` and `deploy/mac/live.sh uninstall` (both agents gone; the app is
+then run by hand) have no `make` target: run them as they are, with `TRADEDISHA_HOME` set for a
+live home other than `~/apps/tradedisha`.
+
+**A restart while a market is open** is asked about first: the app's `/api/up` says which are
+open. `YES=1` answers. It loses a few seconds of ticks. A release asks before it builds.
+
+**Two ways to release**
 
 1. **From development, pushed or not:** `make release`, as above. It needs no GitHub.
 2. **From the page, after a push** (Admin → App, spec §2.6): the updater, a second launchd agent
-   (`com.tradedisha.live.updates`, from `updates.plist.template`), runs `live tick` every 5 minutes
-   and whenever a file appears in `requests/`. It fetches GitHub's `main` into `build/` and writes
-   `updates.json` (`deploy/mac/updates.py`): the commits GitHub has and the live app lacks show
-   as an update, with a mark on the Admin button. **Upgrade** leaves `requests/upgrade.json`; the
-   updater releases exactly that commit, keeping the app that runs, and the open page reloads
-   itself. **Roll back** leaves `requests/rollback.json`.
+   (`com.tradedisha.live.updates`, from `deploy/mac/updates.plist.template`), runs `live tick`
+   every 5 minutes and whenever a file appears in `requests/`. It fetches the origin's `main`
+   into `build/` and writes `updates.json` (`deploy/mac/updates.py`): the commits GitHub has and
+   the live app lacks show as an update, with a mark on the Admin button. **Upgrade** leaves
+   `requests/upgrade.json`; the updater releases exactly that commit, keeping the app that runs,
+   and the open page reloads itself. **Roll back** leaves `requests/rollback.json`.
 
 How the two meet: after `make release` of a commit not pushed, GitHub is behind the live app and
 nothing shows; once it is pushed, GitHub equals what runs. The page upgrades forwards only: while
@@ -411,15 +314,19 @@ the live app runs commits GitHub's `main` lacks, no upgrade is offered even if G
 - **One at a time:** every command that builds or switches takes the home's lock (`.lock/`); a
   second says which process holds it and stops, and a tick waits for the next.
 - **A request older than 10 minutes** is discarded and said to be so (a Mac that slept does not
-  upgrade hours later); the app refuses the buttons when the updater has not looked for 15 minutes.
+  upgrade hours later). The app refuses the buttons when the updater has not looked for 15
+  minutes, and says a request was not taken up after 2.
 - **What went wrong** is in the pane, and in full in `data/logs/updates.log`: a build that fails
-  changes nothing; a release that does not start is removed and the one before runs again.
+  changes nothing; a release that does not start is removed and the one before runs again, but not
+  past a change to the database (above).
 - **GitHub not reached** (offline, or it would ask for a password, which the updater never
-  answers): the pane says so and keeps what it knew, with its time.
-- **Each release has its own copy of the scripts** (`releases/<id>/deploy/`), which the agents run
-  through `live`, so no script is replaced while it runs.
+  answers): the pane says so and shows what the last fetch brought.
+- **The pane's version** is the last `release-*` tag and the commits past it; its changelog is
+  the Unreleased section and the last release's of the running commit's `CHANGELOG.md`.
+- **Each release has its own copy of the scripts** (`releases/<id>/deploy/`), which the updater
+  runs through `live`, so no script is replaced while it runs.
 
-**Accepted risks** (the owner, 28/12/2026: what is pushed is trusted, with no gate of its own):
+**Accepted risks** (the owner's decision: what is pushed is trusted, with no gate of its own)
 
 - Whoever can push to the GitHub repository can run code on this Mac, with its Upstox and cTrader
   credentials, once Upgrade is pressed. Nothing upgrades by itself, and the pane lists the commits
@@ -432,75 +339,33 @@ the live app runs commits GitHub's `main` lacks, no upgrade is offered even if G
 - With the sign-in on, every signed-in user may press Upgrade.
 - The Mac must be awake and online for the updater to look.
 
-- **One app at a time** (spec §2.3): one home, one port, one database. Each app's own settings are in
-  the home's `.env.<app>`, its log in `data/logs/tradedisha-<app>.log`.
-- **A restart while a market is open** is asked about first (the app's `/api/up` says which are);
-  `YES=1` answers. It loses a few seconds of ticks.
-- **Development reads the recordings and never writes them.** `make try DAY=2026-12-24` clones that
-  day's files into a throwaway home (a clone takes no space on this disk) and runs the app from source:
-  no bundle, no page build. `FROM=11:00` plays the hours before flat out; `BOOKS=1` copies the live
-  app's trades, bank, signals and parameters in too, without a login (in a replay, from the last
-  backup before its day). `make try LIVE=1` runs beside the live app on its prices: it reads the
-  ticks that app records, a second later, with the books as they were before today. It opens no
-  connection to a broker and has no login. The tools that read recordings take `--db ~/apps/tradedisha/data/live.sqlite`.
-- **Code not yet committed** runs from the working folder, beside the live app, on the synthetic feed
-  or a replayed day (today's included, as the live app records it), never on the live feed, and it
-  never writes to the live database: `make try` (a throwaway home, page on 5174),
-  `make dev` (the repository as home, backend on its `.env`'s port 8001, page on 5173) and
-  `make start` (a bundle built from the working folder, on 8001). Only a release needs a commit.
-- **A first move** from a repository that was the home: `deploy/mac/move-home.sh`, with the app stopped.
-- Not measured yet: what a restart costs in ticks on a busy minute.
+**Beside development**
 
----
-
-## Verification
-
-- **Part 1:** a new database starts with exactly the values in the table, compared with version
-  22. `make check` is green.
-- **Part 2:** tests first, for switching, masking, a refused token, the 08:45 day change (once
-  only, with a retry), and that switching revokes nothing. Then a live day on each method.
-- **Part 3, before any cloud step:** `shellcheck`, `terraform validate`, `caddy validate` and
-  `make check`. Run the bundle in an Arm Ubuntu container on the Mac with the synthetic feed,
-  behind Caddy.
-- **Sign-in:** without it, `/api/health` gives 401 and `/ws` is refused. With it, prices move
-  in Chrome, Safari on the Mac and Safari on the iPhone. A request from another origin is refused.
-- **Switching apps:** full → bullion → full on the server keeps trades, bank and parameters. Each
-  page shows only its own markets, and a plain `make deploy` over `bullion` asks first.
-- **Network:** from outside, port 8000 is closed; 22 is closed from another IP. After changing
-  `admin_cidr`, `terraform plan` shows no replacement.
-- **Upstox:** the login returns to the server's page and the feed goes live. A restart during the
-  day reconnects without a new login.
-- **Time:** on the UTC server, market hours, cut-offs and square-offs happen in IST.
-- **Recovery:** a reboot brings everything back. A deliberately broken release rolls back, also
-  across a migration. A second deploy keeps the database and config edits. A backup restores to a
-  new volume.
-- **After one full session:** CPU, peak memory at the live start (README has no figure for the
-  full app), tick-to-screen latency (`?debug=1`), disk growth, and OCI's memory metric against 20%.
-
-The owner is asked before `terraform apply`, before the end-to-end test, and before any commit.
-
-## What the review changed (20/12/2026)
-
-1. Safari would have shown frozen prices: the cookie for `/ws*`. (The app's sign-in is a cookie, so
-   this is gone.)
-2. A later `terraform apply` could have replaced the server: image changes are ignored.
-3. The build path was relative, and `build.sh` needs an absolute one.
-4. A deploy trusted `/api/health` alone, and there was no rollback for the next morning.
-5. Rollback ignored the database copy, which might also not have fitted.
-6. The deploy window ignored holidays and special sessions.
-7. Password guessing could have slowed the app: 2 OCPU and a CPU limit on Caddy. (No longer: the
-   app's own sign-in stops a guesser, and a code costs next to nothing to check.)
-8. Nothing warned of a full disk.
-9. The idle-reclaim and Pay As You Go claims were too confident.
-10. Added at the owner's request: Part 1, Part 2, and any of the apps on the server.
+- **One app at a time** (spec §2.3): one home, one port, one database. Each app's own settings
+  are in the home's `.env.<app>`, its log in `data/logs/tradedisha-<app>.log`.
+- **Development reads the recordings and never writes them.** `make try DAY=2026-12-24` clones
+  that day's files into a throwaway home and runs the app from source: no bundle, no page build.
+  The day must already be in the live home's day files. `FROM=11:00` plays the hours before flat
+  out; `BOOKS=1` copies the live app's trades, bank, signals and parameters in too, without a
+  login (in a replay, from the last backup before its day). `make try LIVE=1` runs beside the
+  live app on its prices: it reads the ticks that app records, with the books as they were
+  before today. It opens no connection to a broker and has no login. The tools that read
+  recordings take `--db ~/apps/tradedisha/data/live.sqlite`, but look for each day's
+  `instruments-<day>.json.gz` in the data folder of the settings in force: copy it from the live
+  home into the repository's `data/` first. Without it the score tool replays the day on made-up
+  contracts and finds no signals.
+- **Code not yet committed** runs from the working folder, beside the live app, on the synthetic
+  feed or a replayed day, and never writes to the live database: `make try` (a throwaway home,
+  page on 5174), `make dev` (the repository as home, backend on its `.env`'s port, page on 5173)
+  and `make start` (a bundle built from the working folder, on the same port). Only a release
+  needs a commit.
+- **A repository that has been the live app's home:** `deploy/mac/move-home.sh`, with the app
+  stopped, moves its `.env`, database, day files, backups, logs and instrument files to the live
+  home, copies `config/`, and leaves the repository a development `.env` (the synthetic feed,
+  `data/dev.sqlite`, port 8001). Then `make release` and `make live-install`.
+- Not measured: what a restart costs in ticks on a busy minute.
 
 ## Sources
 
-[Oracle: Always Free limits and idle
-policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
-· [InfoQ: the 2026 Arm cut](https://www.infoq.com/news/2026/07/oracle-cloud-free-tier-limits/) ·
-[Oracle: compute
-metrics](https://docs.oracle.com/en-us/iaas/Content/Compute/References/computemetrics.htm) ·
 [Upstox: Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/) ·
-[WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362) · [WebKit bug 298616 (iOS
-26)](https://bugs.webkit.org/show_bug.cgi?id=298616)
+[Upstox: API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/)

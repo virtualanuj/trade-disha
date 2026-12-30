@@ -40,7 +40,7 @@ class TradeDesk:
 
     @functools.cached_property
     def bank(self) -> PaperBank:
-        """One paper bank funds every market's trades; it needs no feed (§8.5)."""
+        """One paper bank funds every market's trades; it needs no feed (§29.1)."""
         s = self.session
         # late-bound: main.py replaces `config_version` after the session is built
         return PaperBank(
@@ -72,7 +72,7 @@ class TradeDesk:
         )
 
     def open_share_book(self, spec: ShareBookSpec) -> ShareBook:
-        """The shares' orders and holdings, paid from the same bank (spec §8.12)."""
+        """The shares' orders and holdings, paid from the same bank (spec §30.1)."""
         s = self.session
         return ShareOrders(
             spec,

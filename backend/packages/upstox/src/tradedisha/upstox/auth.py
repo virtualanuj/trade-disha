@@ -1,5 +1,5 @@
-"""Broker authentication: the daily Upstox OAuth login and the token it yields (spec §14.1),
-or the Analytics Token used in its place (spec §14.4).
+"""Broker authentication: the daily Upstox OAuth login and the token it yields (spec §13.1),
+or the Analytics Token used in its place (spec §13.4).
 
 Both live in the local, gitignored database (`sessions`, `upstox_login`). They are never
 logged and never leave this machine except in requests to Upstox.

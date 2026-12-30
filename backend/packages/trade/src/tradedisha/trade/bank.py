@@ -1,7 +1,7 @@
-"""The paper bank: the money behind paper trades. Spec §8.5.
+"""The paper bank: the money behind paper trades. Spec §29.1.
 
 One account funds every market's paper trades (index options and bullion futures). Its money
-moves as at a broker (spec §8.9): an option is paid for when it is bought, a future holds its
+moves as at a broker (spec §29.3): an option is paid for when it is bought, a future holds its
 margin, losses and charges leave at once, and a gain arrives the next working day. Nothing is
 ever deleted, and no running balance is stored; it is worked out each time:
 
@@ -57,7 +57,7 @@ class Arrival:
 
 @dataclass(frozen=True)
 class MarginCall:
-    """The bank does not cover the futures held overnight (spec §8.10)."""
+    """The bank does not cover the futures held overnight (spec §28.7)."""
 
     short: float  # what to add, or free, to clear it
     due: int  # epoch ms: from then on futures are closed until it is covered
@@ -84,7 +84,7 @@ class BankSummary:
     on_orders: float = 0.0  # kept for the share orders still waiting
     shares_at_cost: float = 0.0  # what the shares held were bought for, already out of `balance`
     call: MarginCall | None = None
-    borrowed: float = 0.0  # for the shares held on margin funding (spec §8.15)
+    borrowed: float = 0.0  # for the shares held on margin funding (spec §30.4)
 
     def free_for(self, *, option: bool) -> float:
         """What a new trade can draw on."""
@@ -104,7 +104,7 @@ class DayCash:
 
 @dataclass(frozen=True)
 class _Shares:
-    """The share book's part of the bank's figures (spec §8.12)."""
+    """The share book's part of the bank's figures (spec §30.1)."""
 
     due: tuple[tuple[str, float], ...]  # (ISO day, rupees), soonest first
     usable: float  # the part of it that can be spent already
@@ -318,7 +318,7 @@ class PaperBank:
             " COALESCE(SUM(CASE WHEN sale_id IS NULL THEN borrowed ELSE 0 END), 0)"
             " FROM share_lots"
         ).fetchone()
-        realised += self._conn.execute(  # dividends, and the trader's corrections (spec §8.13)
+        realised += self._conn.execute(  # dividends, and the trader's corrections (spec §30.2)
             "SELECT COALESCE(SUM(gross - tax + cost), 0) FROM share_events WHERE state = 'applied'"
         ).fetchone()[0]
         return _Shares(

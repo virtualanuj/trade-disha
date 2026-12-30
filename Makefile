@@ -10,7 +10,7 @@ setup:          ## install backend and frontend dependencies and git hooks
 	cd frontend && npm install
 	cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 
-test:           ## run the tests the changes since its last run need (spec §29); make check runs all
+test:           ## run the tests the changes since its last run need (spec §32); make check runs all
 	cd backend && uv run python -m tradedisha.testsupport.affected
 	cd frontend && npx vitest run --changed --passWithNoTests
 
@@ -67,7 +67,7 @@ accept:         ## accept today's disclaimer without the page (YES=1: without as
                 ## NAME=... says who, where people sign in)
 	@cd backend && $(APP_ENV)uv run --quiet python -m tradedisha.core.tools.accept_disclaimer$(if $(YES), --yes)$(if $(NAME), --name "$$NAME")
 
-# The people who sign in where TRADEDISHA_SIGN_IN is on (spec §10.6). QR=file.png saves the QR
+# The people who sign in where TRADEDISHA_SIGN_IN is on (spec §9.6). QR=file.png saves the QR
 # code as a picture too; NOCHECK=1 asks for no code from the phone, for a picture sent to someone
 USERS = cd backend && $(APP_ENV)uv run --quiet python -m tradedisha.core.tools.users
 KEY_ARGS = $(if $(QR), --qr "$(abspath $(QR))")$(if $(NOCHECK), --no-check)
@@ -108,7 +108,7 @@ BENCH_APPS = $(if $(APPS),--apps $(APPS))
 bench-fixture:  ## copy the recorded stretch the benchmark replays (once; reads live.sqlite)
 	$(BENCH) fixture --db '$(LIVE_HOME)/data/live.sqlite' $(ARGS)
 
-bench:          ## compare what the apps cost to run: CPU, memory, disk, latency (spec §13.6)
+bench:          ## compare what the apps cost to run: CPU, memory, disk, latency (spec §12.6)
 	$(BENCH) run $(BENCH_APPS) $(ARGS)
 
 bench-attach:   ## measure the app already running on :8000 for ten minutes (reads only)

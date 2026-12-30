@@ -306,7 +306,7 @@ async def chart(
 
     def answer() -> ChartOut:
         """The lines over the day and a model for each bar: a tenth of a second for a day at
-        10 s, so beside the loop (spec §13.3). The bars are copies, the loop's own untouched."""
+        10 s, so beside the loop (spec §12.3). The bars are copies, the loop's own untouched."""
         return ChartOut(
             name=name.upper(),
             interval=interval,
@@ -326,7 +326,7 @@ async def parameters(state: State) -> ParametersOut:
 @router.get("/parameters/schema", response_model=list[ParameterFieldOut])
 async def parameters_schema(state: State) -> list[ParameterFieldOut]:
     p = state.params  # the defaults shown are the seed files'; a bad one has none
-    # the move's time left empty in the configuration is the settings' (spec §9.4)
+    # the move's time left empty in the configuration is the settings' (spec §8.4)
     empty = {"core.storage.move_time": f"{state.settings.move_market_data_time:%H:%M}"}
     fields = describe(p.params, p.sections, p.seed_values(), empty)
     return [ParameterFieldOut(**asdict(f)) for f in fields]

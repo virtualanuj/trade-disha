@@ -1,4 +1,4 @@
--- An option's greeks as the feed sends them (spec §19.2). On `ticks`, NULL where none of the
+-- An option's greeks as the feed sends them (spec §18.2). On `ticks`, NULL where none of the
 -- four has changed since the key's last stored ones; NULL on every row from before them.
 ALTER TABLE ticks ADD COLUMN gamma REAL;
 ALTER TABLE ticks ADD COLUMN theta REAL;
@@ -16,7 +16,7 @@ ALTER TABLE chain_minutes ADD COLUMN pe_theta REAL;
 ALTER TABLE chain_minutes ADD COLUMN pe_vega REAL;
 ALTER TABLE chain_minutes ADD COLUMN pe_rho REAL;
 
--- The signal's option as it fired: IV a fraction, as on `ticks` (spec §21.3).
+-- The signal's option as it fired: IV a fraction, as on `ticks` (spec §20.3).
 ALTER TABLE signal_outcomes ADD COLUMN iv REAL;
 ALTER TABLE signal_outcomes ADD COLUMN delta REAL;
 ALTER TABLE signal_outcomes ADD COLUMN gamma REAL;

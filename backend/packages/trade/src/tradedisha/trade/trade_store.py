@@ -1,4 +1,4 @@
-"""The paper trades' tables (spec §8): `paper_trades`, their levels, their hints and their evening
+"""The paper trades' tables (spec §28): `paper_trades`, their levels, their hints and their evening
 settlements."""
 
 from __future__ import annotations

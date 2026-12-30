@@ -6,8 +6,7 @@ signal.md when the text since the citation before it names signal.md, to spec.md
 names spec; one separated from the citation before it only by a list separator (`, `,
 ` and `, ` to `, a line break) is in that one's document (`signal.md §7, §13`). Any other
 bare citation is spec.md's in code and in spec.md itself, and its own document's elsewhere
-(dd.md's `§1a`). plan.md is history and cites the numbering of its day, so
-it is not read.
+(dd.md's `§1a`).
 """
 
 from __future__ import annotations
@@ -23,10 +22,11 @@ DOCS = (
     "docs/signal.md",
     "docs/developer.md",
     "docs/dd.md",
-    "docs/strike_ladder_analysis.md",
-    "docs/bias_research.md",
-    "docs/signal_accuracy.md",
+    "docs/plan.md",
+    "docs/deploy.md",
+    "docs/research.md",
     "docs/enhancements.md",
+    "docs/future.md",
     "README.md",
     "CLAUDE.md",
 )

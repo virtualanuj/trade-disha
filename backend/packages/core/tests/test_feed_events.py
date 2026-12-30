@@ -1,4 +1,4 @@
-"""Feed events per package (spec §13): kinds come from their packages' declarations, each
+"""Feed events per package (spec §12): kinds come from their packages' declarations, each
 row says which package and app wrote it, and an app shows its own unless asked for all."""
 
 from __future__ import annotations

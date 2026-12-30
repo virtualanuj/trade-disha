@@ -1,4 +1,4 @@
-"""World spot gold and silver for bullion (spec §24.2): XAUUSD and XAGUSD from cTrader.
+"""World spot gold and silver for bullion (spec §23.2): XAUUSD and XAGUSD from cTrader.
 
 The ticks come from the `spot_metals` connection (cTrader's `ctrader:feed/stream.py`) on the
 same tick bus under `CT|<symbol>` keys (`core:connections/sources.py:spot_key`), so they
@@ -7,7 +7,7 @@ recorded in `bullion_ticks`, which is how a replay has them. The tracker keeps i
 1-minute candles, the latest quote and the previous close, and gives each metal's series to
 the `world_metal` vote (`indicators/metals.py`).
 
-The world's futures (spec §24.4) are a second tracker of the same kind, on the
+The world's futures (spec §23.4) are a second tracker of the same kind, on the
 `metal_futures` connection's `CB|<contract>` keys (Coinbase's), beside the spot one.
 """
 

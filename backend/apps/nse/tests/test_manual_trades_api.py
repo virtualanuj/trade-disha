@@ -1,4 +1,4 @@
-"""Paper trades by hand through the API (spec §8.1): the ticket, the trade, its levels and its
+"""Paper trades by hand through the API (spec §28.1): the ticket, the trade, its levels and its
 close."""
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def test_ticket_open_edit_and_close_by_hand_through_the_api(client: TestClient) 
 
 
 def test_a_trade_keeps_the_stop_it_opened_with_when_its_levels_change(client: TestClient) -> None:
-    """The risk taken at the entry is from the fill to that stop (spec §8.3), whatever the stop
+    """The risk taken at the entry is from the fill to that stop (spec §28.3), whatever the stop
     is moved to after."""
     strike = _priced_strike(client)
     body = {"index": "NIFTY", "direction": "BUY_CE", "strike": strike}

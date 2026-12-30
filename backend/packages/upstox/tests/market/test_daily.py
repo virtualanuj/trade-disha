@@ -1,4 +1,4 @@
-"""Daily candles, for a share's chart of days (spec §32.3)."""
+"""Daily candles, for a share's chart of days (spec §27.3)."""
 
 from __future__ import annotations
 

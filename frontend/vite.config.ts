@@ -47,7 +47,7 @@ function appList(files: readonly string[]): Plugin {
 
 /**
  * Fails the build when a module or connector the app does not list is in the bundle
- * (spec §11.4). The folders allowed are those `src/apps/<app>.ts` imports itself (each
+ * (spec §10.4). The folders allowed are those `src/apps/<app>.ts` imports itself (each
  * listed app's), so an app's list is written once.
  */
 function appGuard(files: readonly string[]): Plugin {

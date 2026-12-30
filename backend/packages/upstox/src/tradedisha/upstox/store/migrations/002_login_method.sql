@@ -1,4 +1,4 @@
--- How the app logs in to Upstox (enhancement 85, spec §14.4): the daily login (`sessions`)
+-- How the app logs in to Upstox (spec §13.4): the daily login (`sessions`)
 -- or the Analytics Token saved here. One row, changed in place, so a forgotten token is
 -- gone. No row until the first save, which reads as the Analytics Token with none saved
 -- (`upstox:auth.py:DEFAULT_METHOD`; every save writes the method, so the column's own

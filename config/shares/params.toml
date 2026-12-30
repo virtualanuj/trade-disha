@@ -6,12 +6,12 @@
 #
 # Times are IST "HH:MM".
 
-[orders]                       # paper orders for shares (spec §8.12)
+[orders]                       # paper orders for shares (spec §30.1)
 default_quantity = 1           # shares a new ticket starts with
 last_intraday_entry = "15:15"  # no intraday purchase from then on
 square_off_time = "15:20"      # intraday shares still held are sold then
 
-[sessions]                     # the auctions and the session after them (spec §8.16)
+[sessions]                     # the auctions and the session after them (spec §30.5)
 opening_market = 5             # minutes from the pre-open's start (09:00) for market orders
 opening_entry = 8              # ...and for any order; the exchange ends it at random until 10
 closing_from = 1               # minutes after the close until the closing auction takes orders
@@ -22,7 +22,7 @@ post_close_from = 20           # ...until the session at the closing price start
 post_close_until = 30          # ...and ends; later orders are for the next trading day
 closing_band_pct = 3.0         # how far from its reference price the closing auction may trade
 
-[chart]                        # the lines on a share's chart (spec §32.7)
+[chart]                        # the lines on a share's chart (spec §27.7)
 ema_fast = 9                   # minutes in the faster average on the minute chart
 ema_slow = 21                  # ...and in the slower one
 day_fast = 20                  # days in the shorter average on the daily chart

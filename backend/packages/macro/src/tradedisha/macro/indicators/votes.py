@@ -1,4 +1,4 @@
-"""Macro group: the rupee, crude oil and gold. Spec §16.2.
+"""Macro group: the rupee, crude oil and gold. Spec §15.2.
 
 Each instrument scores its own move over `macro.window_minutes` of 1-minute closes,
 `sign * clamp(change% / full%)`. For the indices a weakening rupee, rising crude and rising

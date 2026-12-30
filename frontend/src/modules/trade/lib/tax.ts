@@ -1,7 +1,7 @@
 import { fmtDate } from '../../../core/lib/format'
 import type { ShareTaxOut, TaxGroup } from '../types'
 
-/* The Tax report pane's words and its file (spec §8.19). */
+/* The Tax report pane's words and its file (spec §30.8). */
 
 export const GROUP_TEXT: Record<TaxGroup, { label: string; note: string }> = {
   INTRADAY: {

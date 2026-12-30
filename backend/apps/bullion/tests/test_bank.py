@@ -1,4 +1,4 @@
-"""The paper bank under MCX futures (spec §8.5): the margin a trade blocks, the bank's route and
+"""The paper bank under MCX futures (spec §29.1): the margin a trade blocks, the bank's route and
 frame, and the statement. When a trade's money moves is
 in `test_bank_payments.py`."""
 

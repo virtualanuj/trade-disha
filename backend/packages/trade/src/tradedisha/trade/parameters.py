@@ -15,7 +15,7 @@ from tradedisha.core.parameters.model import ParamSection, drop_retired
 
 class Hints(BaseModel):
     """When an open paper trade is hinted Book profit, Cut loss or Hold
-    (spec §8.6). Advice only: no trade is closed or changed. Index and bullion alike."""
+    (spec §28.5). Advice only: no trade is closed or changed. Index and bullion alike."""
 
     model_config = ConfigDict(extra="forbid")
     target_share: float = Field(
@@ -62,7 +62,7 @@ class Hints(BaseModel):
 
 
 class Bank(BaseModel):
-    """The paper bank that funds paper trades. Spec §8.5."""
+    """The paper bank that funds paper trades. Spec §29.1."""
 
     model_config = ConfigDict(extra="forbid")
     opening_balance: float = Field(
@@ -78,7 +78,7 @@ class Bank(BaseModel):
 
 
 class Settlement(BaseModel):
-    """How a paper trade is closed and paid (spec §8.1)."""
+    """How a paper trade is closed and paid (spec §28.1)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -101,7 +101,7 @@ class Settlement(BaseModel):
 
 
 class Charges(BaseModel):
-    """What each order of a paper trade is charged (spec §8.8). The defaults are
+    """What each order of a paper trade is charged (spec §29.2). The defaults are
     a discount broker's published rates on 20/12/2026; a trade keeps the rates it opened with."""
 
     model_config = ConfigDict(extra="forbid")
@@ -170,7 +170,7 @@ class Charges(BaseModel):
 
 
 class ShareCharges(BaseModel):
-    """What each order for shares is charged (spec §8.12). The regulator's fee, the GST and the
+    """What each order for shares is charged (spec §30.1). The regulator's fee, the GST and the
     square-off fee are those of `charges`. The defaults are a discount broker's published rates
     on 24/12/2026; an order keeps the rates it was placed with."""
 
@@ -243,7 +243,7 @@ class ShareCharges(BaseModel):
 
 
 class ShareAuction(BaseModel):
-    """Shares sold short that nobody sold back (spec §8.14)."""
+    """Shares sold short that nobody sold back (spec §30.3)."""
 
     model_config = ConfigDict(extra="forbid")
     over_close_pct: float = Field(
@@ -258,7 +258,7 @@ class ShareAuction(BaseModel):
 
 
 class ShareFunding(BaseModel):
-    """Shares bought with borrowed money (spec §8.15). The defaults are a discount broker's
+    """Shares bought with borrowed money (spec §30.4). The defaults are a discount broker's
     published terms on 24/12/2026."""
 
     model_config = ConfigDict(extra="forbid")
@@ -295,7 +295,7 @@ class ShareFunding(BaseModel):
 
 
 class ShareEvents(BaseModel):
-    """What a company's dividend on shares held brings (spec §8.13)."""
+    """What a company's dividend on shares held brings (spec §30.2)."""
 
     model_config = ConfigDict(extra="forbid")
     dividend_days: int = Field(
@@ -350,101 +350,101 @@ CHARGED_MORE = "trades opened from now on are charged more"
 CHARGED_LESS = "trades opened from now on are charged less"
 
 TRADE_GUIDE: dict[str, Guide] = {
-    # -- trade hints (spec.md §8.6) ---------------------------------------------------------
+    # -- trade hints (spec.md §28.5) ---------------------------------------------------------
     "hints.target_share": g(
-        "Book profit comes later, nearer the target", "Book profit comes sooner", f"{SPEC}8.6"
+        "Book profit comes later, nearer the target", "Book profit comes sooner", f"{SPEC}28.5"
     ),
     "hints.stop_share": g(
-        "Cut loss comes later, nearer the stop", "Cut loss comes sooner", f"{SPEC}8.6"
+        "Cut loss comes later, nearer the stop", "Cut loss comes sooner", f"{SPEC}28.5"
     ),
     "hints.giveback_share": g(
         "more of the best move may be given back before Book profit",
         "Book profit at a smaller give-back: quicker, and more often on noise",
-        f"{SPEC}8.6",
+        f"{SPEC}28.5",
     ),
     "hints.giveback_min_share": g(
         "a give-back counts only after a bigger best move",
         "a give-back counts after a smaller best move: more hints near entry",
-        f"{SPEC}8.6",
+        f"{SPEC}28.5",
     ),
     "hints.square_off_minutes": g(
-        "the square-off hints start earlier", "the square-off hints start later", f"{SPEC}8.6"
+        "the square-off hints start earlier", "the square-off hints start later", f"{SPEC}28.5"
     ),
-    # -- settlement (spec.md §8.1) ----------------------------------------------------------
+    # -- settlement (spec.md §28.1) ----------------------------------------------------------
     "settlement.margin_call_minutes": g(
         "more of the next session to add money in before a carried future is closed",
         "carried futures are closed sooner after the open when the bank is short",
-        f"{SPEC}8.10",
+        f"{SPEC}28.7",
     ),
-    # -- charges (spec.md §8.8) --------------------------------------------------------------
-    "charges.brokerage_per_order": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.option_sale_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.option_exchange_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.option_stamp_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.future_sale_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.future_exchange_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.future_stamp_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.sebi_per_crore": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.exercise_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.10"),
-    "charges.gst_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    "charges.square_off_fee": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
-    # -- share charges (spec.md §8.12) -------------------------------------------------------
-    "share_charges.delivery_brokerage": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.intraday_brokerage_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.intraday_brokerage_max": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.delivery_tax_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.intraday_sale_tax_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.exchange_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.delivery_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.intraday_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    "share_charges.dp_charge": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
-    # -- short sales (spec.md §8.14) ---------------------------------------------------------
+    # -- charges (spec.md §29.2) --------------------------------------------------------------
+    "charges.brokerage_per_order": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.option_sale_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.option_exchange_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.option_stamp_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.future_sale_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.future_exchange_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.future_stamp_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.sebi_per_crore": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.exercise_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}28.7"),
+    "charges.gst_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    "charges.square_off_fee": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}29.2"),
+    # -- share charges (spec.md §30.1) -------------------------------------------------------
+    "share_charges.delivery_brokerage": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.intraday_brokerage_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.intraday_brokerage_max": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.delivery_tax_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.intraday_sale_tax_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.exchange_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.delivery_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.intraday_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    "share_charges.dp_charge": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.1"),
+    # -- short sales (spec.md §30.3) ---------------------------------------------------------
     "share_charges.auction_penalty_pct": g(
         "a short sale that ends in the auction costs more",
         "a short sale that ends in the auction costs less",
-        f"{SPEC}8.14",
+        f"{SPEC}30.3",
     ),
     "share_auction.over_close_pct": g(
         "a short sale that ends in the auction costs more, and more is kept aside for it",
         "a short sale that ends in the auction costs less, and less is kept aside for it",
-        f"{SPEC}8.14",
+        f"{SPEC}30.3",
     ),
-    # -- shares bought with borrowed money (spec.md §8.15) -------------------------------------
-    "share_charges.pledge_fee": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.15"),
+    # -- shares bought with borrowed money (spec.md §30.4) -------------------------------------
+    "share_charges.pledge_fee": g(ORDER_MORE, ORDER_LESS, f"{SPEC}30.4"),
     "share_funding.interest_per_day": g(
         "borrowed money costs more from today on",
         "borrowed money costs less from today on",
-        f"{SPEC}8.15",
+        f"{SPEC}30.4",
     ),
     "share_funding.interest_slab": g(
         "borrowed money costs less from today on",
         "borrowed money costs more from today on",
-        f"{SPEC}8.15",
+        f"{SPEC}30.4",
     ),
     "share_funding.loss_limit_pct": g(
         "a falling share is held longer before it is sold for you",
         "a falling share is sold for you sooner",
-        f"{SPEC}8.15",
+        f"{SPEC}30.4",
     ),
     "share_funding.call_days": g(
         "more days to put in missing margin",
         "fewer days to put in missing margin before the shares are sold",
-        f"{SPEC}8.15",
+        f"{SPEC}30.4",
     ),
-    # -- company events (spec.md §8.13) -----------------------------------------------------
+    # -- company events (spec.md §30.2) -----------------------------------------------------
     "share_events.dividend_days": g(
-        "a dividend's money arrives later", "a dividend's money arrives sooner", f"{SPEC}8.13"
+        "a dividend's money arrives later", "a dividend's money arrives sooner", f"{SPEC}30.2"
     ),
     "share_events.dividend_tax_pct": g(
-        "more is held back from a dividend", "less is held back from a dividend", f"{SPEC}8.13"
+        "more is held back from a dividend", "less is held back from a dividend", f"{SPEC}30.2"
     ),
     "share_events.dividend_tax_above": g(
-        "fewer dividends are taxed", "more dividends are taxed", f"{SPEC}8.13"
+        "fewer dividends are taxed", "more dividends are taxed", f"{SPEC}30.2"
     ),
     "bank.opening_balance": g(
         "deposits the difference into the paper bank: room for more or bigger trades",
         "withdraws the difference: trades the bank cannot cover are refused",
-        f"{SPEC}8.5",
+        f"{SPEC}29.1",
     ),
 }
 

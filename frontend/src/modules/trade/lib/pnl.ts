@@ -30,7 +30,7 @@ export function basisOf(t: PaperTradeOut): PnlBasis {
 }
 
 /** Net P&L if closed at `price`: the server's `PaperTrade.pnl_at`, side-aware (a sold
- * future gains as the price falls), after both orders' charges (spec §8.8). */
+ * future gains as the price falls), after both orders' charges (spec §29.2). */
 export function netAt(t: PnlBasis, price: number): number {
   const side = t.direction === 'SELL_FUT' ? -1 : 1
   const charges = t.entry_charges + t.exit_fixed + (t.exit_pct / 100) * price * t.qty

@@ -1,4 +1,4 @@
-"""A request that cannot be read: the 422 that says what is wrong with it (spec §10.1)."""
+"""A request that cannot be read: the 422 that says what is wrong with it (spec §9.1)."""
 
 from __future__ import annotations
 

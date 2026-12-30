@@ -1,4 +1,4 @@
-"""Earlier days' market data in day files, read through DuckDB (spec §9.4).
+"""Earlier days' market data in day files, read through DuckDB (spec §8.4).
 
 SQLite holds the day being recorded. A finished day of a moved table is **moved** into a
 **day file**: one Parquet file per table and IST day, in a folder beside the database

@@ -157,7 +157,7 @@ class _Supertrend:
 
 
 class LineRun:
-    """`overlay_series`, a bar at a time (spec §13.3): the lines at each new bar from what
+    """`overlay_series`, a bar at a time (spec §12.3): the lines at each new bar from what
     the bars before it left behind, where `overlay_series` runs over the whole day again. A
     bar's point is the one `overlay_series` gives for it over the same bars, to the last
     digit: every line is worked out in the same order from the same numbers."""

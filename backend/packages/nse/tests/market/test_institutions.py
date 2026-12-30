@@ -1,4 +1,4 @@
-"""FII and DII figures (spec §19.6): which day is read, when they are fetched, and how they
+"""FII and DII figures (spec §18.6): which day is read, when they are fetched, and how they
 are stored."""
 
 from __future__ import annotations

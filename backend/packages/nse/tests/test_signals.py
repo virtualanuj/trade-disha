@@ -135,7 +135,7 @@ def test_the_hours_gate_judges_the_day_of_the_moment_given() -> None:
 @pytest.mark.parametrize("day", [TODAY, EXPIRY])
 def test_signals_stop_when_the_intraday_day_ends(day: date) -> None:
     """15:25 on the shipped times, an expiry day too: five minutes before its options stop
-    (spec §8.1). The square-off decides when it is before the signal cut-off."""
+    (spec §28.1). The square-off decides when it is before the signal cut-off."""
     h = IndexSignalHarness(day=day)
     shipped = NseParams()
     assert h.engine.within_hours(at(day, 15, 25) - 1, "NIFTY", shipped)
@@ -298,7 +298,7 @@ def test_signal_without_a_quote_has_no_ask_or_spread() -> None:
     assert (s.entry_ask, s.spread_pct) == (None, None)
 
 
-# -- trigger mode: setup at minute close, then order flow (spec §21.4) -----------------
+# -- trigger mode: setup at minute close, then order flow (spec §20.4) -----------------
 
 
 def trig(*, feed_live: bool = True) -> IndexSignalHarness:

@@ -1,4 +1,4 @@
-"""Upstox login: send the browser to Upstox, take the code it comes back with (spec §14.1)."""
+"""Upstox login: send the browser to Upstox, take the code it comes back with (spec §13.1)."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ async def callback(
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
-        await app.start_session()  # a new day's login starts a fresh session (spec §14.1)
+        await app.start_session()  # a new day's login starts a fresh session (spec §13.1)
     except Exception as exc:
         log.exception("login succeeded but the feed did not start")
         raise HTTPException(

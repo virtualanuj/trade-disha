@@ -1,4 +1,4 @@
-"""The sums behind a carried trade (spec §8.10): an evening's settlement and what an option
+"""The sums behind a carried trade (spec §28.7): an evening's settlement and what an option
 pays at expiry."""
 
 from __future__ import annotations

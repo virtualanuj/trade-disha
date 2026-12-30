@@ -1,4 +1,4 @@
-"""Paper trades in MCX gold and silver futures, long or short (spec §8, §26): on a signal, then
+"""Paper trades in MCX gold and silver futures, long or short (spec §28, §25): on a signal, then
 by hand."""
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ def test_no_bullion_entry_after_the_bullion_square_off(tmp_path: Path) -> None:
 
 def test_a_late_signal_on_the_shipped_times(tmp_path: Path) -> None:
     """On the shipped times signals stop with the intraday day, half an hour before MCX
-    closes (23:30 here), as at a broker: none is shown that cannot be taken (spec §8.1)."""
+    closes (23:30 here), as at a broker: none is shown that cannot be taken (spec §28.1)."""
     h = PaperHarness(tmp_path, now=at(22, 59))
     h.params = BullionParams()
     h.quote(GOLD_KEY, 135_000.0)

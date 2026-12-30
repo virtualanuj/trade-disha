@@ -1,4 +1,4 @@
-"""Shares beside NIFTY in one session (spec §32): a failed list and a replay leave NIFTY alone.
+"""Shares beside NIFTY in one session (spec §27): a failed list and a replay leave NIFTY alone.
 The shares market itself: `apps/shares/tests/market/test_shares.py`."""
 
 from __future__ import annotations

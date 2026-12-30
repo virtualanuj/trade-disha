@@ -1,4 +1,4 @@
-"""The next expiry's option chain for the page (spec §18.3), on a socket of its own.
+"""The next expiry's option chain for the page (spec §17.3), on a socket of its own.
 
 A page opens `/ws/next-chain/{index}` only while its Option chain panel shows the next
 expiry. The socket being open is the watch: its first frame is the chain as it stands,
@@ -58,7 +58,7 @@ async def _send_while_open(
 @router.websocket("/ws/next-chain/{index}")
 async def next_chain_endpoint(ws: WebSocket, index: str) -> None:
     """The next expiry's chain, on a socket of its own: followed only while a page shows it
-    (spec §18.3)."""
+    (spec §17.3)."""
     state: AppState = ws.app.state.td
     session = state.session  # the watch belongs to this session, even after a new day's
     nse = NseMarket.of(session)

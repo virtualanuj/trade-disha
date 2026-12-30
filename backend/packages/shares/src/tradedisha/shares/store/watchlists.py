@@ -1,4 +1,4 @@
-"""The trader's watchlists (`share_watchlists`, `share_watchlist_shares`; spec §32.8)."""
+"""The trader's watchlists (`share_watchlists`, `share_watchlist_shares`; spec §27.8)."""
 
 from __future__ import annotations
 

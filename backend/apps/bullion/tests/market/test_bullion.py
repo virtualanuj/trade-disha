@@ -1,4 +1,4 @@
-"""MCX gold and silver in the running app (spec §23): their own ticks, candles, frames, hours
+"""MCX gold and silver in the running app (spec §22): their own ticks, candles, frames, hours
 and liveness, apart from NSE's."""
 
 import json

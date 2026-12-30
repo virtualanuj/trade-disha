@@ -1,5 +1,5 @@
 """How a market has its shares bought and sold on paper, without knowing who does it (spec
-§8.12).
+§30.1).
 
 A share is not a trade with an end: it is bought and sold by orders that may wait or fill in
 parts, and what is held adds up over them. So shares have a book of their own beside
@@ -43,7 +43,7 @@ class CompanyEvent:
 @dataclass(frozen=True)
 class BuyIn:
     """Shares sold short on `sold_on` that nobody sold back: the exchange buys them in at its
-    auction on `on` (spec §8.14)."""
+    auction on `on` (spec §30.3)."""
 
     symbol: str
     key: str  # the instrument's, when they were sold
@@ -68,7 +68,7 @@ class ShareTerms:
     # broker lends nothing on it, for the reason in `no_mtf`
     mtf_pct: float | None = None
     no_mtf: str | None = None
-    closing_auction: bool = False  # its closing price is found in one (spec §8.16)
+    closing_auction: bool = False  # its closing price is found in one (spec §30.5)
 
 
 @dataclass(frozen=True)
@@ -82,7 +82,7 @@ class ShareQuote:
     prev_close: float | None = None
     lower_circuit: float | None = None
     upper_circuit: float | None = None
-    # while an auction is on (spec §8.16): the price it would trade at as its orders stand, how
+    # while an auction is on (spec §30.5): the price it would trade at as its orders stand, how
     # many shares, and what its price limits are reckoned from
     iep: float | None = None
     ieq: int | None = None
@@ -124,13 +124,13 @@ class ShareBookSpec:
     default_qty: Callable[[], int]  # what a new ticket starts with
     # the last stored tick at or before a moment, for a square-off missed
     last_recorded: Callable[[str, int], Price | None]
-    day: ShareDay  # its sessions, the auctions included (spec §8.16)
+    day: ShareDay  # its sessions, the auctions included (spec §30.5)
     connected: Callable[[], bool]  # the feed's socket is up, whatever the hour
     # by key: its last price, or its previous close, where `quote` has none yet; `ts` is then 0
     known: Callable[[str], ShareQuote | None]
     # by key: its closing price of a day gone by, in the shares it counts now; None: not known
     close: Callable[[str, date], float | None] = no_close
-    # the close, that day, of the index the shares kept are measured against (spec §8.18)
+    # the close, that day, of the index the shares kept are measured against (spec §30.7)
     benchmark: Callable[[date], float | None] = no_benchmark
     benchmark_name: str = ""  # as the page names it; empty: there is none
 

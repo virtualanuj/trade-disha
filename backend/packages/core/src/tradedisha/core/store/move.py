@@ -1,4 +1,4 @@
-"""The move of earlier days' market data out of SQLite into day files (spec §9.4).
+"""The move of earlier days' market data out of SQLite into day files (spec §8.4).
 
 In two halves, so that nothing but the app writes its database while it runs: the **copy**
 (`copy_days`) only reads SQLite and writes each day's file, checked row by row, and runs in
@@ -53,7 +53,7 @@ class Copied:
     reason: Reason | None = None  # with an error
 
 
-# what an admin can do something about, the most pressing first (spec §9.4)
+# what an admin can do something about, the most pressing first (spec §8.4)
 Reason = Literal["disk_full", "not_writable", "memory", "mismatch", "stopped", "other"]
 
 _ERRNOS: dict[int, Reason] = {
@@ -169,7 +169,7 @@ def delete_now(conn: sqlite3.Connection, table: str, day: date) -> int:
 
 
 async def delete_day(conn: sqlite3.Connection, table: str, day: date) -> int:
-    """The day out of SQLite a batch at a time, the feed running between (spec §9.2)."""
+    """The day out of SQLite a batch at a time, the feed running between (spec §8.2)."""
     start, end = day_span(day)
     if MOVED[table].seq:
         return await delete_span(conn, table, start, end, None, PRUNE_BATCH)

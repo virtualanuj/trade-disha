@@ -8,7 +8,7 @@ const parts: (() => Promise<unknown>)[] = []
 
 /**
  * A component in a file of its own, fetched when it is first shown or by `loadLaterParts`,
- * whichever comes first (spec §13.4). Once the file is here it is drawn at once, like any
+ * whichever comes first (spec §12.4). Once the file is here it is drawn at once, like any
  * other; before that it suspends, so it needs a `Suspense` above it. What was shown while the
  * file was still coming stays as it is, so nothing mounted is mounted again.
  */

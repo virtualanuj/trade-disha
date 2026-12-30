@@ -1,4 +1,4 @@
-"""The bullion bias (spec §26): what each group weighs, what the votes read, and when each
+"""The bullion bias (spec §25): what each group weighs, what the votes read, and when each
 minute is evaluated."""
 
 from __future__ import annotations

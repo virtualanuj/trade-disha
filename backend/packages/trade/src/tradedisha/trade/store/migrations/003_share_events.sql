@@ -1,4 +1,4 @@
--- What companies do to the shares held (spec §8.13): dividends, bonuses, splits, what the app
+-- What companies do to the shares held (spec §30.2): dividends, bonuses, splits, what the app
 -- could not work out, and what the trader put right by hand.
 
 CREATE TABLE IF NOT EXISTS share_events (

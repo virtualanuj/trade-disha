@@ -1,4 +1,4 @@
-"""The built web app's files, and how long a browser may keep them (spec §13.3)."""
+"""The built web app's files, and how long a browser may keep them (spec §12.3)."""
 
 from __future__ import annotations
 

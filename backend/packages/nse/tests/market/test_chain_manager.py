@@ -153,7 +153,7 @@ def test_a_new_minutes_first_option_tick_is_not_in_the_minute_it_closes() -> Non
 
 def test_a_closed_minute_keeps_every_strikes_premiums() -> None:
     """The premium votes compare one strike across minutes, whichever was at the money
-    (spec §20.3), so each minute keeps the call's and the put's price of every strike."""
+    (spec §19.3), so each minute keeps the call's and the put's price of every strike."""
     mgr = _mgr([])
     chain = mgr.chains["NIFTY"]
     away = chain.rows[25_050]

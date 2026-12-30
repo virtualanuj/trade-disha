@@ -1,4 +1,4 @@
-"""The raw feed for the Live Feeds drawer (spec §10.3): every tick as its provider
+"""The raw feed for the Live Feeds drawer (spec §9.3): every tick as its provider
 decoded it, with all its fields, on a socket of its own.
 
 A page opens `/ws/raw` only while its Live Feeds drawer is open, so this load can neither slow nor

@@ -1,5 +1,5 @@
 """Upstox's FII and DII activity (`/v2/market/fii`, `/v2/market/dii`) as core's institution
-days (spec §19.6).
+days (spec §18.6).
 
 Two things are not as Upstox documents them (checked on 23/12/2026): `from` is the last day
 of the range, which holds the 30 trading days up to it, and amounts are in ₹ crore. DIIs have

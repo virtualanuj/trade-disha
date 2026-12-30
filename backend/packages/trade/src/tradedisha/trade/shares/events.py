@@ -1,4 +1,4 @@
-"""Company events on the shares held (spec §8.13): what the broker lists is kept, and done once
+"""Company events on the shares held (spec §30.2): what the broker lists is kept, and done once
 its ex-date comes, so an event known beforehand needs no answer on the day.
 
 News can be late, and a split's price then looks like a fall. So a share held overnight whose

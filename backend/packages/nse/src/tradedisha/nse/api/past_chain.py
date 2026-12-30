@@ -1,4 +1,4 @@
-"""The past expiries' closing chains (spec §18.5). Reading one never asks the broker; the page asks
+"""The past expiries' closing chains (spec §17.5). Reading one never asks the broker; the page asks
 for the `fetch` of one the app did not record to the end."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ router = APIRouter()
 
 class PastExpiryOut(BaseModel):
     expiry: date
-    chart: bool  # its week's chart is stored, so it can be opened (spec §18.4)
+    chart: bool  # its week's chart is stored, so it can be opened (spec §17.4)
 
 
 class PastChainOut(BaseModel):

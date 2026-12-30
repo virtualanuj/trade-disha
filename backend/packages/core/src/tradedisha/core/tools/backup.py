@@ -1,4 +1,4 @@
-"""Back the books up now (spec §9.3), whether the app is running or not.
+"""Back the books up now (spec §8.3), whether the app is running or not.
 
     uv run python -m tradedisha.core.tools.backup            # the database in .env
     uv run python -m tradedisha.core.tools.backup --db PATH --to FOLDER

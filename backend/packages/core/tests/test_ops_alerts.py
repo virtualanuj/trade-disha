@@ -1,4 +1,4 @@
-"""The Ops pane's alerts: one for each thing to do (spec §9.4)."""
+"""The Ops pane's alerts: one for each thing to do (spec §8.4)."""
 
 from datetime import date, datetime, time
 from pathlib import Path

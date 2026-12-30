@@ -1,4 +1,4 @@
--- The trader's watchlists (spec §32.8): any number of named lists of shares. A share in any of
+-- The trader's watchlists (spec §27.8): any number of named lists of shares. A share in any of
 -- them is streamed and recorded. They take the place of `share_picks`, whose shares become the
 -- first list; that table is read no more.
 CREATE TABLE IF NOT EXISTS share_watchlists (

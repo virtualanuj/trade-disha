@@ -7,7 +7,7 @@
 # Units: percentages are percent (30 = 30 %), times are IST "HH:MM", durations are
 # minutes unless the key says seconds, prices are rupees, index moves are index points.
 
-[bullion]                      # MCX gold and silver near-month futures, long or short (spec §25, §26)
+[bullion]                      # MCX gold and silver near-month futures, long or short (spec §24, §25)
 signals = "on"
 entry_threshold = 0.60
 entry_ceiling = 1.0            # |bias| above which no signal fires; 1 = no upper limit
@@ -37,8 +37,8 @@ event_end_waiting = "off"      # on: a signal waiting when the pause starts is e
 event_block_trades = "off"     # on: opening a bullion paper trade by hand is refused in the pause
 gold_margin_pct = 10.0         # a GOLD paper trade blocks this % of its value in the bank
 silver_margin_pct = 12.0
-delivery_days = 3              # a carried future is closed on the trading day before its last 3 (§8.10)
-macro_weight = 0.10            # share of the bias for other markets: the rupee, the other metal, its world spot price (spec §25)
+delivery_days = 3              # a carried future is closed on the trading day before its last 3 (§28.7)
+macro_weight = 0.10            # share of the bias for other markets: the rupee, the other metal, its world spot price (spec §24)
 oi_weight = 0.15               # share for the future's open-interest build-up; trend has the rest
 flow_weight = 0.15             # share for order flow: net traded volume and the book's lean
 oi_window_minutes = 15         # price and OI changes are read over this many minutes
@@ -73,7 +73,7 @@ supertrend_period = 20
 supertrend_mult = 3.0
 supertrend_ramp_bars = 3       # bars after a flip until the supertrend vote is full strength
 
-[macro]                        # USD/INR's move over a window (spec §16.2)
+[macro]                        # USD/INR's move over a window (spec §15.2)
 window_minutes = 30            # minutes over which each move is measured
 max_age_seconds = 180          # a price older than this is not live and carries no weight
 usdinr_full_pct = 0.10

@@ -1,4 +1,4 @@
-"""The people who may sign in (spec §10.6), from the command line, the only place they are made.
+"""The people who may sign in (spec §9.6), from the command line, the only place they are made.
 
     uv run python -m tradedisha.core.tools.users add NAME      # draws the QR code to scan
     uv run python -m tradedisha.core.tools.users list

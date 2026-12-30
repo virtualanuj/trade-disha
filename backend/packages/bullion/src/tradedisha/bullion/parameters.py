@@ -1,4 +1,4 @@
-"""The metals' section of the parameters (spec §3.2, §25): the `bullion` group (thresholds,
+"""The metals' section of the parameters (spec §3.2, §24): the `bullion` group (thresholds,
 times, levels, lots, costs and every vote's settings, the world vote's included), the
 metals' trend and macro groups, and each contract's factor switches. Stored under
 `bullion`.
@@ -37,7 +37,7 @@ from tradedisha.macro.parameters import MACRO_GUIDE, MacroParams, macro_from_fla
 
 
 class Bullion(BaseModel):
-    """MCX GOLD and SILVER near-month futures, long or short. Spec §26.
+    """MCX GOLD and SILVER near-month futures, long or short. Spec §25.
 
     Evidence: trend, the future's open-interest build-up, order flow, and other markets
     (the rupee, the other metal, US prices), each with a share of the bias.
@@ -483,7 +483,7 @@ class Bullion(BaseModel):
         if isinstance(data, dict):
             # retired, and an older version that has them still loads: the pick of the contract
             # a metal's signal traded (each contract now has its own signals), and the flat
-            # cost (the trades' section has the charges, spec §8.8)
+            # cost (the trades' section has the charges, spec §29.2)
             gone = ("gold_contract", "silver_contract", "cost_fixed_per_lot", "cost_pct_of_value")
             data = {k: v for k, v in data.items() if k not in gone}
         return data
@@ -572,7 +572,7 @@ class BullionParams(BaseModel):
 
 
 def bullion_weights(p: BullionParams) -> dict[Group, float]:
-    """Bullion (spec §25): trend has what the future's OI build-up, order flow, other
+    """Bullion (spec §24): trend has what the future's OI build-up, order flow, other
     markets and the metal's MCX options leave. No premium group: the options are
     read in their own."""
     b = p.bullion
@@ -658,7 +658,7 @@ BULLION_GUIDE: dict[str, Guide] = {
     "bullion.square_off_before_close": g(
         "the square-off and the last signal are earlier before MCX closes",
         "intraday trades and signals run nearer MCX's close than a broker allows",
-        f"{SPEC}8.1",
+        f"{SPEC}28.1",
     ),
     "bullion.target_pct": g(
         "a further target: bigger wins, reached less often",
@@ -789,17 +789,17 @@ BULLION_GUIDE: dict[str, Guide] = {
     "bullion.gold_margin_pct": g(
         "a GOLD or GOLDM trade blocks more of the paper bank: fewer fit at once",
         "blocks less: more trades fit",
-        f"{SPEC}8.5",
+        f"{SPEC}29.1",
     ),
     "bullion.silver_margin_pct": g(
         "a SILVER or SILVERM trade blocks more of the paper bank: fewer fit at once",
         "blocks less: more trades fit",
-        f"{SPEC}8.5",
+        f"{SPEC}29.1",
     ),
     "bullion.delivery_days": g(
         "carried bullion trades are closed earlier before their contract ends",
         "they may be carried nearer the contract's end",
-        f"{SPEC}8.10",
+        f"{SPEC}28.7",
     ),
     "bullion.world_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}16"),
     "bullion.world_metal_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
@@ -807,7 +807,7 @@ BULLION_GUIDE: dict[str, Guide] = {
     "bullion.import_duty_pct": g(
         "the world price in rupees reads higher, so MCX looks cheaper against it",
         "it reads lower, so MCX looks dearer",
-        f"{SPEC}24.3",
+        f"{SPEC}23.3",
     ),
     **MACRO_GUIDE,
     **TREND_GUIDE,

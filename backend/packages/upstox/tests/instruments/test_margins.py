@@ -1,5 +1,5 @@
 """Upstox's daily lists of the shares it takes intraday orders in, and of those it lends on
-(spec §17.1)."""
+(spec §16.1)."""
 
 from __future__ import annotations
 

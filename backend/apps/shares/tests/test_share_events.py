@@ -1,4 +1,4 @@
-"""Company events through the API, on the synthetic feed (spec §8.13): HDFC Bank and TCS pay a
+"""Company events through the API, on the synthetic feed (spec §30.2): HDFC Bank and TCS pay a
 dividend every month, and the rest is stored before the app starts."""
 
 from __future__ import annotations

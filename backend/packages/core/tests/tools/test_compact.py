@@ -82,7 +82,7 @@ def test_main_refuses_a_missing_file(tmp_path: Path) -> None:
 def test_the_command_compacts_the_recorded_file_too(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The ticks are in the file beside the books (spec §9.1): that is the one that grows."""
+    """The ticks are in the file beside the books (spec §8.1): that is the one that grows."""
     db = tmp_path / "live.sqlite"
     _old_file(db)
     _old_file(tmp_path / "live.recorded.sqlite")

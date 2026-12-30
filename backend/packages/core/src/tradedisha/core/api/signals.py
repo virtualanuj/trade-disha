@@ -50,7 +50,7 @@ class SignalPart(Protocol):
 
 class LiveLevelsOut(BaseModel):
     """An active signal's entry, target and stop at the current price (spec §7.3), and an
-    option's delta and daily decay (spec §19.2)."""
+    option's delta and daily decay (spec §18.2)."""
 
     ltp: float
     target: float
@@ -63,7 +63,7 @@ class SignalBriefOut(BaseModel):
     """A signal without its evidence: today's list in `hello`, which the page shows only as
     the "Signals today" rows and the chart markers.
 
-    `outcome` (an index signal's, spec §21.3) and `trade` (an active bullion signal's
+    `outcome` (an index signal's, spec §20.3) and `trade` (an active bullion signal's
     contract and lots) are filled by the market that owns the signal, and are None
     for the others: every signal carries both keys."""
 

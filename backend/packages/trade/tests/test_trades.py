@@ -1,5 +1,5 @@
 """What a paper trade is checked against: its id, and its target and stop either side of the
-price (spec §8)."""
+price (spec §28)."""
 
 from __future__ import annotations
 

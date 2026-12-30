@@ -52,7 +52,7 @@ class BullionStatusOut(BaseModel):
 
     status: str  # live | stale | closed | holiday
     since_ms: int | None = None  # when prices went stale
-    # lines of the US releases' file that could not be read: no pause for them (spec §26)
+    # lines of the US releases' file that could not be read: no pause for them (spec §25)
     release_errors: list[str] = []
 
 
@@ -63,7 +63,7 @@ class SharesStatusOut(BaseModel):
     status: str | None
     since_ms: int | None = None
     reason: str | None = None
-    session: str | None = None  # of the shares with a closing auction (spec §8.16)
+    session: str | None = None  # of the shares with a closing auction (spec §30.5)
 
 
 class NotMovedOut(BaseModel):
@@ -76,7 +76,7 @@ class NotMovedOut(BaseModel):
 
 class OpsAlertOut(BaseModel):
     """One thing for the admin to do (`level` alert) or to know (info), in the Ops pane
-    (spec §9.4): `reason` is disk_full,
+    (spec §8.4): `reason` is disk_full,
     not_writable, memory, mismatch, stopped or other; `free_bytes` is the disk's when the
     move ended, and the next try is at the first look from `retry_ms` on."""
 
@@ -214,7 +214,7 @@ class LegOut(BaseModel):
     oi_chg_min: int | None
     iv: float | None
     buildup: str
-    # the feed's greeks, for one unit of the option (spec §19.2)
+    # the feed's greeks, for one unit of the option (spec §18.2)
     delta: float | None
     gamma: float | None
     theta: float | None
@@ -260,7 +260,7 @@ class HeadlineOut(BaseModel):
 
 
 class NewsOut(BaseModel):
-    """The Headlines panel (spec §12): in `hello` and the `news` frame."""
+    """The Headlines panel (spec §11): in `hello` and the `news` frame."""
 
     status: Literal["needs_login", "loading", "ok", "error"]
     error: str | None
@@ -334,7 +334,7 @@ class DisclaimerPointOut(BaseModel):
 
 
 class DisclaimerOut(BaseModel):
-    """The day's disclaimer (spec §10.5) and whether it has been accepted."""
+    """The day's disclaimer (spec §9.5) and whether it has been accepted."""
 
     day: str  # ISO, the IST date
     title: str
@@ -350,7 +350,7 @@ class DisclaimerIn(BaseModel):
 
 
 class SessionOut(BaseModel):
-    """Whether people sign in here (spec §10.6), and whose browser this is; None: nobody's yet."""
+    """Whether people sign in here (spec §9.6), and whose browser this is; None: nobody's yet."""
 
     sign_in: bool
     name: str | None

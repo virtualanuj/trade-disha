@@ -13,7 +13,7 @@ interface Props {
 const ITEM = 'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-fg hover:bg-bg-row'
 
 /**
- * The modules' menus on the top bar (spec §11.5): one button for each name the entries give,
+ * The modules' menus on the top bar (spec §10.5): one button for each name the entries give,
  * its entries under it, each a right-hand drawer. Nothing with no entries.
  */
 export function ModuleMenus({ entries, onDrawer }: Props) {

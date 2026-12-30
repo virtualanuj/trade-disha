@@ -56,7 +56,7 @@ def check_declaration(name: str) -> None:
 
 
 def app_of_test(path: Path) -> str:
-    """The app whose tests are in the folder `path` is in (`apps/<app>/tests`, spec §29.2)."""
+    """The app whose tests are in the folder `path` is in (`apps/<app>/tests`, spec §32.2)."""
     parts = path.parts
     folders = [i for i, part in enumerate(parts) if part == "apps" and parts[i + 2] == "tests"]
     assert folders, f"{path} is not in an app's tests: only those start an app"

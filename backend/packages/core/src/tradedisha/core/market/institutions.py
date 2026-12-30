@@ -1,5 +1,5 @@
 """What the institutions bought and sold on a day: FIIs (foreign) and DIIs (domestic). Spec
-§19.6. The exchange publishes the figures each evening."""
+§18.6. The exchange publishes the figures each evening."""
 
 from __future__ import annotations
 

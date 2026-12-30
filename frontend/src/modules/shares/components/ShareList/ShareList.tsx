@@ -53,10 +53,10 @@ const CHOICE =
 
 /**
  * The list of shares and the search: it narrows the list and finds any other share on NSE, to
- * add. What is shown is the trader's choice (spec §32.8): every share, the F&O stocks, or one
+ * add. What is shown is the trader's choice (spec §27.8): every share, the F&O stocks, or one
  * watchlist. A click opens a share on the page. The prices are read by each row for itself, so
  * the list is worked out again only when it changes, not once a second with the prices. Ranked
- * (spec §32.6), its order is taken from the prices as they stand every few seconds, not at
+ * (spec §27.6), its order is taken from the prices as they stand every few seconds, not at
  * every tick.
  */
 export const ShareList = memo(function ShareList() {

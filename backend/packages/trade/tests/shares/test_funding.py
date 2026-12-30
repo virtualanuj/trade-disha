@@ -1,4 +1,4 @@
-"""Shares bought with borrowed money (spec §8.15): the loan, its interest, the margin worked out
+"""Shares bought with borrowed money (spec §30.4): the loan, its interest, the margin worked out
 every evening, the call for more, the sale when it is not met, and paying the loan off."""
 
 from __future__ import annotations

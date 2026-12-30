@@ -1,7 +1,7 @@
 import type { PositionOut, ShareBookOut } from '../types'
 import { totals, type Totals } from './shares'
 
-/* The Portfolio pane's figures (spec §8.17): the shares kept from day to day, as they stand. */
+/* The Portfolio pane's figures (spec §30.6): the shares kept from day to day, as they stand. */
 
 export type PortfolioSort = 'symbol' | 'worth' | 'day' | 'net' | 'pct' | 'weight'
 

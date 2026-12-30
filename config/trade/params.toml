@@ -8,17 +8,17 @@
 # Units: percentages are percent (30 = 30 %), times are IST "HH:MM", durations are
 # minutes unless the key says seconds, prices are rupees, index moves are index points.
 
-[hints]                        # Book profit / Cut loss / Hold on open paper trades; advice only (spec §8.6)
+[hints]                        # Book profit / Cut loss / Hold on open paper trades; advice only (spec §28.5)
 target_share = 0.8             # of the way from entry to target: book profit
 stop_share = 0.6               # of the way from entry to stop: cut loss
 giveback_share = 0.5           # of the best move given back: book profit
 giveback_min_share = 0.4       # ...once the best move reached this share of the way to target
 square_off_minutes = 10        # before the square-off: book a profit, cut an unbacked loss
 
-[settlement]                   # how a paper trade is closed (spec §8.1)
-margin_call_minutes = 60       # after the next open: carried futures are closed if still short (§8.10)
+[settlement]                   # how a paper trade is closed (spec §28.1)
+margin_call_minutes = 60       # after the next open: carried futures are closed if still short (§28.7)
 
-[charges]                      # what each order pays (spec §8.8); check them against a contract note
+[charges]                      # what each order pays (spec §29.2); check them against a contract note
 brokerage_per_order = 20.0     # rupees
 option_sale_tax_pct = 0.15     # STT, % of the premium sold
 option_exchange_pct = 0.03553  # % of the premium
@@ -31,7 +31,7 @@ exercise_tax_pct = 0.15        # STT on an option held to expiry, % of what it p
 gst_pct = 18.0                 # % of the brokerage and the fees
 square_off_fee = 50.0          # rupees, when the app squares a trade off (GST on top)
 
-[share_charges]                # what each order for shares pays (spec §8.12); SEBI, GST and square-off as above
+[share_charges]                # what each order for shares pays (spec §30.1); SEBI, GST and square-off as above
 delivery_brokerage = 20.0      # rupees an order
 intraday_brokerage_pct = 0.1   # % of the order's value...
 intraday_brokerage_max = 20.0  # ...and at most this many rupees
@@ -41,22 +41,22 @@ exchange_pct = 0.00307         # % of the value
 delivery_stamp_pct = 0.015     # % of the value bought
 intraday_stamp_pct = 0.003     # % of the value bought
 dp_charge = 20.0               # rupees, for each share sold on a day out of the account
-pledge_fee = 20.0              # rupees, for each share pledged on a day, and again when freed (§8.15)
-auction_penalty_pct = 0.05     # % of what a short sale's shares cost at the auction (§8.14)
+pledge_fee = 20.0              # rupees, for each share pledged on a day, and again when freed (§30.4)
+auction_penalty_pct = 0.05     # % of what a short sale's shares cost at the auction (§30.3)
 
-[share_auction]                # a short sale nobody sold back (spec §8.14)
+[share_auction]                # a short sale nobody sold back (spec §30.3)
 over_close_pct = 20.0          # it costs the auction day's close and this %, or the highest price since
 
-[share_funding]                # shares bought with borrowed money (spec §8.15)
+[share_funding]                # shares bought with borrowed money (spec §30.4)
 interest_per_day = 20.0        # rupees...
 interest_slab = 40000.0        # ...for every this many rupees borrowed, or a part of it
 loss_limit_pct = 70.0          # % of the margin: past it they are sold at once
 call_days = 5                  # trading days to put in missing margin
 
-[share_events]                 # dividends on shares held (spec §8.13)
+[share_events]                 # dividends on shares held (spec §30.2)
 dividend_days = 30             # from the ex-date to the money
 dividend_tax_pct = 10.0        # % held back...
 dividend_tax_above = 10000.0   # ...once a company has paid more than this in a tax year
 
-[bank]                         # the paper bank that funds paper trades (spec §8.5)
+[bank]                         # the paper bank that funds paper trades (spec §29.1)
 opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal

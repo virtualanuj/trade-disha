@@ -1,4 +1,4 @@
-"""The evenings of the shares kept from day to day, written as they end (spec §8.18).
+"""The evenings of the shares kept from day to day, written as they end (spec §30.7).
 
 Each trading day that is over gets one row of `share_portfolio_days`, once: what was held at
 its close, at the closing price, and the day's money in and out. The first is the first evening

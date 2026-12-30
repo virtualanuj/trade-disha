@@ -90,7 +90,7 @@ export function SharesTilesPanel({ frame }: FocusProps) {
 /**
  * The open share's chart: today a minute a bar with its net volume, or a year of days with
  * today as the last. The choice is the shares' own, remembered in this browser. Its lines (spec
- * §32.7) are the day's average price and two moving averages on the minutes, with the day
+ * §27.7) are the day's average price and two moving averages on the minutes, with the day
  * before's high, low and close marked across; two averages on the days. They can be turned off.
  * No bias, as shares have no signals.
  */

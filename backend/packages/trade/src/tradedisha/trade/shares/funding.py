@@ -1,4 +1,4 @@
-"""Shares bought with borrowed money (spec §8.15): what the loan costs a day, and the margin that
+"""Shares bought with borrowed money (spec §30.4): what the loan costs a day, and the margin that
 stands behind it. Pure sums."""
 
 from __future__ import annotations

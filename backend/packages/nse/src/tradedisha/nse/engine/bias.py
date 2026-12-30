@@ -1,4 +1,4 @@
-"""Runs all indicators at each spot-candle close and publishes the bias. Spec §20.
+"""Runs all indicators at each spot-candle close and publishes the bias. Spec §19.
 
 Reads the active NseParams at the start of each evaluation, so a config reload takes
 effect at the next minute close, never mid-computation.
@@ -40,7 +40,7 @@ def run_indicators(
     chain: ChainState,
     p: NseParams,
 ) -> list[IndicatorResult]:
-    """An index's trend, OI and premium votes at a minute close (spec §20.1-8.3); the
+    """An index's trend, OI and premium votes at a minute close (spec §19.1 to §19.3); the
     macro group is added by the engine."""
     fut_close = fut[-1].close if fut else None
     return [
@@ -75,7 +75,7 @@ class BiasEngine:
         """Subscribes to `candles`: only a spot key's close starts an evaluation."""
         self._candles = candles
         self._hours = hours  # NSE's session, shown with the evidence
-        self._macro = macro  # an index's macro group for a minute (spec §16.2); none without data
+        self._macro = macro  # an index's macro group for a minute (spec §15.2); none without data
         self._chains = chains
         self._resolved = resolved
         self._params = params
@@ -105,7 +105,7 @@ class BiasEngine:
         r = self._resolved[index]
         spot = self._candles.closed(r.spot.instrument_key)
         # the future by time, not as its bars stand: the spot's tick ends the minute, often
-        # before the future's own next tick has closed its bar of it (spec §20.1)
+        # before the future's own next tick has closed its bar of it (spec §19.1)
         fut = self._candles.upto(r.future.instrument_key, minute_ts)
         fut_vwap = self._candles.vwap(r.future.instrument_key, upto=minute_ts)
         chain = self._chains[index]

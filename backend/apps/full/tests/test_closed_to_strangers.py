@@ -1,5 +1,5 @@
 """With the sign-in on, nothing of any market, connector or feature answers a browser that is not
-signed in (spec §10.6). Every route the full app has is tried, so a new one is covered too."""
+signed in (spec §9.6). Every route the full app has is tried, so a new one is covered too."""
 
 from __future__ import annotations
 

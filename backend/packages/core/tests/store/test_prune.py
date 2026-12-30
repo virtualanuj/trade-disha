@@ -175,7 +175,7 @@ async def test_a_request_gets_its_turns_between_two_passes_of_giving_space_back(
     tmp_path: Path,
 ) -> None:
     """One turn of the loop a pass would stretch a request over as many passes as it needs
-    turns: seconds, on a large file. It gets them all in the break after a pass (spec §9.2)."""
+    turns: seconds, on a large file. It gets them all in the break after a pass (spec §8.2)."""
     conn = _recorded(tmp_path)
     conn.execute("DELETE FROM ticks")
     assert int(conn.execute("PRAGMA recorded.freelist_count").fetchone()[0]) > 2 * _Request.TURNS
@@ -197,7 +197,7 @@ async def test_a_request_gets_its_turns_between_two_batches_of_a_delete(tmp_path
 
 
 async def test_giving_the_space_back_lets_the_loop_turn(tmp_path: Path) -> None:
-    """The feed keeps flowing through a prune (spec §9.2): the freed pages leave the file
+    """The feed keeps flowing through a prune (spec §8.2): the freed pages leave the file
     a few at a time, with the loop free to run between."""
     conn = _recorded(tmp_path)
     conn.execute("DELETE FROM ticks")

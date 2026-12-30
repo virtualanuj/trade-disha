@@ -15,7 +15,7 @@ function changeColour(v: number | null): string {
 }
 
 /**
- * The rates strip under the top bar (spec §11.2): each market's entries, from its
+ * The rates strip under the top bar (spec §10.2): each market's entries, from its
  * module (`MarketContribution.RatesPart`, which draws them with `RateItems`): the indices',
  * gold's and silver's groups, each price with its day change %.
  */

@@ -1,4 +1,4 @@
-"""Every feed event kind the code writes is declared by one package (spec §13)."""
+"""Every feed event kind the code writes is declared by one package (spec §12)."""
 
 from __future__ import annotations
 

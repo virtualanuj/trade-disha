@@ -1,4 +1,4 @@
--- The closing chain of an expiry day the app did not record to the end (spec §18.5), fetched from
+-- The closing chain of an expiry day the app did not record to the end (spec §17.5), fetched from
 -- the broker's history once and read from here every other time. The recorded ones are in
 -- `chain_minutes`, which keeps only what the app saw live.
 CREATE TABLE expiry_closes (

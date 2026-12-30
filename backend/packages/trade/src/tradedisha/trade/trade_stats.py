@@ -1,4 +1,4 @@
-"""The trades summary: hits, averages and totals over closed paper trades (spec §8)."""
+"""The trades summary: hits, averages and totals over closed paper trades (spec §28)."""
 
 from __future__ import annotations
 

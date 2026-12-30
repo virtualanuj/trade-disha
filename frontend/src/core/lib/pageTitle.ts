@@ -8,7 +8,7 @@ const APP_TITLE = 'TradeDisha'
 export interface Shown {
   /** the drawer open over the page, by its name in its menu; it wins */
   drawer: string | null
-  /** the menu that drawer is under, where it is a module's (spec §11.5); absent: Admin */
+  /** the menu that drawer is under, where it is a module's (spec §10.5); absent: Admin */
   menu?: string | null
   /** the module's page shown, and the hash it was opened on; none on the dashboard */
   page: PageEntry | undefined

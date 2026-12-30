@@ -1,5 +1,5 @@
-"""Why an order for shares cannot be placed, or its levels cannot stand (spec §8.12, §8.14 to
-§8.16). Each check is a plain function of the order and the share, given what the book has looked
+"""Why an order for shares cannot be placed, or its levels cannot stand (spec §30.1, §30.3 to
+§30.5). Each check is a plain function of the order and the share, given what the book has looked
 up for it, and returns the reason as the trader reads it, or None."""
 
 from __future__ import annotations

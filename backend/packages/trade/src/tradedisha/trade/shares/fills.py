@@ -1,4 +1,4 @@
-"""What an order for shares meets in the market (spec §8.12). Pure sums.
+"""What an order for shares meets in the market (spec §30.1). Pure sums.
 
 An order trades only with what the five visible levels show on the other side, never at the last
 price, so a big one pays more or fills in parts, and at a circuit limit, where one side is empty,

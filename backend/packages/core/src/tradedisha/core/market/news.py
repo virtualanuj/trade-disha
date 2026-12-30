@@ -1,4 +1,4 @@
-"""Headlines for the heaviest index stocks, from Upstox's news API (spec §12).
+"""Headlines for the heaviest index stocks, from Upstox's news API (spec §11).
 
 Display only: nothing here reaches the bias, the signals or the paper trades, and nothing is
 stored. Upstox carries news for stocks only (index, F&O and MCX keys return nothing), so the

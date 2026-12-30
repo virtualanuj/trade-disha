@@ -1,4 +1,4 @@
-"""The seam between the markets and the paper trades (`core:engine/trading.py`, spec §8):
+"""The seam between the markets and the paper trades (`core:engine/trading.py`, spec §28):
 each market drives its book at fixed points, and runs the same without trades."""
 
 from __future__ import annotations

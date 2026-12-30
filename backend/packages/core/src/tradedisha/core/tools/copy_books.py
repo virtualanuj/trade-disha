@@ -4,7 +4,7 @@ parameters, without a login of any kind.
     uv run python -m tradedisha.core.tools.copy_books LIVE.sqlite TRIAL.sqlite
     uv run python -m tradedisha.core.tools.copy_books LIVE.sqlite TRIAL.sqlite --before 2026-12-28
 
-`--before` is for a replay of that day: its books are the newest daily backup (spec §9.3) from
+`--before` is for a replay of that day: its books are the newest daily backup (spec §8.3) from
 before it, as today's would hold trades the replayed day has not come to. The database copied is
 only read, and may be in use.
 """
@@ -22,7 +22,7 @@ from tradedisha.core.connections.connector import installed_connectors
 from tradedisha.core.store.backup import backups
 from tradedisha.core.store.db import MEMORY, connect, installed_schemas, tables, transaction
 
-# who may sign in, and where they are signed in (spec §10.6)
+# who may sign in, and where they are signed in (spec §9.6)
 USER_TABLES = frozenset({"users", "users_seeded", "user_sessions"})
 
 

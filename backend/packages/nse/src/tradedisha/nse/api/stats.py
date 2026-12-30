@@ -28,7 +28,7 @@ class SectorOut(BaseModel):
 
 
 class PreOpenOut(BaseModel):
-    """An index's or its future's pre-open (spec §19.7): waiting, estimate, settled or, for
+    """An index's or its future's pre-open (spec §18.7): waiting, estimate, settled or, for
     half an hour after the open, opened; its gap on the previous close."""
 
     state: str

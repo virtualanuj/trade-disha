@@ -1,5 +1,5 @@
 """The app run for real (`create_app()` building its own settings from the home folder):
-its log file, its levels and its one startup line (spec §13)."""
+its log file, its levels and its one startup line (spec §12)."""
 
 from __future__ import annotations
 

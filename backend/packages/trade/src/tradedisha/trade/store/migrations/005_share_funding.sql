@@ -1,4 +1,4 @@
--- Shares bought with borrowed money (spec §8.15): lots of the product MTF. Their `margin` is what
+-- Shares bought with borrowed money (spec §30.4): lots of the product MTF. Their `margin` is what
 -- the trader has put behind the loan.
 
 ALTER TABLE share_lots ADD COLUMN borrowed REAL NOT NULL DEFAULT 0;  -- the broker's part of the cost

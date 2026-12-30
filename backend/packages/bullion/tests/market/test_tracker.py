@@ -1,5 +1,5 @@
 """Gold and silver's contracts, the figures on their cards, and the tracker that follows their
-ticks (spec §23)."""
+ticks (spec §22)."""
 
 import gzip
 import json

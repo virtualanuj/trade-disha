@@ -1,6 +1,6 @@
 import { chosenApps } from './choose'
 
-/* Which app files a page is built from (`TRADEDISHA_APP`, spec §11.4). */
+/* Which app files a page is built from (`TRADEDISHA_APP`, spec §10.4). */
 
 describe('chosenApps', () => {
   it.each([

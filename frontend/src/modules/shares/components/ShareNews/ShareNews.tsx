@@ -58,7 +58,7 @@ function gap<T>(asked: Asked<T>, shown: number, none: string): ReactNode {
 
 /**
  * The open share's headlines of the last days and its company events: those to come, then
- * the year's past ones (spec §32.9). Asked for when the share changes; display only.
+ * the year's past ones (spec §27.9). Asked for when the share changes; display only.
  */
 export function ShareNews({ symbol }: { symbol: string }) {
   const { news, events } = useShareNews(symbol)

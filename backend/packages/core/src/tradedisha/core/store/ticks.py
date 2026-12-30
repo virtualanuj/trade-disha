@@ -1,6 +1,6 @@
 """Batched tick persistence and date-ranged reads for replay.
 
-A finished day's ticks are moved out of SQLite into a day file (spec §9.4): each reader
+A finished day's ticks are moved out of SQLite into a day file (spec §8.4): each reader
 here answers from where the day is, so its callers never know."""
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ TABLE_COLS: dict[TickTable, tuple[str, ...]] = {
 }
 
 SHARE_PREFIX = "NSE_EQ|"
-# Side markets with their own trackers and tables (spec §23, §16.1, §32): MCX, NSE currency
+# Side markets with their own trackers and tables (spec §22, §15.1, §27): MCX, NSE currency
 # and shares. "US|": the US ETFs that older recorded days hold: a bullion replay of such a day
 # still plays them, and they must stay out of the index pipeline. "CT|": the spot metals;
 # "CB|": the world's gold and silver futures.
@@ -112,7 +112,7 @@ def day_bounds_ms(day: date) -> tuple[int, int]:
 
 
 # Rows deleted, and free pages given back, in one go: each is a stretch the loop cannot
-# interrupt, so small enough that ticks waiting behind it are not late (spec §9.2). On a
+# interrupt, so small enough that ticks waiting behind it are not late (spec §8.2). On a
 # file of some gigabytes a batch of either takes about 10 ms.
 PRUNE_BATCH = 5_000
 VACUUM_PAGES = 100
@@ -123,7 +123,7 @@ async def breathe(began: float) -> None:
     """The break after one batch of a long job on the loop, which began at `began` (on
     `time.perf_counter`): as long as the batch took, so that everything else has half the
     loop. A bare turn of the loop would not do: each task waiting gets one step in it, and an
-    API request needs a dozen, so it would take a dozen batches to answer (spec §9.2)."""
+    API request needs a dozen, so it would take a dozen batches to answer (spec §8.2)."""
     await asyncio.sleep(max(BREATH_S, time.perf_counter() - began))
 
 
@@ -145,7 +145,7 @@ class TickStore:
         self._conn = conn
         self._table = table
         self._cols = TABLE_COLS[table]
-        self._days = DayFiles.of(conn, table)  # the days moved out of SQLite (spec §9.4)
+        self._days = DayFiles.of(conn, table)  # the days moved out of SQLite (spec §8.4)
         self._insert = (
             f"INSERT INTO {table} ({', '.join(self._cols)})"
             f" VALUES ({', '.join('?' * len(self._cols))})"
@@ -587,7 +587,7 @@ async def give_back_space(conn: sqlite3.Connection, *, pages: int = VACUUM_PAGES
     """After a delete: the freed pages out of the file (incremental vacuum) and the WAL
     folded in, so the disk gets the space back. `pages` at a time, with the loop free to run
     between: the whole free list at once would hold up the feed for as long as it took, and
-    a prune is allowed while the feed is live (spec §9.2)."""
+    a prune is allowed while the feed is live (spec §8.2)."""
     free = _free_pages(conn)
     while free > 0:
         began = time.perf_counter()
@@ -607,5 +607,5 @@ def _free_pages(conn: sqlite3.Connection) -> int:
 
 def _tick_file(conn: sqlite3.Connection) -> str:
     """The file the ticks are in: the recorded one, or the only one of a database from
-    before the two (spec §9.1)."""
+    before the two (spec §8.1)."""
     return schema_of(conn, "bullion_ticks")

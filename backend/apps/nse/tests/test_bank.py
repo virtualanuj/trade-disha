@@ -1,4 +1,4 @@
-"""The paper bank under index options (spec §8.5): what a trade blocks and gives back, deposits and
+"""The paper bank under index options (spec §29.1): what a trade blocks and gives back, deposits and
 withdrawals, and the statement. When a trade's money moves is
 in `test_bank_payments.py`."""
 

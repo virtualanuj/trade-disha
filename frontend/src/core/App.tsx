@@ -142,7 +142,7 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   const [debug] = useState(debugFlag)
 
   // the parts in files of their own (the Trade page, a trade's chart, the ticket) are fetched
-  // once the page has had time to show, so each opens at once (spec §13.4)
+  // once the page has had time to show, so each opens at once (spec §12.4)
   useEffect(() => {
     const soon = setTimeout(() => {
       void loadLaterParts()
@@ -186,7 +186,7 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   const parametersEffectiveFrom = useMarketStore((s) => s.parametersEffectiveFrom)
   const applyParameters = useMarketStore((s) => s.applyParameters)
   const news = useMarketStore((s) => s.news)
-  /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §23.2) */
+  /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §22.2) */
   const focusModule = moduleFor(modules, selected)
   const market = focusModule?.market
   /** the panels not on the page: the trades in an app without them, and those the open
@@ -210,7 +210,7 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
     ],
     [markets, tabsBy],
   )
-  /** what the panels show: the open tab's index or metal (spec §27.2) */
+  /** what the panels show: the open tab's index or metal (spec §26.2) */
   const focus = selected
   const groups = useMemo(
     () =>
@@ -261,7 +261,7 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   /** last-known data is dimmed so it is never mistaken for live */
   const staleCls = banner?.stale ? 'opacity-60' : ''
 
-  /** a market trades on its own prices and hours: MCX's for bullion (spec §23.2) */
+  /** a market trades on its own prices and hours: MCX's for bullion (spec §22.2) */
   const tradeLive = ws === 'open' && health !== null && market?.live(health) === true
   const notLive = market?.notLive.open ?? 'No market on this tab: no price to trade at'
 

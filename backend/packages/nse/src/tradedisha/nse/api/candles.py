@@ -1,4 +1,4 @@
-"""An index's 1-minute candles with the bias engine's lines, and its bias (spec §20)."""
+"""An index's 1-minute candles with the bias engine's lines, and its bias (spec §19)."""
 
 from __future__ import annotations
 

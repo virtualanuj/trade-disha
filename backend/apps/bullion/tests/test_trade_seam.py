@@ -1,4 +1,4 @@
-"""The seam between the markets and the paper trades (`core:engine/trading.py`, spec §8):
+"""The seam between the markets and the paper trades (`core:engine/trading.py`, spec §28):
 each market drives its book at fixed points, and runs the same without trades."""
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def test_a_tick_that_ends_a_silence_no_timer_pass_saw_marks_the_open_trades(
     client: TestClient,
 ) -> None:
     """A fast replay, or a loop that stalled: the book hears of the gap before the tick that
-    ends it can fill anything (spec §26), and the outage is in the log."""
+    ends it can fill anything (spec §25), and the outage is in the log."""
     td, desk = attach_desk(client)
     desk.book = book = _Marked()
     now = epoch_ms_now()

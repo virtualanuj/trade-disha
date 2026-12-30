@@ -4,7 +4,7 @@ A second manager per index can keep the next expiry's chain for the page: built 
 windows at that expiry and with no store or events, it re-centres the same way (at its
 chains' own expiry) but writes no `chain_minutes` and announces no window change.
 
-Re-centring (spec §18.1): when the spot's ATM has moved `recenter_strikes` or more from
+Re-centring (spec §17.1): when the spot's ATM has moved `recenter_strikes` or more from
 the window centre, or the window's width is no longer the `strike_window` in force (both
 are the `chain` parameters, read at each spot tick), resolve a new window from the master,
 subscribe the new keys, unsubscribe the ones that fell out, and publish WindowChanged.

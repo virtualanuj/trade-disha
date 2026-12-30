@@ -100,7 +100,7 @@ export class MarketSocket {
   /** when the unanswered ping was sent; null when none is awaited */
   private pingSentAt: number | null = null
   private readonly routes: Map<string, Route>
-  /** frames received and not yet applied: all of them go in at the next paint (spec §13.4) */
+  /** frames received and not yet applied: all of them go in at the next paint (spec §12.4) */
   private readonly batch = new FrameBatch<{ wire: WireFrame; recvAt: number }>((f) => {
     this.handle(f.wire, f.recvAt)
   })

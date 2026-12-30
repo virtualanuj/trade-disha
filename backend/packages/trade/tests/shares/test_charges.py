@@ -1,4 +1,4 @@
-"""What a share order is charged (spec §8.12), against contract notes worked out by hand."""
+"""What a share order is charged (spec §30.1), against contract notes worked out by hand."""
 
 from __future__ import annotations
 

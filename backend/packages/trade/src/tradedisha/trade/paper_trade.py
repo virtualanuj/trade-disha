@@ -1,4 +1,4 @@
-"""One paper trade and its records (spec §8): what it is, its levels and hints, and what makes a
+"""One paper trade and its records (spec §28): what it is, its levels and hints, and what makes a
 request refused. `trades.py` runs them, `trade_store.py` keeps them."""
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ class PaperTrade:
     slippage: float  # fill minus `signal_entry`
     target_price: float
     stop_price: float
-    # the round trip's charges (spec §8.8): while open, as if it closed at its entry price;
+    # the round trip's charges (spec §29.2): while open, as if it closed at its entry price;
     # closed, what it paid. A trade from before the charges has one flat figure.
     cost: float
     status: TradeStatus = "open"
@@ -76,7 +76,7 @@ class PaperTrade:
     gross: float | None = None
     net: float | None = None
     warning: Warning | None = None
-    # the margin held in the paper bank while open, 0 for an option (§8.9). A trade from before
+    # the margin held in the paper bank while open, 0 for an option (§29.3). A trade from before
     # the payments held its premium or margin plus its charges.
     blocked: float = 0.0
     banked: bool = False  # funded by the paper bank, so its money moves there
@@ -93,12 +93,12 @@ class PaperTrade:
     first_exit_hint_price: float | None = None
     rates: Rates | None = None  # what its orders are charged; None before the charges
     # what opening and closing it moved in the bank at once, what its close brings in later and
-    # the ISO day that arrives (§8.9); all None before the payments, or with no bank
+    # the ISO day that arrives (§29.3); all None before the payments, or with no bank
     opening_cash: float | None = None
     closing_cash: float | None = None
     arriving: float | None = None
     arrives_on: str | None = None
-    # held overnight or not (§8.10); the ISO day a trade switched back from CARRY is squared off
+    # held overnight or not (§28.7); the ISO day a trade switched back from CARRY is squared off
     # (None: its entry day); and when a margin call closes it unless the bank is funded
     product: Product = "INTRADAY"
     square_off_day: str | None = None

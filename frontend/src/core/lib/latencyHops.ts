@@ -2,7 +2,7 @@ import type { HopOut } from '../api/types'
 import { LAT_MARKETS, splitHop } from './latency'
 import type { LatMarket } from './latency'
 
-/** The hops kept per market, in the order a price travels (spec §13.5). */
+/** The hops kept per market, in the order a price travels (spec §12.5). */
 export const MARKET_HOPS = ['src_to_in', 'in_to_out', 'out_to_recv', 'recv_to_paint'] as const
 
 /** The three hops the budget covers: from the app taking a tick in to the page painting it. */
@@ -15,7 +15,7 @@ export const MARKET_NAME: Record<LatMarket, string> = {
   spot: 'Spot',
 }
 
-/** The same budget for every market (p95, ms; spec §13.2); the source hop has none. */
+/** The same budget for every market (p95, ms; spec §12.2); the source hop has none. */
 export const BUDGET_P95: Readonly<Record<string, number>> = {
   in_to_out: 50,
   out_to_recv: 20,
@@ -23,7 +23,7 @@ export const BUDGET_P95: Readonly<Record<string, number>> = {
   loop_lag: 20,
 }
 
-/** Ingest to painted, the three hops together (p95, ms; spec §13.2). */
+/** Ingest to painted, the three hops together (p95, ms; spec §12.2). */
 export const TOTAL_BUDGET = 250
 
 /** One market's hops by base name. */
@@ -61,7 +61,7 @@ export interface Total {
   state: 'ok' | 'over' | 'none'
 }
 
-/** One market's ingest to painted: the sum of its three budgeted hops' p95 (spec §13.2). */
+/** One market's ingest to painted: the sum of its three budgeted hops' p95 (spec §12.2). */
 export function total(grid: MarketGrid, market: LatMarket): Total {
   let sum = 0
   let any = false

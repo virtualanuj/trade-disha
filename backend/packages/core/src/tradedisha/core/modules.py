@@ -192,7 +192,7 @@ class MarketPart:
         return None
 
     def share_book(self) -> ShareBook | None:
-        """The shares' orders and holdings (spec §8.12), once loaded; None: not this market's."""
+        """The shares' orders and holdings (spec §30.1), once loaded; None: not this market's."""
         return None
 
     # -- the Live Feeds drawer --------------------------------------------------------
@@ -217,14 +217,14 @@ class AppModule:
     requires: tuple[str, ...] = ()
     # the package's process settings (`core:config.py`): its keys, on core's
     settings_model: type[CoreSettings] = CoreSettings
-    # the latency hops the market records (`core:metrics/latency.py`, spec §13)
+    # the latency hops the market records (`core:metrics/latency.py`, spec §12)
     latency_hops: tuple[str, ...] = ()
     # the market's section of the tunable parameters (`core:parameters/model.py`, §3.2)
     params: ParamSection | None = None
-    # the kinds of feed event the market writes (`core:store/feed_events.py`, spec §13)
+    # the kinds of feed event the market writes (`core:store/feed_events.py`, spec §12)
     event_kinds: tuple[EventKind, ...] = ()
     # the market's shares of the tick tables, listed and pruned in the Storage pane
-    # (`core:store/owners.py`, spec §9.2)
+    # (`core:store/owners.py`, spec §8.2)
     tick_stores: tuple[TickStoreKind, ...] = ()
 
     def routers(self) -> list[APIRouter]:

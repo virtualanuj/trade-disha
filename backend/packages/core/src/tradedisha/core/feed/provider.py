@@ -34,18 +34,18 @@ class Tick:
     tsq: int | None = None
     atp: float | None = None  # exchange average traded price (its VWAP)
     ltq: int | None = None  # last traded quantity
-    day_open: float | None = None  # the feed's day candle; sent for MCX futures (spec §23.1)
+    day_open: float | None = None  # the feed's day candle; sent for MCX futures (spec §22.1)
     day_high: float | None = None
     day_low: float | None = None
     # An option's other greeks, each for one unit of the option: delta's change per point of the
     # underlying, ₹ a calendar day, ₹ per point of IV and ₹ per point of the interest rate
-    # (spec §19.2). The feed sends the four together.
+    # (spec §18.2). The feed sends the four together.
     gamma: float | None = None
     theta: float | None = None
     vega: float | None = None
     rho: float | None = None
     depth: tuple[Level, ...] | None = None  # the book's five levels, best first; shares only
-    # A share's opening or closing auction (spec §8.16). The feed sends them while one is on, so
+    # A share's opening or closing auction (spec §30.5). The feed sends them while one is on, so
     # here None means there is none, not "unchanged".
     iep: float | None = None  # the price it would trade at now, as the orders stand
     ieq: int | None = None  # and how many shares

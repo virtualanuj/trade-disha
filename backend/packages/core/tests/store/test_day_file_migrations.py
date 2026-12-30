@@ -1,5 +1,5 @@
 """A migration that changes rows already stored reaches only the days still in SQLite: the
-day files stay as written (spec §9.4). So each such migration of a moved table is named in
+day files stay as written (spec §8.4). So each such migration of a moved table is named in
 `ROW_CHANGES` with the step that rewrites the day files, or the reason they need none."""
 
 import re

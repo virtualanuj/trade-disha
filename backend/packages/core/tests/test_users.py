@@ -1,4 +1,4 @@
-"""One-time codes, the users and their sign-in (spec §10.6)."""
+"""One-time codes, the users and their sign-in (spec §9.6)."""
 
 from __future__ import annotations
 

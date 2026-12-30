@@ -1,6 +1,6 @@
 """How the recorded signals turned out, and which kinds of signal did better.
 
-Two kinds of signal are measured, never in one table (docs/signal_accuracy.md):
+Two kinds of signal are measured, never in one table (docs/research.md, Part 2):
 
 - an **options** signal (NIFTY) buys a call or a put. The app followed its option tick by
   tick (`signal_outcomes`), so its result is the app's own; one that reached neither level

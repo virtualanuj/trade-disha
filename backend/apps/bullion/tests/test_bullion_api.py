@@ -1,4 +1,4 @@
-"""Bullion in the running app (spec §26): its signals, trades and bias through the API, the socket
+"""Bullion in the running app (spec §25): its signals, trades and bias through the API, the socket
 and the stores."""
 
 from __future__ import annotations

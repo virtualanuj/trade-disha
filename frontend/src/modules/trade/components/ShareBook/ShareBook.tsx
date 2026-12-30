@@ -45,9 +45,9 @@ interface Props {
 }
 
 /**
- * The Trade page's Shares view (spec §8.12): the shares held at the price now, those bought with
- * borrowed money (spec §8.15) and those traded intraday apart, the ones sold short that wait for
- * the auction (spec §8.14), the company events on them (spec §8.13), today's orders and sales,
+ * The Trade page's Shares view (spec §30.1): the shares held at the price now, those bought with
+ * borrowed money (spec §30.4) and those traded intraday apart, the ones sold short that wait for
+ * the auction (spec §30.3), the company events on them (spec §30.2), today's orders and sales,
  * and any earlier days asked for.
  */
 export function ShareBook({
@@ -165,7 +165,7 @@ function traded(p: PositionOut): TradedProduct {
   return p.product === 'AUCTION' ? 'INTRADAY' : p.product
 }
 
-/** the shares whose loan wants more margin than the bank had (spec §8.15) */
+/** the shares whose loan wants more margin than the bank had (spec §30.4) */
 function MarginCalls({ rows }: { rows: PositionOut[] }) {
   return rows.map((p) =>
     p.call_due === null ? null : (
@@ -387,7 +387,7 @@ function TradeButton({
   )
 }
 
-/** Shares sold short that nobody sold back before the close (spec §8.14). */
+/** Shares sold short that nobody sold back before the close (spec §30.3). */
 function Auctions({ rows }: { rows: PositionOut[] }) {
   return (
     <div className="overflow-x-auto">

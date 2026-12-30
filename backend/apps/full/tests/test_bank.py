@@ -1,4 +1,4 @@
-"""One paper bank for every market (spec §8.5): each market's margins beside the opening balance,
+"""One paper bank for every market (spec §29.1): each market's margins beside the opening balance,
 and an app that lists another market's trades. The bank itself: `apps/nse/tests/test_bank.py` and
 `apps/bullion/tests/test_bank.py`."""
 

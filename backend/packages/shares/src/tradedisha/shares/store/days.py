@@ -1,4 +1,4 @@
-"""Each listed share's daily candles as the broker gave them (`share_days`, spec §32.6)."""
+"""Each listed share's daily candles as the broker gave them (`share_days`, spec §27.6)."""
 
 from __future__ import annotations
 

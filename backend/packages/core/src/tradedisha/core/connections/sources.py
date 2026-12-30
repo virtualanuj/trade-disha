@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 Segment = Literal["NSE_INDEX", "NSE_FO", "NCD_FO", "MCX_FO", "NSE_EQ"]
 
 # A world spot symbol's key (XAUUSD -> CT|XAUUSD): the stored ticks use it, so every spot
-# connector maps its symbols onto it (cTrader was the first). A side market (spec §15.2).
+# connector maps its symbols onto it (cTrader was the first). A side market (spec §14.2).
 SPOT_PREFIX = "CT|"
 
 

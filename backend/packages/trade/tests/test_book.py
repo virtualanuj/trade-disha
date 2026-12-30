@@ -1,4 +1,4 @@
-"""A book of paper trades from its signals to every way out (spec §8): entry, target and stop,
+"""A book of paper trades from its signals to every way out (spec §28): entry, target and stop,
 the square-off, a feed that stops, a restart, and a write that fails. The signals are made by
 hand (`testsupport:trade_book.py`), so nothing here needs a market."""
 
@@ -97,7 +97,7 @@ def test_refuses_outside_market_hours_and_after_square_off() -> None:
 def test_the_intraday_day_ends_at_the_square_off_and_a_trade_to_carry_still_opens(
     day: date, wanted: time, ends: tuple[int, int]
 ) -> None:
-    """As at a broker (spec §8.1): from the square-off an intraday trade is refused, and one
+    """As at a broker (spec §28.1): from the square-off an intraday trade is refused, and one
     to carry is taken while the contract trades."""
     h = BookHarness(day=day)
     h.params = replace(h.params, square_off_time=wanted)
@@ -430,7 +430,7 @@ def test_store_filters_by_day_index_and_status() -> None:
     assert store.read(end_ms=at(9, 0)) == []
 
 
-# -- a write that fails (spec §8.1) --------------------------------------------------------------
+# -- a write that fails (spec §28.1) --------------------------------------------------------------
 
 
 def test_an_open_that_cannot_be_written_leaves_the_signal_active_and_nothing_open() -> None:
@@ -522,7 +522,7 @@ def test_a_warning_that_cannot_be_written_is_tried_again_at_the_next_bias() -> N
     assert stored.warning == "bias_reversed"
 
 
-# -- the bank behind it (spec §8.5) -----------------------------------------------------------
+# -- the bank behind it (spec §29.1) -----------------------------------------------------------
 
 
 def test_the_bank_pays_at_the_open_and_is_paid_the_net_at_the_close() -> None:

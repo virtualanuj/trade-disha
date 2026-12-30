@@ -1,4 +1,4 @@
-"""What buying and selling shares do to the bank (spec §8.12). Pure sums.
+"""What buying and selling shares do to the bank (spec §30.1). Pure sums.
 
 Shares and money change hands on the next settlement day. Delivery is paid for in full when it
 is bought. What a sale brings arrives on the settlement day; from shares already in the account
@@ -6,10 +6,10 @@ it can be used at once, and from shares still on their way it waits. Of shares b
 the same day only the difference settles: what they cost is free again at once, a loss is paid
 at once and a profit arrives. Charges come out of what a sale brings, or are paid at once.
 
-Shares bought with borrowed money (spec §8.15) hold the trader's own part as a margin. A sale repays
+Shares bought with borrowed money (spec §30.4) hold the trader's own part as a margin. A sale repays
 the loan, and what is left, the margin with it, arrives on the settlement day.
 
-Shares sold short (spec §8.14) are the same the other way round: the sale holds a margin, and the
+Shares sold short (spec §30.3) are the same the other way round: the sale holds a margin, and the
 purchase frees it and settles the difference.
 """
 

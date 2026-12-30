@@ -58,9 +58,9 @@ class AppState:
     connections: dict[str, Connection]
     session: Session
     params: ParameterService
-    news: NewsService  # headlines (spec §12), apart from the feed
-    disclaimer: Disclaimer  # accepted once a day before anything can be changed (spec §10.5)
-    users: Users | None = None  # who may sign in (spec §10.6); None: `sign_in` is off
+    news: NewsService  # headlines (spec §11), apart from the feed
+    disclaimer: Disclaimer  # accepted once a day before anything can be changed (spec §9.5)
+    users: Users | None = None  # who may sign in (spec §9.6); None: `sign_in` is off
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)
@@ -75,7 +75,7 @@ class AppState:
     _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     async def start_session(self, since: datetime | None = None) -> None:
-        """Start the feed, as the Upstox login callback does (spec §14.1).
+        """Start the feed, as the Upstox login callback does (spec §13.1).
 
         A session started on an earlier IST day is replaced first: left
         running overnight it would open the next morning on yesterday's instruments and a
@@ -104,7 +104,7 @@ class AppState:
 
     async def renew_session(self) -> bool:
         """On a lasting token nobody logs in each morning, so the app starts the new day
-        itself (spec §14.4): from 08:45, a session that is an earlier day's,
+        itself (spec §13.4): from 08:45, a session that is an earlier day's,
         or that has not started, is started for today. One started today before 08:45 (a
         restart just after midnight) is renewed only until the markets open. True when it
         started one; a start that fails raises, and the next call tries again."""

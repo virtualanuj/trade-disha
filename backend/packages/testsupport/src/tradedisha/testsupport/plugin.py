@@ -2,7 +2,7 @@
 disclaimer accepted.
 
 Loaded in every environment through the `pytest11` entry point, so it imports core alone. The
-app is the one whose folder the test is in (spec §29.2): `apps/nse/tests` starts the NSE app.
+app is the one whose folder the test is in (spec §32.2): `apps/nse/tests` starts the NSE app.
 """
 
 from __future__ import annotations

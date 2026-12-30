@@ -15,7 +15,7 @@ const FRAME: Frame = { width: 760, height: 280, left: 44, right: 112, top: 14, b
 const pct = (v: number | null): string => (v === null ? '—' : `${fmtSigned(v, 2)}%`)
 
 /**
- * Two returns over the same days on one axis of per cent (spec §8.18): the portfolio's, and
+ * Two returns over the same days on one axis of per cent (spec §30.7): the portfolio's, and
  * the index's it is compared with, dashed. Each is named at its end and in the legend, and the
  * day under the pointer is read out beside the plot's top.
  */

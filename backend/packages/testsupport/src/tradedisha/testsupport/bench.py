@@ -1,4 +1,4 @@
-"""What each app costs to run: CPU, memory, disk and latency, side by side (spec §13.6).
+"""What each app costs to run: CPU, memory, disk and latency, side by side (spec §12.6).
 
     uv run python -m tradedisha.testsupport.bench fixture          # once: copy the recording
     uv run python -m tradedisha.testsupport.bench run              # every app, replayed
@@ -62,7 +62,7 @@ FIXTURE_DAY = date(2026, 12, 18)
 FIXTURE_FROM = "10:23:30"
 FIXTURE_TO = "12:49:00"
 
-# a step of the server search passes within these (spec §13.2), p95 in ms
+# a step of the server search passes within these (spec §12.2), p95 in ms
 BUDGETS = {"loop_lag": 20.0, "in_to_out": 50.0, "in_to_out_mcx": 50.0}
 MEMORY_STEPS_MB = (128, 192, 256, 384, 512, 768, 1024)
 CPU_STEPS = (1.0, 0.5, 0.25)
@@ -423,7 +423,7 @@ def awake() -> Iterator[None]:
 
 
 def within_budget(r: Result) -> bool:
-    """The run kept the latency budgets (spec §13.2), having measured the loop's."""
+    """The run kept the latency budgets (spec §12.2), having measured the loop's."""
     return "loop_lag" in r.hops and all(
         r.hops[name].p95 <= most for name, most in BUDGETS.items() if name in r.hops
     )

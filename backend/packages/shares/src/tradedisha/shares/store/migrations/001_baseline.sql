@@ -1,4 +1,4 @@
--- The shares market's tables (spec §32.4).
+-- The shares market's tables (spec §27.4).
 
 -- The raw feed of every share on the list, the replay source. `depth` is the book's five
 -- levels, packed (core:store/ticks.py); the best bid and ask are its first. The feed repeats

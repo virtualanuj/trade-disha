@@ -1,4 +1,4 @@
-"""The lines on a share's chart (spec §32.7): on its minutes the day's average price and two
+"""The lines on a share's chart (spec §27.7): on its minutes the day's average price and two
 moving averages, as the index's chart has them; on its days two plain averages. Pure; display
 only."""
 

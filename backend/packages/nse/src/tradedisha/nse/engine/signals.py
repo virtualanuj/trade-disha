@@ -1,4 +1,4 @@
-"""Signal lifecycle. Spec §21.
+"""Signal lifecycle. Spec §20.
 
 Two entry rules (`signal.entry_mode`):
 
@@ -274,7 +274,7 @@ class SignalEngine:
         self, index: str, strike: float, direction: Direction, now: int, minutes: int
     ) -> tuple[float, float] | None:
         """An option's gamma, and the rupees a unit loses to time in `minutes` or by its
-        expiry if sooner (spec §21.5). The feed's greeks, else Black-76's; None for a strike
+        expiry if sooner (spec §20.5). The feed's greeks, else Black-76's; None for a strike
         outside the chain and once the option has expired."""
         chain = self._chains.get(index)
         row = chain.rows.get(strike) if chain else None
@@ -351,7 +351,7 @@ class SignalEngine:
         p: NseParams,
     ) -> Levels:
         """`levels` with their index points made premium by delta, gamma and the decay of
-        `decay_minutes` (spec §21.5); an ATR stop stays between its floor and cap. Unchanged
+        `decay_minutes` (spec §20.5); an ATR stop stays between its floor and cap. Unchanged
         when they have no points or delta, or when decay would bring the target nearer than
         the stop (late on expiry day it can take most of the premium)."""
         tp, sp, delta = levels.target_points, levels.stop_points, levels.delta
@@ -469,7 +469,7 @@ class SignalEngine:
 
     def within_hours(self, now_ms: int, index: str, p: NseParams) -> bool:
         """From the open to the signal cut-off of a trading day, and only while an intraday
-        trade in the index's options could still be opened (spec §8.1)."""
+        trade in the index's options could still be opened (spec §28.1)."""
         if not self._enforce_hours:
             return True
         # the moment given, its time and its day: never the clock's own now
@@ -536,7 +536,7 @@ class SignalEngine:
 
     def _decays_fast(self, index: str, direction: Direction, p: NseParams, now: int) -> bool:
         """Whether the ATM option would lose more than `max_decay_pct` of its price to time in
-        `decay_minutes` (spec §21.5). False with the limit off or no price to judge by."""
+        `decay_minutes` (spec §20.5). False with the limit off or no price to judge by."""
         limit = p.signal.max_decay_pct
         chain = self._chains[index]
         row = chain.rows.get(chain.atm)

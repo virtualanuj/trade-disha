@@ -19,7 +19,7 @@ const asTab = (v: unknown): string => (typeof v === 'string' ? v : '')
 const NUM = 'px-2 text-right font-mono tabular-nums'
 
 /**
- * The watchlists pane (spec §32.8): a tab for each watchlist, and one to manage them. A
+ * The watchlists pane (spec §27.8): a tab for each watchlist, and one to manage them. A
  * watchlist's tab shows its shares in its order, each with its price and the day's figures as
  * they move, Buy and Sell where the app trades shares (each opens the ticket), and a cross that
  * takes it off; a field over them finds a share to add. A share's name opens it on its own tab.

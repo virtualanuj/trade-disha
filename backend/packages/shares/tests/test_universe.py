@@ -1,4 +1,4 @@
-"""Every NSE share, which of them are F&O stocks, and the search (spec §32.1)."""
+"""Every NSE share, which of them are F&O stocks, and the search (spec §27.1)."""
 
 from __future__ import annotations
 

@@ -102,7 +102,7 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
 def copy_past_chains(
     src: sqlite3.Connection, dst: sqlite3.Connection, day: date, index: str = "NIFTY"
 ) -> None:
-    """What the page shows of the expiries before `day` (spec §18.4, §18.5): the chain's minutes,
+    """What the page shows of the expiries before `day` (spec §17.4, §17.5): the chain's minutes,
     the closing chains fetched and the weeks' charts. Only a trial run needs them (`make try`):
     no engine reads them."""
     before, _ = day_bounds_ms(day)

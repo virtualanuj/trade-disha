@@ -1,4 +1,4 @@
--- Cleanup per app (E77.7c, spec §10.4): which markets need each side-market key's ticks on
+-- Cleanup per app (spec §8.2): which markets need each side-market key's ticks on
 -- each IST day (`bullion_ticks` only: `ticks` is nse's alone), and how far each store's
 -- prune has let go. A day of a key's ticks is deleted once every owner has let go of it.
 CREATE TABLE IF NOT EXISTS tick_owners (

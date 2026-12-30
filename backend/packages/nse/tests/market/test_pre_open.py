@@ -1,4 +1,4 @@
-"""NIFTY's pre-open on its price cards (spec §19.7)."""
+"""NIFTY's pre-open on its price cards (spec §18.7)."""
 
 from datetime import date, datetime, time
 

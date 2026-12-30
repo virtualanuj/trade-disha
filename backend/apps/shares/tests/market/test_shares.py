@@ -1,4 +1,4 @@
-"""The shares market in a session (spec §32): its list, its ticks' own table, the circuit
+"""The shares market in a session (spec §27): its list, its ticks' own table, the circuit
 limits and earlier minutes from the broker, its gaps, and a replayed day."""
 
 from __future__ import annotations
@@ -522,7 +522,7 @@ async def test_the_whole_lists_year_is_read_and_the_pages_told(
     assert await part.load_years() == []
     assert set(part.years) == set(part.keys) == {RELIANCE}
     assert told == [1]
-    assert len(daily()) == 2  # the share's, and the index's for the portfolio (spec §32.5)
+    assert len(daily()) == 2  # the share's, and the index's for the portfolio (spec §27.5)
     assert await part.load_years() == []
     assert daily() == []  # nothing is read twice
 
@@ -639,7 +639,7 @@ async def test_a_share_held_stays_on_the_list_off_its_last_watchlist(tmp_path: P
     assert part.keys == [TCS, RELIANCE]
 
 
-# -- the open share's headlines and events (spec §32.9) ----------------------------------
+# -- the open share's headlines and events (spec §27.9) ----------------------------------
 
 
 def _news_broker(asked: list[str]) -> Callable[[httpx.Request], httpx.Response]:
@@ -703,7 +703,7 @@ async def test_headlines_and_events_need_a_login_and_a_replay_has_none(tmp_path:
     assert await played.events(share) == []
 
 
-# -- for the portfolio's evenings (spec §32.5) --------------------------------------------
+# -- for the portfolio's evenings (spec §27.5) --------------------------------------------
 
 
 async def test_the_book_is_given_closing_prices_and_the_index_from_the_daily_candles(

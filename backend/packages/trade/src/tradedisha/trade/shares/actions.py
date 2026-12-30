@@ -1,4 +1,4 @@
-"""What a company event does to the shares held (spec §8.13). Pure sums.
+"""What a company event does to the shares held (spec §30.2). Pure sums.
 
 Who holds a share on the evening before the ex-date is entitled, a share sold on the ex-date
 or later included. A split or a bonus changes how many shares there are and what each cost, never

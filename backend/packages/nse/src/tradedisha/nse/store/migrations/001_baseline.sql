@@ -1,4 +1,4 @@
--- NSE's tables as the legacy chain (001-018) left them (spec §11). A database made before
+-- NSE's tables as the legacy chain (001-018) left them (spec §8.1). A database made before
 -- E77.7a already has every one, so on it this file changes nothing.
 
 -- The raw NSE feed (indices, futures, options), the replay source. close_prev: the previous
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS signal_outcomes (
 );
 
 -- GIFT Nifty at the previous NSE close and just before the open, one row per NSE trading
--- day, for NIFTY's opening-gap vote (§6.8). Kept so a replay reads it without Upstox.
+-- day, for NIFTY's opening-gap vote (§18.5). Kept so a replay reads it without Upstox.
 CREATE TABLE IF NOT EXISTS gift_nifty (
     day           TEXT    PRIMARY KEY,  -- the NSE trading day, ISO
     ref_ts        INTEGER NOT NULL,     -- minute of GIFT's last close before the previous 15:30

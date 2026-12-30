@@ -1,4 +1,4 @@
-"""What the app's data takes on disk, and what else is in its folder (spec §9.5).
+"""What the app's data takes on disk, and what else is in its folder (spec §8.5).
 
 Every file is counted in exactly one line, so the lines add up to the total. Sizes are the
 files' own, as a file manager gives them. Nothing is written."""

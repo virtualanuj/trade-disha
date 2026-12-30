@@ -1,4 +1,4 @@
-"""Bullion signals (spec §26): a long or short MCX future, its gates, its life, and the pause
+"""Bullion signals (spec §25): a long or short MCX future, its gates, its life, and the pause
 around US data releases."""
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def test_the_hours_gate_judges_the_moment_it_is_given(tmp_path: Path) -> None:
 
 
 def test_signals_stop_when_the_intraday_day_ends(tmp_path: Path) -> None:
-    """Half an hour before MCX closes on the shipped times (23:30 here), spec §8.1."""
+    """Half an hour before MCX closes on the shipped times (23:30 here), spec §28.1."""
     h = SignalHarness(tmp_path, now=at(20, 0))
     shipped = BullionParams()
     assert h.engine.within_hours(at(22, 59, 59), shipped)

@@ -24,9 +24,9 @@ export const NO_FILTERS: TradeFilters = { market: '', from: '', to: '', reason: 
 interface TradeStore {
   /** open trades plus today's, newest first */
   trades: PaperTradeOut[]
-  /** the paper bank (spec §8.5); null until the first hello */
+  /** the paper bank (spec §29.1); null until the first hello */
   bank: BankOut | null
-  /** the shares held and today's orders (spec §8.12); null until the first hello */
+  /** the shares held and today's orders (spec §30.1); null until the first hello */
   shareBook: ShareBookOut | null
   /** the trade whose chart drawer is open; null: none */
   chartTradeId: string | null

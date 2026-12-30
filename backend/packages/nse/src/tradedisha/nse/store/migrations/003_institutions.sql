@@ -1,4 +1,4 @@
--- What FIIs and DIIs bought and sold each day (enhancement 93, spec §19.6), published in the
+-- What FIIs and DIIs bought and sold each day (spec §18.6), published in the
 -- evening and read by NIFTY's macro votes on the next trading day.
 CREATE TABLE institution_days (
     day        TEXT    NOT NULL,  -- the day traded, ISO

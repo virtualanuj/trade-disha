@@ -1,4 +1,4 @@
-"""What an order for shares is charged (spec §8.12). Pure sums over the rates the order was
+"""What an order for shares is charged (spec §30.1). Pure sums over the rates the order was
 placed with, so a later change of the parameters never alters it.
 
 One order can be part delivery and part intraday: shares bought for delivery and sold the same
@@ -99,7 +99,7 @@ def order_charges(
 
 
 def auction_charges(r: ShareRates, value: float) -> OrderCharges:
-    """What shares bought in at the auction are charged (spec §8.14): no order was placed, so
+    """What shares bought in at the auction are charged (spec §30.3): no order was placed, so
     the exchange's penalty and its GST."""
     penalty = round(r.auction_penalty_pct / 100 * value, 2)
     gst = round(r.gst_pct / 100 * penalty, 2)
@@ -119,7 +119,7 @@ def _tax(r: ShareRates, *, sale: bool, delivery: float, intraday: float) -> tupl
 
 def transaction_tax(r: ShareRates, *, sale: bool, value: float, intraday: bool) -> float:
     """The transaction tax on shares worth `value`, bought or sold, to the paisa: what of an
-    order's charges a tax return does not take off (spec §8.19)."""
+    order's charges a tax return does not take off (spec §30.8)."""
     parts = (
         {"delivery": 0.0, "intraday": value} if intraday else {"delivery": value, "intraday": 0.0}
     )

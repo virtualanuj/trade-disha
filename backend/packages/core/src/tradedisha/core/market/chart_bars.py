@@ -90,7 +90,7 @@ class ChartBars:
         self._roles: dict[str, list[tuple[str, Role]]] = {}
         self._minute_keys: set[str] = set()  # keys whose 1 m closes are sent as bars
         self._builders = self._new_builders()
-        # each chart's lines so far, by interval: the next bar's come from them (spec §13.3)
+        # each chart's lines so far, by interval: the next bar's come from them (spec §12.3)
         self._runs: dict[tuple[str, str], LineRun] = {}
         # keys whose day is being read in apart (`hold`), and their ticks meanwhile, as they came
         self._held: set[str] = set()
@@ -158,7 +158,7 @@ class ChartBars:
         is sent."""
         _fill(self._builders, ticks, self._roles)
 
-    # The same, without holding up the app (spec §13.3): `hold` the keys, fill builders of
+    # The same, without holding up the app (spec §12.3): `hold` the keys, fill builders of
     # their own from the stored ticks in a thread (`seeded`), then `release` on the loop.
 
     def hold(self, keys: Iterable[str]) -> None:

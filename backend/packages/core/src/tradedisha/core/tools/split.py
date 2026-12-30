@@ -1,4 +1,4 @@
-"""Divide a database from before the two files (spec §9.1). Run it once, with the app stopped.
+"""Divide a database from before the two files (spec §8.1). Run it once, with the app stopped.
 
     uv run python -m tradedisha.core.tools.split             # the database in .env
     uv run python -m tradedisha.core.tools.split --db PATH

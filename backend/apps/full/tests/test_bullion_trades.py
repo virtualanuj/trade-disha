@@ -1,4 +1,4 @@
-"""Two markets' books of paper trades beside each other (spec §8): each restores only its own."""
+"""Two markets' books of paper trades beside each other (spec §28): each restores only its own."""
 
 from __future__ import annotations
 

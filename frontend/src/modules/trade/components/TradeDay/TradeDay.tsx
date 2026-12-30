@@ -32,7 +32,7 @@ interface Props {
 }
 
 /**
- * Today at the head of the Analytics tab (spec §8.11): what the day made, what
+ * Today at the head of the Analytics tab (spec §28.8): what the day made, what
  * it did to the cash, and each of its trades. Apart from the page's filters, whose dates are of
  * entry: a trade counts here on the day it closed. An earlier day can be picked.
  */

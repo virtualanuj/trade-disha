@@ -144,7 +144,7 @@ async def test_a_share_walks_on_its_price_step_with_five_levels_of_book() -> Non
     assert got[-1].volume == sum(t.ltq or 0 for t in got)
 
 
-# -- a share's auctions (spec §8.16) ---------------------------------------------------------
+# -- a share's auctions (spec §30.5) ---------------------------------------------------------
 
 
 async def test_a_share_acts_out_its_auctions() -> None:

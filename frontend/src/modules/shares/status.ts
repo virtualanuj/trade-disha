@@ -39,7 +39,7 @@ const NO_FEED: ReadonlySet<BannerCode> = new Set([
   'feed_not_started',
 ])
 
-/** the sessions around the day's trading (spec §8.16), and what a paper order does in each */
+/** the sessions around the day's trading (spec §30.5), and what a paper order does in each */
 const SESSION: Partial<Record<SharePhase, { title: string; text: string }>> = {
   opening: {
     title: 'Opening auction',

@@ -1,5 +1,5 @@
-"""The paper trades' part of the main socket (spec §10.2): `paper_trade` when one changes
-and once a second while any is open, `share_book` the same for shares (spec §8.12), `bank`
+"""The paper trades' part of the main socket (spec §9.2): `paper_trade` when one changes
+and once a second while any is open, `share_book` the same for shares (spec §30.1), `bank`
 when money moves, and their keys of `hello`."""
 
 from __future__ import annotations

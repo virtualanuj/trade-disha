@@ -1,5 +1,5 @@
 """The shares-only app on the synthetic feed: the list, the search, adding a share, and one
-share's own socket (spec §32)."""
+share's own socket (spec §27)."""
 
 from __future__ import annotations
 
@@ -267,7 +267,7 @@ def test_watchlists_are_made_filled_and_deleted_from_the_page(client: TestClient
 
 
 def test_the_open_shares_headlines_and_company_events(client: TestClient) -> None:
-    """Spec §32.9: both are asked for by symbol, for any share listed on NSE."""
+    """Spec §27.9: both are asked for by symbol, for any share listed on NSE."""
     news = client.get("/api/shares/HDFCBANK/news").json()
     assert [n["symbols"] for n in news] == [["HDFCBANK"], ["HDFCBANK"]]
     assert news[0]["published_ts"] > news[1]["published_ts"]  # the newest first

@@ -1,4 +1,4 @@
-"""Black-Scholes helpers used when the feed does not supply Greeks (spec §19.2), and Black-76
+"""Black-Scholes helpers used when the feed does not supply Greeks (spec §18.2), and Black-76
 for MCX options, which are written on a future."""
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def years_between_ms(now_ms: int, expiry_ms: int) -> float:
     return max(0.0, (expiry_ms - now_ms) / 1000.0 / SECONDS_PER_YEAR)
 
 
-# -- a move of the underlying, and time, as premium (spec §21.5) ----------------
+# -- a move of the underlying, and time, as premium (spec §20.5) ----------------
 
 
 def premium_move(delta: float, gamma: float, points: float) -> float:
@@ -88,7 +88,7 @@ def black76_price(
 
 @dataclass(frozen=True, slots=True)
 class Greeks:
-    """An option's sensitivities in the feed's units, for one unit of it (spec §19.2)."""
+    """An option's sensitivities in the feed's units, for one unit of it (spec §18.2)."""
 
     delta: float  # per point of the underlying
     gamma: float  # delta's change per point

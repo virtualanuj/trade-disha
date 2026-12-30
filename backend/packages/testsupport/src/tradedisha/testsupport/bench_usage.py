@@ -1,4 +1,4 @@
-"""What a running process has used (spec §13.6): CPU, memory and disk, for the benchmark.
+"""What a running process has used (spec §12.6): CPU, memory and disk, for the benchmark.
 
 On macOS from `proc_pid_rusage`, which reads the kernel's own counters without pausing the
 process (`vmmap` pauses it, which a live feed would feel). In a container from its cgroup's

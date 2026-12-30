@@ -8,7 +8,7 @@
 # The app is the argument, else TRADEDISHA_APP, else the repo .env's, else full (as the
 # page's build chooses it). --run then runs the bundle with the repo as its home folder
 # (TRADEDISHA_HOME, when set, instead). TRADEDISHA_DIST, an absolute path, is where the
-# bundle goes instead of dist/ (the benchmark's, spec §13.6). The bundle holds:
+# bundle goes instead of dist/ (the benchmark's, spec §12.6). The bundle holds:
 #   wheels/          the app package and each workspace package it depends on (pure Python)
 #   web/             the app's page, built through appGuard
 #   config/          the default files the app reads from its home's config/

@@ -1,4 +1,4 @@
--- The days the user accepted the disclaimer (spec §10.5), with the wording they were shown. A row
+-- The days the user accepted the disclaimer (spec §9.5), with the wording they were shown. A row
 -- is only ever added: it is the record that a day was accepted.
 CREATE TABLE disclaimer_acceptances (
     id          INTEGER PRIMARY KEY,

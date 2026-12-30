@@ -1,4 +1,4 @@
-"""Company events on the shares held (spec §8.13): dividends, splits, bonuses, what is not
+"""Company events on the shares held (spec §30.2): dividends, splits, bonuses, what is not
 understood, and news that comes late."""
 
 from __future__ import annotations

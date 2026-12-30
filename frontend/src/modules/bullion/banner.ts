@@ -42,7 +42,7 @@ function fromBullion(b: BullionStatusOut): Banner | null {
   }
 }
 
-/** The lines of the US releases file that could not be read (spec §26): each is a release that
+/** The lines of the US releases file that could not be read (spec §25): each is a release that
  * will not pause bullion signals, which the trader would otherwise find out at the release.
  * The prices are live, so nothing is dimmed. Null when every line was read. */
 function fromReleases(b: BullionStatusOut): Banner | null {

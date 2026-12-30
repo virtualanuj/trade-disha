@@ -1,4 +1,4 @@
-"""The import scanner the boundary test, the app gates and `make test` share (spec §29)."""
+"""The import scanner the boundary test, the app gates and `make test` share (spec §32)."""
 
 from __future__ import annotations
 

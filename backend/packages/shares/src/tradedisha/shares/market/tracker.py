@@ -1,4 +1,4 @@
-"""What the shares' ticks add up to (spec §32.2): each one's price, day, book and circuit
+"""What the shares' ticks add up to (spec §27.2): each one's price, day, book and circuit
 limits as they stand, and its 1-minute candles. Display only."""
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class ShareState:
     depth: tuple[Level, ...] | None = None
     lower_circuit: float | None = None
     upper_circuit: float | None = None
-    # its opening or closing auction as the orders stand (spec §8.16); None: there is none on
+    # its opening or closing auction as the orders stand (spec §30.5); None: there is none on
     iep: float | None = None
     ieq: int | None = None
     ref_price: float | None = None

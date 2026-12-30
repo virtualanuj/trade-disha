@@ -11,7 +11,7 @@ interface Waiting {
 const waiting = new Set<Waiting>()
 
 /**
- * A socket's frames, applied together once per paint (spec §13.4): the stores change many
+ * A socket's frames, applied together once per paint (spec §12.4): the stores change many
  * times in one task and the page is drawn once, where a frame applied as it came was a
  * drawing of its own, up to sixty a second in market hours. Every frame is applied, in the
  * order it came; none is dropped or merged.

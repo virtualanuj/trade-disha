@@ -1,4 +1,4 @@
-/* The Performance pane's choice of days (spec §8.18). */
+/* The Performance pane's choice of days (spec §30.7). */
 
 export type PerformanceRange = '1M' | '3M' | '6M' | '1Y' | 'ALL'
 

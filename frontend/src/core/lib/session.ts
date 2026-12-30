@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import type { SessionOut } from '../api/types'
 
 /*
- * Who uses the page (spec §10.6). Where the sign-in is on the server refuses everything until a
+ * Who uses the page (spec §9.6). Where the sign-in is on the server refuses everything until a
  * user signs in; here is what the page knows of it. Where it is off nothing below shows.
  */
 

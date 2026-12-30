@@ -1,5 +1,5 @@
-"""The share book's tables (spec §8.12): `paper_orders`, `paper_fills`, `share_lots`,
-`share_levels`, `bank_moves` and `share_events` (spec §8.13). Nothing here commits: a fill
+"""The share book's tables (spec §30.1): `paper_orders`, `paper_fills`, `share_lots`,
+`share_levels`, `bank_moves` and `share_events` (spec §30.2). Nothing here commits: a fill
 changes several of them at once, so the book writes inside one transaction."""
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ from tradedisha.trade.shares.orders import Order
 from tradedisha.trade.shares.performance import PortfolioDay
 
 # BUY and SELL are paid in full; MARGIN and RELEASE open and close intraday shares. SHORTAGE keeps
-# aside what the auction may cost, and AUCTION is what it did (spec §8.14)
+# aside what the auction may cost, and AUCTION is what it did (spec §30.3)
 # FUNDED and REPAID open and close shares bought with borrowed money, INTEREST is a day's on all
-# that is borrowed, TOPUP an evening's change of their margin and PAYOFF a loan repaid (spec §8.15)
-# DIVIDEND, FRACTION (of a share, paid in cash) and CORRECTION are company events' (spec §8.13)
+# that is borrowed, TOPUP an evening's change of their margin and PAYOFF a loan repaid (spec §30.4)
+# DIVIDEND, FRACTION (of a share, paid in cash) and CORRECTION are company events' (spec §30.2)
 MoveKind = Literal[
     "BUY",
     "SELL",
@@ -387,7 +387,7 @@ class ShareStore:
             if (first is None or e.ex_day >= first) and (last is None or e.ex_day <= last)
         ]
 
-    # -- the portfolio's evenings (spec §8.18) -------------------------------------------
+    # -- the portfolio's evenings (spec §30.7) -------------------------------------------
 
     def add_portfolio_day(self, d: PortfolioDay) -> None:
         """An evening, once: a second writing of a day changes nothing."""

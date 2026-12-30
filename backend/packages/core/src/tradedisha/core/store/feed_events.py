@@ -1,4 +1,4 @@
-"""`feed_events`: what happened to the feed, one row per event (spec §13).
+"""`feed_events`: what happened to the feed, one row per event (spec §12).
 
 Each row says which package wrote it (`source`) and which app (`app`), and each package
 declares its own kinds (`EventKind`, on its `AppModule` or `ConnectorDeclaration`): the
@@ -39,7 +39,7 @@ class FeedEventRow:
 
 # The session's own: started, stopped, a gap's minutes put back, re-centred strikes (the
 # market that asked writes it as the source), the Storage pane's prunes, and the move of
-# earlier days to day files (spec §9.4).
+# earlier days to day files (spec §8.4).
 CORE_EVENT_KINDS: tuple[EventKind, ...] = (
     EventKind("session_start", "Feed started"),
     EventKind("session_stop", "Feed stopped"),

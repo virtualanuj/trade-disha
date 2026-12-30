@@ -1,4 +1,4 @@
-"""The hand-kept file of US data releases (spec §26): a line that cannot be read is left
+"""The hand-kept file of US data releases (spec §25): a line that cannot be read is left
 out and said, and the others still pause bullion."""
 
 from __future__ import annotations

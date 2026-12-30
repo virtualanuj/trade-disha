@@ -1,4 +1,4 @@
-"""What a tax year's sales of shares come to, as a return asks for them (spec §8.19). Pure.
+"""What a tax year's sales of shares come to, as a return asks for them (spec §30.8). Pure.
 
 Every lot sold in the year is one row, in one of three groups: intraday (bought and sold the
 same day, or sold first: income of a business), short-term (held twelve months or less) and
@@ -35,7 +35,7 @@ class TaxRow:
     proceeds: float
     charges: float  # those a return takes off: all but the transaction tax
     transaction_tax: float  # not taken off
-    interest: float  # on borrowed money (spec §8.15); not taken off
+    interest: float  # on borrowed money (spec §30.4); not taken off
     gain: float  # the proceeds less the cost and those charges
     bonus: bool  # shares a bonus gave: they cost nothing
     short: bool  # sold first

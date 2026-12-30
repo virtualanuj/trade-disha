@@ -1,4 +1,4 @@
-"""The app's log (spec §13): the terminal, and a rotating file of JSON lines.
+"""The app's log (spec §12): the terminal, and a rotating file of JSON lines.
 
 `setup_logging` is called once by the app factory when it runs for real (tests inject their
 settings and leave the process's logging alone). Each app writes its own file,
@@ -188,7 +188,7 @@ def _logger_name(key: str) -> str | None:
 @contextlib.contextmanager
 def timed(log: logging.Logger, step: str) -> Iterator[None]:
     """One step of the start in the log with how long it took, done or failed, so a slow
-    start says where its time went (spec §13.3)."""
+    start says where its time went (spec §12.3)."""
     began = time.perf_counter()
     try:
         yield

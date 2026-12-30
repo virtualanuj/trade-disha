@@ -1,4 +1,4 @@
-"""How a market has its signals paper-traded, without knowing who does it (spec §8).
+"""How a market has its signals paper-traded, without knowing who does it (spec §28).
 
 A market gives its rules and prices as a `BookSpec` and gets a `TradeBook`, which it calls
 at fixed points of its pipeline: every tick, every bias after the signals have seen it, the
@@ -112,7 +112,7 @@ class TradeRules[P]:
         return clock.other_close(day) or self.closes(expiry, day)
 
     def intraday_ends(self, p: P, clock: MarketClock, expiry: str, day: date) -> int:
-        """When the intraday day of a contract of that expiry ends on `day` (spec §8.1): the
+        """When the intraday day of a contract of that expiry ends on `day` (spec §28.1): the
         market's square-off time, but at the latest `before_close` minutes before the
         contract stops trading. Intraday trades are squared off then, none opens after, and
         the market's signals stop."""
@@ -168,7 +168,7 @@ class Trading(Protocol):
 
     def open_book[P](self, spec: BookSpec[P]) -> TradeBook: ...
     def open_share_book(self, spec: ShareBookSpec) -> ShareBook:
-        """The shares' own (`core:engine/share_book.py`, spec §8.12)."""
+        """The shares' own (`core:engine/share_book.py`, spec §30.1)."""
 
 
 class NoBook:

@@ -1,5 +1,5 @@
 """When the earlier days are moved: the settings' time, or the configuration's when it has
-one (spec §9.4)."""
+one (spec §8.4)."""
 
 from __future__ import annotations
 

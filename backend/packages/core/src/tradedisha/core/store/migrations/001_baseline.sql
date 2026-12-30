@@ -1,4 +1,4 @@
--- Core's tables as the legacy chain (001-018) left them (spec §11). A database made before
+-- Core's tables as the legacy chain (001-018) left them (spec §8.1). A database made before
 -- E77.7a already has every one, so on it this file changes nothing.
 
 -- Every 1-minute candle the app builds, index and bullion, keyed by instrument. bv/sv:
@@ -79,9 +79,9 @@ CREATE TABLE IF NOT EXISTS signals (
 CREATE INDEX IF NOT EXISTS ix_signals_idx_ts ON signals (idx, ts_fired);
 
 -- Index and bullion paper trades. blocked and banked: the money a trade holds while open,
--- and whether the paper bank funded it (§10.5); trades from before the bank never count.
+-- and whether the paper bank funded it (§29.1); trades from before the bank never count.
 -- signal_id is 'manual' for a trade opened by hand, and levels_edited marks a target or
--- stop changed after the fill (§10.1). The hint fields (§10.6): the hint in force, the
+-- stop changed after the fill (§28.1). The hint fields (§28.5): the hint in force, the
 -- trade's best price since entry (for the give-back), and the first Book profit or Cut loss
 -- it was given, to judge later what following it would have made. Advice only.
 CREATE TABLE IF NOT EXISTS paper_trades (
@@ -148,7 +148,7 @@ CREATE TABLE IF NOT EXISTS paper_trade_hints (
 );
 CREATE INDEX IF NOT EXISTS ix_paper_trade_hints_trade ON paper_trade_hints (trade_id);
 
--- The paper bank (§10.5). One account; its cash moves are a ledger: the opening deposit,
+-- The paper bank (§29.1). One account; its cash moves are a ledger: the opening deposit,
 -- then a deposit or withdrawal each time the opening balance changes.
 CREATE TABLE IF NOT EXISTS bank_ledger (
     id              INTEGER PRIMARY KEY,

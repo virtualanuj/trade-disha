@@ -1,5 +1,5 @@
 """What a paper trade fills at, and when its market is still there to fill it
-(spec §8.1): the bid and the ask, the latest square-off, and the contract kept on the feed."""
+(spec §28.1): the bid and the ask, the latest square-off, and the contract kept on the feed."""
 
 from __future__ import annotations
 

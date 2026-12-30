@@ -15,11 +15,11 @@ export type ExitReason =
   | 'STOP'
   | 'SQUARE_OFF'
   | 'MANUAL'
-  // a trade held overnight (spec §8.10)
+  // a trade held overnight (spec §28.7)
   | 'EXPIRY'
   | 'DELIVERY'
   | 'MARGIN_CALL'
-/** squared off the same day, or held overnight (spec §8.10) */
+/** squared off the same day, or held overnight (spec §28.7) */
 export type Product = 'INTRADAY' | 'CARRY'
 export type FillQuality = 'live' | 'after_gap' | 'stale'
 
@@ -36,14 +36,14 @@ export interface BankLedgerEntryOut {
   config_version: number | null
 }
 
-/** Money trades bring in on a later day (spec §8.9). */
+/** Money trades bring in on a later day (spec §29.3). */
 export interface ArrivalOut {
   /** ISO */
   day: string
   amount: number
 }
 
-/** The bank does not cover the futures held overnight (spec §8.10). */
+/** The bank does not cover the futures held overnight (spec §28.7). */
 export interface MarginCallOut {
   /** what to add, or free, to clear it */
   short: number
@@ -51,7 +51,7 @@ export interface MarginCallOut {
   due: number
 }
 
-/** The paper bank that funds paper trades (spec §8.5). Mirrors trade:api/trades.py BankOut. */
+/** The paper bank that funds paper trades (spec §29.1). Mirrors trade:api/trades.py BankOut. */
 export interface BankOut {
   /** the parameter in force: cash put in, net of withdrawals */
   opening_balance: number
@@ -74,7 +74,7 @@ export interface BankOut {
   on_orders: number
   /** what the shares held were bought for, already out of `balance` */
   shares_at_cost: number
-  /** the broker's part of the shares bought with borrowed money (spec §8.15) */
+  /** the broker's part of the shares bought with borrowed money (spec §30.4) */
   borrowed: number
   /** what closed trades bring in later, and by day, soonest first */
   arriving: number
@@ -95,26 +95,26 @@ export type StatementKind =
   | 'DAILY'
   | 'RELEASE'
   | 'ARRIVE'
-  // shares (spec §8.12)
+  // shares (spec §30.1)
   | 'BUY'
   | 'SELL'
   | 'SHORTAGE'
   | 'AUCTION'
-  // company events on them (spec §8.13)
+  // company events on them (spec §30.2)
   | 'DIVIDEND'
   | 'FRACTION'
   | 'CORRECTION'
-  // those bought with borrowed money (spec §8.15)
+  // those bought with borrowed money (spec §30.4)
   | 'FUNDED'
   | 'REPAID'
   | 'INTEREST'
   | 'TOPUP'
   | 'PAYOFF'
-  // trades opened before the payments (spec §8.9)
+  // trades opened before the payments (spec §29.3)
   | 'BLOCK'
   | 'SETTLE'
 
-/** one cash move in the paper bank and its figures after it (spec §8.5) */
+/** one cash move in the paper bank and its figures after it (spec §29.1) */
 export interface StatementRowOut {
   /** epoch ms: wall clock for a cash move, market time for a trade */
   ts: number
@@ -150,7 +150,7 @@ export interface BankStatementOut {
   rows: StatementRowOut[]
 }
 
-/** what one day did to the bank's cash (spec §8.11) */
+/** what one day did to the bank's cash (spec §28.8) */
 export interface DayCashOut {
   start: number
   paid_in: number
@@ -162,7 +162,7 @@ export interface DayCashOut {
   arriving: number
 }
 
-/** one day's trades and cash, for every market (spec §8.11) */
+/** one day's trades and cash, for every market (spec §28.8) */
 export interface TradeDayOut {
   /** ISO, IST */
   day: string
@@ -170,9 +170,9 @@ export interface TradeDayOut {
   today: boolean
   /** held at any time that day, newest first */
   trades: PaperTradeOut[]
-  /** the shares sold that day, newest first (spec §8.12) */
+  /** the shares sold that day, newest first (spec §30.1) */
   shares: ShareLotOut[]
-  /** the company events done that day, by ex-date (spec §8.13) */
+  /** the company events done that day, by ex-date (spec §30.2) */
   share_events: ShareEventOut[]
   cash: DayCashOut
 }
@@ -197,9 +197,9 @@ export interface PaperTradeOut {
   slippage: number
   target_price: number
   stop_price: number
-  /** the stop it opened with: its result in R is measured from the fill to here (spec §8.3) */
+  /** the stop it opened with: its result in R is measured from the fill to here (spec §28.3) */
   first_stop: number
-  /** the round trip's charges (spec §8.8): what it paid, or would if it closed now */
+  /** the round trip's charges (spec §29.2): what it paid, or would if it closed now */
   cost: number
   /** line by line */
   charges: ChargeOut[]
@@ -225,7 +225,7 @@ export interface PaperTradeOut {
   /** funded by the paper bank; false for trades from before it */
   banked: boolean
   /** what its close brings into the bank later, and the ISO day it arrives; null until it
-   * closes, and for a trade from before the payments (spec §8.9) */
+   * closes, and for a trade from before the payments (spec §29.3) */
   arriving: number | null
   arrives_on: string | null
   product: Product
@@ -313,14 +313,14 @@ export interface TradePathOut {
   bias: BiasPoint[]
 }
 
-/** One line of a trade's charges, both orders together (spec §8.8). */
+/** One line of a trade's charges, both orders together (spec §29.2). */
 export interface ChargeOut {
   /** "Brokerage", "Transaction tax", ... */
   name: string
   amount: number
 }
 
-/** One evening's settlement of a future held overnight (spec §8.10). */
+/** One evening's settlement of a future held overnight (spec §28.7). */
 export interface MarkOut {
   /** the trading day, ISO */
   day: string
@@ -399,10 +399,10 @@ export interface BankFrame extends FrameBase {
 }
 
 export type ShareSide = 'BUY' | 'SELL'
-/** AUCTION: sold short and not bought back, so the exchange buys them in (spec §8.14) */
+/** AUCTION: sold short and not bought back, so the exchange buys them in (spec §30.3) */
 export type ShareProduct = TradedProduct | 'AUCTION'
 /** what an order can ask for: paid in full and kept, kept with a part of the price borrowed (margin
- * funding, spec §8.15), or bought on a margin and sold the same day (spec §8.12) */
+ * funding, spec §30.4), or bought on a margin and sold the same day (spec §30.1) */
 export type TradedProduct = 'DELIVERY' | 'MTF' | 'INTRADAY'
 /** who sold shares: the trader, a level the trader set, the app at the square-off, the exchange
  * at its auction, or the broker for want of margin */
@@ -442,9 +442,9 @@ export interface ShareOrderOut {
   reserved: number
   target: number | null
   stop: number | null
-  /** it sells shares short, or buys them back (spec §8.14) */
+  /** it sells shares short, or buys them back (spec §30.3) */
   short: boolean
-  /** why it lapsed, where that is not just the end of its day (spec §8.16) */
+  /** why it lapsed, where that is not just the end of its day (spec §30.5) */
   note: string | null
 }
 
@@ -463,7 +463,7 @@ export interface ShareLotOut {
   cost: number
   /** the purchase's part, the sale's, and the interest */
   charges: number
-  /** the part of `charges` that borrowing cost (spec §8.15) */
+  /** the part of `charges` that borrowing cost (spec §30.4) */
   interest: number
   /** the broker's part of the cost */
   borrowed: number
@@ -476,7 +476,7 @@ export interface ShareLotOut {
   days_held: number | null
   /** given by a bonus: on sale only from `settles_on` */
   bonus: boolean
-  /** sold first (spec §8.14) */
+  /** sold first (spec §30.3) */
   short: boolean
   gross: number | null
   net: number | null
@@ -498,7 +498,7 @@ export interface PositionOut {
   charges: number
   /** held in the bank (intraday, or behind a loan) */
   margin: number
-  /** the broker's part of the cost (spec §8.15) */
+  /** the broker's part of the cost (spec §30.4) */
   borrowed: number
   /** what borrowing has cost so far; not in `charges` */
   interest: number
@@ -523,12 +523,12 @@ export interface PositionOut {
   locked: number
   /** why its target, stop and sales wait: a company event is suspected; null: they do not */
   paused: string | null
-  /** sold first, to be bought back (spec §8.14) */
+  /** sold first, to be bought back (spec §30.3) */
   short: boolean
 }
 
 /** OTHER: rights, a merger, or anything not understood; SUSPECT: the price or the ISIN changed as
- * an event would; HAND: the trader's correction (spec §8.13) */
+ * an event would; HAND: the trader's correction (spec §30.2) */
 export type ShareEventKind = 'DIVIDEND' | 'BONUS' | 'SPLIT' | 'OTHER' | 'SUSPECT' | 'HAND'
 /** by_hand: waits for the trader */
 export type ShareEventState =
@@ -569,11 +569,11 @@ export interface ShareBookOut {
   holdings: PositionOut[]
   /** intraday */
   positions: PositionOut[]
-  /** bought with borrowed money (spec §8.15) */
+  /** bought with borrowed money (spec §30.4) */
   funded: PositionOut[]
   /** what all that is borrowed costs a day */
   interest: number
-  /** sold short and not bought back: the exchange will (spec §8.14) */
+  /** sold short and not bought back: the exchange will (spec §30.3) */
   auctions: PositionOut[]
   /** today's, newest first */
   orders: ShareOrderOut[]
@@ -601,7 +601,7 @@ export interface ShareQuoteOut {
   ask: number | null
   lower_circuit: number | null
   upper_circuit: number | null
-  /** it sells shares short, or buys them back (spec §8.14) */
+  /** it sells shares short, or buys them back (spec §30.3) */
   short: boolean
   /** of this product; sold short, if `short` */
   held: number
@@ -626,7 +626,7 @@ export interface ShareQuoteOut {
   available: number
   /** ISO */
   settles_on: string
-  /** the session it would go into (spec §8.16), and its day, ISO */
+  /** the session it would go into (spec §30.5), and its day, ISO */
   phase: SharePhase
   day: string
   /** what the auction that is on would trade at now, and how many shares */
@@ -670,7 +670,7 @@ export interface PerformancePointOut {
   benchmark_pct: number | null
 }
 
-/** How the shares kept from day to day have done over some evenings (spec §8.18). */
+/** How the shares kept from day to day have done over some evenings (spec §30.7). */
 export interface SharePerformanceOut {
   /** the index's name; empty: there is none */
   benchmark: string
@@ -694,7 +694,7 @@ export interface SharePerformanceOut {
 
 export type TaxGroup = 'INTRADAY' | 'SHORT_TERM' | 'LONG_TERM'
 
-/** One lot sold in a tax year (spec §8.19). */
+/** One lot sold in a tax year (spec §30.8). */
 export interface TaxRowOut {
   group: TaxGroup
   symbol: string
@@ -749,7 +749,7 @@ export interface TaxOtherOut {
   amount: number
 }
 
-/** What a tax year's sales of shares come to (spec §8.19); no tax is worked out. */
+/** What a tax year's sales of shares come to (spec §30.8); no tax is worked out. */
 export interface ShareTaxOut {
   /** the year its April is in */
   year: number

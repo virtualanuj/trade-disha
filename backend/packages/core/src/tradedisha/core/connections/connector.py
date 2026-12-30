@@ -93,11 +93,11 @@ class ConnectorDeclaration:
     # the connector's process settings (`core:config.py`): its keys, on core's
     settings_model: type[CoreSettings] = CoreSettings
     routers: tuple[APIRouter, ...] = ()
-    # its paths that answer a browser not signed in (spec §10.6): a login's way back only
+    # its paths that answer a browser not signed in (spec §9.6): a login's way back only
     open_paths: tuple[str, ...] = ()
-    # the latency hops of the prices it brings (`core:metrics/latency.py`, spec §13)
+    # the latency hops of the prices it brings (`core:metrics/latency.py`, spec §12)
     latency_hops: tuple[str, ...] = ()
-    # the kinds of feed event it writes (`core:store/feed_events.py`, spec §13)
+    # the kinds of feed event it writes (`core:store/feed_events.py`, spec §12)
     event_kinds: tuple[EventKind, ...] = ()
     # names (patterns) of the files it downloads into the data folder, for Admin -> Storage
     data_files: tuple[str, ...] = ()

@@ -1,4 +1,4 @@
-"""MCX tabs: the gold and silver MCX futures. Spec §27.1."""
+"""MCX tabs: the gold and silver MCX futures. Spec §26.1."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ router = APIRouter()
 
 
 class WorldOut(BaseModel):
-    """A contract against its metal's world price in rupees (spec §24.3), in MCX's unit
+    """A contract against its metal's world price in rupees (spec §23.3), in MCX's unit
     with the import duty added. Display only; the page judges how old each part is."""
 
     symbol: str  # XAUUSD, or the world future's contract
@@ -139,7 +139,7 @@ def _quotes_of(state: AppState, world: WorldTracker) -> list[QuoteOut]:
 def _world_out(
     state: AppState, world: WorldTracker | None, contract: str, ltp: float | None
 ) -> WorldOut | None:
-    """`contract` at `ltp` against `world`'s price in rupees (spec §24.3); None without a world
+    """`contract` at `ltp` against `world`'s price in rupees (spec §23.3); None without a world
     price or a USD/INR rate."""
     b, macro = BullionMarket.of(state.session), MacroMarket.of(state.session)
     if b is None or world is None or macro is None:

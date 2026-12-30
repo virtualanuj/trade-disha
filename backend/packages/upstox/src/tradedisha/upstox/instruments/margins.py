@@ -1,5 +1,5 @@
 """Upstox's daily lists of the shares it takes intraday orders in, and of those it lends on, with
-the margin of each (spec §17.1). The files are public; a share not on one cannot be traded that
+the margin of each (spec §16.1). The files are public; a share not on one cannot be traded that
 way."""
 
 from __future__ import annotations

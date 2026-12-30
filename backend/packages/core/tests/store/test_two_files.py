@@ -1,4 +1,4 @@
-"""The database is two files (spec §9.1): the books, and beside it what was recorded off the
+"""The database is two files (spec §8.1): the books, and beside it what was recorded off the
 feed. One connection reads and writes both, by the tables' plain names."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Books without their recorded file: a backup put back after a disk was lost (spec §9.3)."""
+"""Books without their recorded file: a backup put back after a disk was lost (spec §8.3)."""
 
 from __future__ import annotations
 

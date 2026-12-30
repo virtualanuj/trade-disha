@@ -1,4 +1,4 @@
-"""What a broker and the exchange charge (spec §8.8), against notes worked out by hand."""
+"""What a broker and the exchange charge (spec §29.2), against notes worked out by hand."""
 
 from __future__ import annotations
 

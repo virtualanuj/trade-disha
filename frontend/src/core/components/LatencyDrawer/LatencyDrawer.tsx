@@ -68,7 +68,7 @@ interface Props {
 
 /**
  * Admin → Latency: how long a price takes from the app taking its tick in to the page
- * painting it, per market, against the budget (spec §13.2). One card per market with the three
+ * painting it, per market, against the budget (spec §12.2). One card per market with the three
  * budgeted hops added up, then each market's hops (samples, p50, p95, p99, the worst, and the
  * p95 as a bar against its budget), the app's event-loop lag and this browser's newest frame.
  * Read every 2 s while open, over the last minute or the last 15.

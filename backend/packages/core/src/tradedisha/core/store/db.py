@@ -1,4 +1,4 @@
-"""Connection setup, and each package's numbered SQL migrations (spec §9.1).
+"""Connection setup, and each package's numbered SQL migrations (spec §8.1).
 
 Every package that has tables ships them as `store/migrations/NNN_*.sql`, tracked per
 package in `schema_versions`. Core's run first, always; the others are found through the
@@ -67,7 +67,7 @@ CORE_SCHEMA = Schema(
 
 
 class SchemaError(RuntimeError):
-    """The file is not a database this build can open (spec §9.1)."""
+    """The file is not a database this build can open (spec §8.1)."""
 
 
 def installed_schemas(names: Sequence[str] | None = None) -> list[Schema]:
@@ -250,7 +250,7 @@ def _hand_over(conn: sqlite3.Connection, names: set[str]) -> None:
 
 def _make_again(conn: sqlite3.Connection, schemas: Sequence[Schema], path: Path | str) -> None:
     """Books that say a recorded table was made, and no such table: their recorded file is
-    lost, as when a backup is put back on a new disk (spec §9.3). Its tables are made again,
+    lost, as when a backup is put back on a new disk (spec §8.3). Its tables are made again,
     empty and as they were at the books' versions, so a later file finds them to change."""
     if not _has_table(conn, "schema_versions"):
         return  # a new database, or one from the legacy chain, which has them all

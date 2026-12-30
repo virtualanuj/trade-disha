@@ -1,4 +1,4 @@
-"""The shares market's part (spec §32): the list of shares, their prices and candles.
+"""The shares market's part (spec §27): the list of shares, their prices and candles.
 
 The list is every F&O stock and the shares the trader added; all of it is streamed and
 recorded for as long as the app runs. Alone in an app, shares give it its clock and banner;
@@ -64,7 +64,7 @@ EVENTS_EVERY_MS = 3_600_000  # and every share held this often
 AUCTIONS_EVERY_MS = 900_000  # the auction day's prices, until the broker has them
 FETCH_AGAIN_MS = 60_000  # a share's minutes are asked for at most this often
 DAYS_SHOWN = 365  # of daily candles
-# The whole list's year is read in the background (spec §32.6): this many shares at once, then a
+# The whole list's year is read in the background (spec §27.6): this many shares at once, then a
 # pause, which keeps a list of 1,200 well inside the broker's limit of requests a minute.
 DAYS_AT_ONCE = 3
 DAYS_PAUSE_S = 1.0
@@ -124,7 +124,7 @@ class SharesMarket(MarketPart):
         # the app's first market gives it its clock, banner and status
         self.first = bool(session.modules) and session.modules[0].name == self.name
         self.clock = session.clock if self.first else self._own_clock()
-        # its sessions, the auctions included (spec §8.16)
+        # its sessions, the auctions included (spec §30.5)
         self.day = ShareDay(
             self.clock,
             lambda: SessionRules(**self.params().sessions.model_dump()),
@@ -151,7 +151,7 @@ class SharesMarket(MarketPart):
         self.book: ShareBook | None = None  # the paper orders and holdings
         # each share's intraday margin, % of an order's value; None: not read yet
         self.margins: dict[str, float] | None = None
-        # the trader's part of each share the broker lends on, the same way (spec §8.15)
+        # the trader's part of each share the broker lends on, the same way (spec §30.4)
         self.funded: dict[str, float] | None = None
         # the list: those added by hand, those held, then the F&O stocks
         self.keys: list[str] = []
@@ -177,7 +177,7 @@ class SharesMarket(MarketPart):
         self._ask_quotes = asyncio.Event()
         self._events_at: int | None = None  # when every share held was last asked about
         self._unanswered: list[str] = []  # the symbols whose company events were not read
-        # what the open share's panel shows (spec §32.9), by key: its headlines with when
+        # what the open share's panel shows (spec §27.9), by key: its headlines with when
         # they were read, and its company events with the day they were read on
         self._headlines: dict[str, tuple[int, list[Headline]]] = {}
         self._events_shown: dict[str, tuple[date, list[CompanyEvent]]] = {}
@@ -399,7 +399,7 @@ class SharesMarket(MarketPart):
         self.lists.remove(None, share.trading_symbol)
         self._unlist([share])
 
-    # -- watchlists (spec §32.8) --------------------------------------------------------
+    # -- watchlists (spec §27.8) --------------------------------------------------------
 
     def watchlists(self) -> list[Watchlist]:
         return self.lists.all()
@@ -631,7 +631,7 @@ class SharesMarket(MarketPart):
 
     async def days(self, key: str) -> list[Candle]:
         """A year of daily candles to yesterday, read once a session: the days kept from
-        earlier sessions, and from the broker only those since (spec §32.6)."""
+        earlier sessions, and from the broker only those since (spec §27.6)."""
         if key in self._days:
             return self._days[key]
         asked = self._days_asked.get(key)
@@ -690,7 +690,7 @@ class SharesMarket(MarketPart):
             self.years[key] = year
         return days
 
-    # -- for the portfolio's evenings (spec §32.5) ------------------------------------
+    # -- for the portfolio's evenings (spec §27.5) ------------------------------------
 
     @property
     def benchmark(self) -> str:
@@ -713,7 +713,7 @@ class SharesMarket(MarketPart):
     async def load_years(self) -> list[str]:
         """Read the year of every share on the list that has none yet, a few at a time, and
         tell the pages as they come. Returns the shares the broker did not answer for."""
-        # the index first: the evenings written wait for its close (spec §8.18)
+        # the index first: the evenings written wait for its close (spec §30.7)
         keys = [self.benchmark, *self.keys] if self.benchmark else self.keys
         wanting = [k for k in keys if k not in self._days]
         paced = self.settings.feed_provider != "synthetic"
@@ -784,7 +784,7 @@ class SharesMarket(MarketPart):
     # -- company events ---------------------------------------------------------------
 
     async def ask_events(self) -> None:
-        """Give the book the company events of the shares held (spec §32.5): all of them at the
+        """Give the book the company events of the shares held (spec §27.5): all of them at the
         start and every hour while the market is open, and between those the shares in doubt and
         the ones the broker did not answer for."""
         if self.book is None or self.universe is None:
@@ -823,7 +823,7 @@ class SharesMarket(MarketPart):
             await self.ask_auctions()
             await asyncio.sleep(EVENTS_CHECK_S)
 
-    # -- the open share's headlines and events (spec §32.9) -----------------------------
+    # -- the open share's headlines and events (spec §27.9) -----------------------------
 
     async def headlines(self, share: Instrument) -> list[Headline]:
         """The share's headlines of the last days, newest first, kept a quarter of an hour.
@@ -869,7 +869,7 @@ class SharesMarket(MarketPart):
 
     async def ask_auctions(self) -> None:
         """Give the book what shares sold short and not bought back cost at the auction (spec
-        §32.5), once the broker has that day's candle."""
+        §27.5), once the broker has that day's candle."""
         now, last = self.clock.now_ms(), self._auctions_at
         if self.book is None or (last is not None and now - last < AUCTIONS_EVERY_MS):
             return
@@ -933,7 +933,7 @@ class SharesMarket(MarketPart):
         return "stale", self.gaps.since or self.gaps.last_tick_ts
 
     def phase(self) -> Phase | None:
-        """The session of the shares with a closing auction (spec §8.16); None: not loaded."""
+        """The session of the shares with a closing auction (spec §30.5); None: not loaded."""
         if self.tracker is None:
             return None
         return self.day.phase(self.clock.now_ms(), auctioned=True)

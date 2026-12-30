@@ -1,4 +1,4 @@
-"""How a paper trade's orders move the bank's money (spec §8.9). Pure sums.
+"""How a paper trade's orders move the bank's money (spec §29.3). Pure sums.
 
 A purchase is paid for at once; what a sale brings in arrives the next working day. An option
 is bought with its full premium. A future only holds its margin: its profit or loss is the one

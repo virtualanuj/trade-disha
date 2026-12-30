@@ -6,7 +6,7 @@ import { fmtDate } from '../../lib/format'
 import { useMarketStore } from '../../state/store'
 
 /**
- * The page, out of use until the day's disclaimer is accepted (spec §10.5). The server says when:
+ * The page, out of use until the day's disclaimer is accepted (spec §9.5). The server says when:
  * its hello, and a frame at midnight or once it is accepted anywhere else. The page stays in
  * sight, dimmed, and is `inert`: neither the mouse nor the keyboard reaches it.
  */

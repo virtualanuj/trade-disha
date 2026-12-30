@@ -1,5 +1,5 @@
 """The Storage pane: what is on disk, what each of the app's tick stores holds,
-and deleting raw ticks up to a chosen date, store by store, with the last-owner rule (spec §9.2)."""
+and deleting raw ticks up to a chosen date, store by store, with the last-owner rule (spec §8.2)."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ class UsageOut(BaseModel):
     `db_bytes` is what the recorded tables take in SQLite. What is on disk is `/data/disk`."""
 
     db_bytes: int
-    day_files_bytes: int  # the earlier days' ticks, moved out of the database (spec §9.4)
+    day_files_bytes: int  # the earlier days' ticks, moved out of the database (spec §8.4)
     tick_rows: int
     tick_days: int
     oldest: date | None
@@ -103,7 +103,7 @@ class OtherDiskOut(BaseModel):
 
 
 class DiskOut(BaseModel):
-    """What is on disk (spec §9.5): the owner's data, the app's own files and the others
+    """What is on disk (spec §8.5): the owner's data, the app's own files and the others
     add up to `total_bytes`, and each is its lines' sum. `free_bytes` is the disk's."""
 
     folder: str

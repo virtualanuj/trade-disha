@@ -1,1 +1,1 @@
-"""The shares' pure maths over candle series (spec §32.7)."""
+"""The shares' pure maths over candle series (spec §27.7)."""

@@ -4,7 +4,7 @@ import { refreshSession, useSession } from '../../lib/session'
 import { SignIn } from '../SignIn/SignIn'
 
 /**
- * The app, or the sign-in first where the server asks for one (spec §10.6). The server is what
+ * The app, or the sign-in first where the server asks for one (spec §9.6). The server is what
  * keeps people out; this only shows the right screen. Once the day's sign-in is over the app goes
  * whole, its socket with it.
  */

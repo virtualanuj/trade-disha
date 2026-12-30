@@ -1,4 +1,4 @@
-"""The names the connector declares are those of the files it downloads (spec §9.5)."""
+"""The names the connector declares are those of the files it downloads (spec §8.5)."""
 
 from datetime import date
 from fnmatch import fnmatch

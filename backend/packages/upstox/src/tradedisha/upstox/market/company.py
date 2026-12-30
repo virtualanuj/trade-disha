@@ -1,5 +1,5 @@
 """Upstox's corporate actions (`/v2/fundamentals/{isin}/corporate-actions`) as core's company
-events (spec §8.13).
+events (spec §30.2).
 
 As it answered on 24/12/2026: `expiry_date` is the ex-date; a bonus of 3:1 is three new shares
 for each one held, but a split of 2:10 is the new face value over the old. A share whose ISIN

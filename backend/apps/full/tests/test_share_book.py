@@ -1,4 +1,4 @@
-"""The share book beside the other markets: one bank for every app of a home (spec §8.12)."""
+"""The share book beside the other markets: one bank for every app of a home (spec §30.1)."""
 
 from __future__ import annotations
 

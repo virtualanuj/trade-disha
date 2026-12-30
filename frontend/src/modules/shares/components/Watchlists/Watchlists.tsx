@@ -18,7 +18,7 @@ const SMALL =
   'rounded border border-border px-1.5 py-0.5 text-fg-muted hover:border-accent hover:text-fg disabled:opacity-40 disabled:hover:border-border disabled:hover:text-fg-muted'
 
 /**
- * The trader's watchlists (spec §32.8): made, renamed, put in order and deleted, and the shares
+ * The trader's watchlists (spec §27.8): made, renamed, put in order and deleted, and the shares
  * on each, put on by typing a symbol or a company and picking from what matches. A new
  * watchlist opens at once for its shares. Each change waits for the server, whose answer is the
  * list as it then is; a refusal is shown in its words.

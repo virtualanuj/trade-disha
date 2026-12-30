@@ -37,7 +37,7 @@ export class OwnSocket<F extends { type: string }> {
   private backoff = MIN_BACKOFF
   private stopped = true
   private timer: ReturnType<typeof setTimeout> | null = null
-  /** frames received and not yet handed over: all of them at the next paint (spec §13.4) */
+  /** frames received and not yet handed over: all of them at the next paint (spec §12.4) */
   private readonly batch = new FrameBatch<{ frame: F; recvAt: number }>((f) => {
     this.handlers.onFrame(f.frame, f.recvAt)
   })

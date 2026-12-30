@@ -1,4 +1,4 @@
--- The paper trading of shares (spec §8.12): orders, what filled them, the lots they left, the
+-- The paper trading of shares (spec §30.1): orders, what filled them, the lots they left, the
 -- targets and stops, and every move of the bank's money they made.
 
 CREATE TABLE IF NOT EXISTS paper_orders (

@@ -1,4 +1,4 @@
-"""The books' daily backup (spec §9.3): a copy of the books' file under the day's name, taken
+"""The books' daily backup (spec §8.3): a copy of the books' file under the day's name, taken
 beside the running app, the newest days kept."""
 
 from __future__ import annotations

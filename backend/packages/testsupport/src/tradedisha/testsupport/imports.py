@@ -1,5 +1,5 @@
 """What the suite's files import, read from their source without running them: for the boundary
-test (spec §2.1), the app gates and the choice of tests for a change (spec §29)."""
+test (spec §2.1), the app gates and the choice of tests for a change (spec §32)."""
 
 from __future__ import annotations
 

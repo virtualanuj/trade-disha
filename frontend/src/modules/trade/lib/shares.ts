@@ -12,7 +12,7 @@ import type {
 } from '../types'
 import { fmtCount, fmtDate, fmtPrice, fmtRupees, isoDay } from '../../../core/lib/format'
 
-/* The share book's words and sums (spec §8.12). */
+/* The share book's words and sums (spec §30.1). */
 
 /** the most one order may ask for, as the server has it */
 const MOST_SHARES = 10_000_000
@@ -84,7 +84,7 @@ export const canChange = (o: ShareOrderOut) => o.state === 'open' && o.reason ==
 export const canWithdraw = (o: ShareOrderOut) =>
   o.state === 'open' && o.reason !== 'square_off' && o.reason !== 'margin_call'
 
-/** What becomes of an order in each session (spec §8.16); nothing in continuous trading. */
+/** What becomes of an order in each session (spec §30.5); nothing in continuous trading. */
 export function sessionNote(phase: SharePhase, day: string): string | null {
   switch (phase) {
     case 'open':
@@ -203,7 +203,7 @@ export function orderText(o: ShareOrderOut): string {
   return `${fmtCount(o.qty)} at ${o.limit === null ? 'the market' : fmtPrice(o.limit)}`
 }
 
-/* Company events (spec §8.13). */
+/* Company events (spec §30.2). */
 
 /** What the company does: "Final dividend of ₹27.00 a share", "Split: 5 shares for every 1". */
 export function eventText(e: ShareEventOut): string {
