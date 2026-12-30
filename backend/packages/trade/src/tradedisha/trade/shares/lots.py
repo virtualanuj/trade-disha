@@ -58,6 +58,9 @@ class Lot:
     interest: float = 0.0  # what borrowing it has cost so far
     marked: str | None = None  # the evening its margin was last worked out for, ISO
     call_due: str | None = None  # the day it is sold unless more margin is put in, ISO
+    # what a tax return counts each as having cost, once a bonus makes it another sum than the
+    # price (spec §30.8)
+    tax_price: float | None = None
 
     def locked(self, today: str) -> bool:
         """Bonus shares are listed, and can be sold, only from the day they settle."""
@@ -66,6 +69,12 @@ class Lot:
     @property
     def cost(self) -> float:
         return round(self.price * self.qty, 2)
+
+    @property
+    def tax_cost(self) -> float:
+        """The cost as a tax return counts it: the shares a bonus gave cost nothing, and those
+        they came from the whole of what was paid."""
+        return self.cost if self.tax_price is None else round(self.tax_price * self.qty, 2)
 
     @property
     def proceeds(self) -> float:

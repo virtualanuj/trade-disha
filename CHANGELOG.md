@@ -26,6 +26,9 @@ No release places a real order: there is no order code in TradeDisha.
 
 - A signal that was waiting when the app stopped stayed "active" in the history for ever. It is now
   listed as lapsed, and so are the old ones, from the next start on.
+- **Tax report:** shares a bonus gave now cost nothing, and the shares they came from carry the whole
+  purchase with its charges. The two have a row each, even when one order sold both. It had split the
+  cost between them, which could put a gain in the wrong group. Holdings and profits are as before.
 
 ## [Version 1] - 2026-12-30
 

@@ -11,23 +11,7 @@ Each defect says what the trader sees, where it is in the code, and what would p
 ## 1. Defects
 
 None of them places an order or loses a recorded tick, and only D5's second part touches the paper
-bank, by the price of a part of a share. D2 to D6 are the ones to fix first.
-
-### D2. The tax report gives bonus shares a cost
-
-*Reproduced.* The report's own words are that bonus shares "cost nothing"
-(`frontend/src/modules/trade/components/ShareTax/ShareTax.tsx`, `trade:shares/tax.py`), but
-`trade:shares/actions.py:rescale` spreads the purchase's cost over the old and the bonus shares, and
-the report uses that. Ten shares bought at ₹1,000 with a 1:1 bonus, sold apart, show costs of ₹5,000
-and ₹5,000 in place of ₹10,000 and nothing. The total gain is right; it lands in the wrong group
-when one lot is long-term and the other short-term.
-
-The same report also joins a bonus lot to its parent when one order sells both, because
-`trade:shares/ledger.py:_joined` does not look at the event: one row, not marked as a bonus, held
-from the purchase's date.
-
-*Fix:* both together, with a test on lots made by `rescale`; today's test makes a lot at price 0 by
-hand, which the app never does. Then spec §30.8.
+bank, by the price of a part of a share. D4 to D6 are the ones to fix first.
 
 ### D4. A backup of the books that fails says so in the log alone
 
@@ -167,6 +151,19 @@ would stop and start the first home's service.
 
 *Fix:* pass the name on in the template, with a test that the filled-in agent holds it.
 
+### D17. A sale takes bonus shares before shares bought earlier than they came
+
+*Reproduced.* A sale takes the first bought first, and bonus shares keep the purchase date of the
+shares they came from (`trade:shares/lots.py:take`), so they go before shares bought after that
+purchase and before the bonus was listed. An account gives up its shares in the order they came in,
+and a tax return counts them so. Ten shares bought on the 10th and ten on the 11th, with a 1:1 bonus
+listed on the 16th: a sale of twenty takes the first ten and their bonus, where the account gives up
+the twenty bought. The tax report then shows a cost of ₹10,000 in place of ₹20,500 in that year, and
+the rest in the year the others are sold.
+
+*Fix:* order the lots by the day they came into the account, the bonus shares' being the day they are
+listed (`trade:shares/tax.py:held_from`). Then spec §30.1.
+
 ### Suspected and not confirmed
 
 - Whether USD/INR still counts as fresh after its market shuts at 17:00.
@@ -193,7 +190,7 @@ differences, for the owner to accept or to ask for.
   refused until the doubt is cleared.
 - **Scores for every recommendation.** Only NIFTY's are followed live after they fire. A metal's are
   worked out afterwards by the research tool.
-- **The tax report's bonus shares** and **the performance return**: D2 and D5 above.
+- **The performance return**: D5 above.
 
 ## 3. Texts and comments that are wrong
 

@@ -1030,3 +1030,19 @@ request 2; spec §20.1).
   started again) and `test_upstox_app.py` (started with nobody logged in).
 - **Demo.** Stop the app while a signal waits and start it: the history lists it as lapsed, and the
   log says how many were.
+
+### Milestone 49. Bonus shares cost nothing in the tax report
+
+**Goal.** The tax report's rows are what a return asks for after a bonus: nothing paid for the shares
+given, the whole purchase on those they came from (enhancements.md, request 2; spec §30.8).
+
+- `trade:shares/lots.py:Lot.tax_price` and `tax_cost`, a column of `share_lots` (`trade` migration
+  009). `rescale` sets it at a bonus and leaves the purchase's charges on the shares bought; `restate`
+  moves it with the price; `trade:shares/ledger.py:_joined` keeps the two lots of one sale apart.
+- `trade:shares/tax.py` and the purchase's transaction tax (`trade:api/share_book.py`) read it.
+- **Tests.** `trade:tests/shares/test_actions.py` (one bonus, a split and a second bonus after it, a
+  part sale, a bonus heard of after the sale, a correction; no rupee lost, on any lots),
+  `test_events.py` (one order sells both), `test_tax.py` (lots made by a real bonus, one long-term and
+  one short-term); `apps/shares/tests/test_share_events.py` (the report through the API).
+- **Demo.** Ten shares bought, a 1:1 bonus, all twenty sold by one order: Equity → Tax report lists ten
+  with the whole cost and ten marked "bonus" that cost nothing.

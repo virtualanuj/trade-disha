@@ -6,6 +6,7 @@ from dataclasses import replace
 
 import pytest
 
+from tradedisha.trade.shares.actions import rescale
 from tradedisha.trade.shares.lots import Lot, Product, close
 from tradedisha.trade.shares.store import ShareEvent, ShareEventKind, ShareEventState
 from tradedisha.trade.shares.tax import (
@@ -102,13 +103,24 @@ def test_each_sale_is_intraday_short_term_or_long_term() -> None:
 
 
 def test_bonus_shares_cost_nothing_and_are_held_from_their_allotment() -> None:
-    bonus = replace(
-        lot("g", "2025-01-10", "2026-06-11", price=0.0), event_id=7, settles_on="2026-01-20"
-    )
-    assert held_from(bonus) == "2026-01-20"
-    assert group_of(bonus) == "SHORT_TERM"  # the shares they came from would be long-term
-    [row] = tax_report([bonus], [], "2026-04-01", lambda _: 0.0).rows
-    assert (row.cost, row.bonus, row.bought) == (0.0, True, "2026-01-20")
+    """Ten at 1,000 with one more for each, all sold at 600: the ten carry the whole purchase and
+    are long-term, the ten given cost nothing and are short-term."""
+    bought = lot("g", "2025-01-10", None, price=1_000.0)
+    lots, _ = rescale([bought], 2, 1, new_id=lambda: "b", event_id=7, unlocks_on="2026-01-20")
+    sale = [close(x, sale_id="s", day="2026-06-11", ts=1, price=600.0, reason="hand") for x in lots]
+    assert [held_from(x) for x in sale] == ["2025-01-10", "2026-01-20"]
+
+    report = tax_report(sale, [], "2026-04-01", lambda _: 0.0)
+
+    given, own = report.rows
+    assert (given.group, given.bonus, given.bought) == ("SHORT_TERM", True, "2026-01-20")
+    assert (given.cost, given.charges, given.gain) == (0.0, 0.0, 6_000.0)
+    assert (own.group, own.bonus, own.bought) == ("LONG_TERM", False, "2025-01-10")
+    assert (own.cost, own.charges, own.gain) == (10_000.0, 6.0, -4_006.0)
+    assert [(t.group, t.cost) for t in report.totals[1:]] == [
+        ("SHORT_TERM", 0.0),
+        ("LONG_TERM", 10_000.0),
+    ]
 
 
 def test_the_tax_year_runs_from_april() -> None:

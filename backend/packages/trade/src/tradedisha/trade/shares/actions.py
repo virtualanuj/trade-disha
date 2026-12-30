@@ -35,8 +35,10 @@ def rescale(
     """(the lots with `gives` shares for every `per`, the fraction of a share left over).
 
     A bonus (`event_id`) keeps the shares held as they are and adds its own beside them, which
-    can be sold from `unlocks_on`. Of a lot sold before the event was known, the shares it still
-    has coming are a lot of their own, held, and paid for: the sale repaid any loan on them.
+    can be sold from `unlocks_on`. The cost is spread over both; the purchase's charges, and what
+    a tax return counts as the cost (spec §30.8), stay with the shares that were bought. Of a lot
+    sold before the event was known, the shares it still has coming are a lot of their own, held,
+    and paid for: the sale repaid any loan on them.
     """
     out: list[Lot] = []
     held = given = 0
@@ -44,7 +46,8 @@ def rescale(
         held += x.qty
         qty = held * gives // per - given
         given += qty
-        grown = replace(x, qty=qty, price=x.cost / qty)
+        taxed = None if x.tax_price is None else x.tax_cost / qty
+        grown = replace(x, qty=qty, price=x.cost / qty, tax_price=taxed)
         more = qty - x.qty
         if more == 0 or (event_id is None and x.sale_id is None):
             out.append(grown)
@@ -65,7 +68,10 @@ def rescale(
             reason=None,
         )
         if event_id is not None and unlocks_on is not None:
-            extra = replace(extra, event_id=event_id, settles_on=unlocks_on)
+            own = replace(own, charges=x.charges, tax_price=x.tax_cost / x.qty)
+            extra = replace(
+                extra, event_id=event_id, settles_on=unlocks_on, charges=0.0, tax_price=0.0
+            )
         out += [own, extra]
     return out, (held * gives % per) / per
 
@@ -84,7 +90,8 @@ def as_they_were(lots: Sequence[Lot], since: Iterable[tuple[str, int, int]]) -> 
 
 def restate(lots: Sequence[Lot], qty: int, average: float) -> list[Lot]:
     """The lots as the trader says they are: `qty` shares at `average`, shared over them as they
-    were. One left with nothing goes."""
+    were. One left with nothing goes. What a tax return counts moves as the price does, so bonus
+    shares still cost nothing."""
     total, held, given = sum(x.qty for x in lots), 0, 0
     out = []
     for x in lots:
@@ -92,7 +99,10 @@ def restate(lots: Sequence[Lot], qty: int, average: float) -> list[Lot]:
         n = held * qty // total - given
         given += n
         if n:
-            out.append(replace(x, qty=n, price=average))
+            taxed = x.tax_price * average / x.price if x.tax_price else None
+            if x.event_id is not None:
+                taxed = 0.0
+            out.append(replace(x, qty=n, price=average, tax_price=taxed))
     return out
 
 

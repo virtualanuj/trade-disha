@@ -9,8 +9,14 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tradedisha.trade.shares.actions import dividend_tax, entitled, rescale, year_start
-from tradedisha.trade.shares.lots import Lot, close
+from tradedisha.trade.shares.actions import (
+    dividend_tax,
+    entitled,
+    rescale,
+    restate,
+    year_start,
+)
+from tradedisha.trade.shares.lots import Lot, close, split
 
 EX_DAY = "2026-12-23"
 UNLOCKED = "2026-12-28"
@@ -73,6 +79,64 @@ def test_a_bonus_comes_as_shares_that_cannot_be_sold_yet() -> None:
     assert not own.locked("2026-12-24")
 
 
+def bonus_of(lots: list[Lot], gives: int, per: int, event_id: int = 7) -> list[Lot]:
+    got, _ = rescale(
+        lots, gives, per, new_id=lambda: f"b{event_id}", event_id=event_id, unlocks_on=UNLOCKED
+    )
+    return got
+
+
+def tax_costs(lots: list[Lot]) -> list[tuple[int, int | None, float]]:
+    return [(x.qty, x.event_id, x.tax_cost) for x in lots]
+
+
+def test_a_tax_return_counts_the_whole_purchase_on_the_shares_it_bought() -> None:
+    """In the holding the cost is spread; in a return the bonus shares cost nothing (§30.8)."""
+    [own, bonus] = bonus_of([lot(10, 1_000.0)], 2, 1)
+    assert (own.cost, bonus.cost) == (5_000.0, 5_000.0)
+    assert (own.tax_cost, bonus.tax_cost) == (10_000.0, 0.0)
+    assert (own.charges, bonus.charges) == (100.0, 0.0)  # paid for the shares bought
+
+
+def test_without_a_bonus_a_return_counts_what_the_shares_cost() -> None:
+    [x], _ = rescale([lot(10, 1_000.0)], 5, 1, new_id=ids())
+    assert (x.tax_price, x.tax_cost) == (None, 10_000.0)
+
+
+def test_later_splits_and_bonuses_keep_what_a_return_counts() -> None:
+    lots = bonus_of([lot(10, 1_000.0)], 2, 1)
+    lots, _ = rescale(lots, 5, 1, new_id=ids())
+    assert tax_costs(lots) == [(50, None, 10_000.0), (50, 7, 0.0)]
+    lots = bonus_of(lots, 3, 2, event_id=8)
+    assert tax_costs(lots) == [(50, None, 10_000.0), (25, 8, 0.0), (50, 7, 0.0), (25, 8, 0.0)]
+    assert sum(x.cost for x in lots) == pytest.approx(10_000.0)
+    part, rest = split(lots[0], 20, "p")
+    assert rest is not None
+    assert (part.tax_cost, rest.tax_cost) == (4_000.0, 6_000.0)
+
+
+def test_shares_sold_before_the_bonus_was_known_cost_what_was_paid_for_them() -> None:
+    [gone, kept] = bonus_of([sold(lot(10, 1_000.0), EX_DAY)], 2, 1)
+    assert (gone.sale_id, gone.tax_cost, gone.charges) == ("s1", 10_000.0, 100.0)
+    assert (kept.sale_id, kept.tax_cost, kept.charges) == (None, 0.0, 0.0)
+
+
+def test_a_correction_leaves_bonus_shares_costing_nothing() -> None:
+    """The trader gives an average over all the shares, as the holding shows it."""
+    lots = [*bonus_of([lot(10, 1_000.0)], 2, 1), lot(20, 700.0, id_="later")]
+    after = restate(lots, 40, 550.0)
+    assert [x.cost for x in after] == [5_500.0, 5_500.0, 11_000.0]
+    assert [x.tax_cost for x in after] == [11_000.0, 0.0, 11_000.0]
+
+
+def test_a_correction_of_shares_given_for_nothing_stands() -> None:
+    [x] = restate([lot(10, 0.0)], 10, 50.0)
+    assert (x.cost, x.tax_cost) == (500.0, 500.0)
+    [own, bonus] = restate(bonus_of([lot(10, 0.0)], 2, 1), 20, 50.0)
+    assert (own.cost, own.tax_cost) == (500.0, 500.0)
+    assert (bonus.cost, bonus.tax_cost) == (500.0, 0.0)
+
+
 def test_a_fraction_is_left_over_to_be_paid_in_cash() -> None:
     """1 for 2 on 3 + 4 shares: 10.5 in all, so 10 and half a share."""
     got, left = rescale([lot(3), lot(4, id_="b")], 3, 2, new_id=ids())
@@ -109,6 +173,8 @@ def test_no_share_and_no_rupee_is_lost(
     assert sum(x.qty for x in got) + left == pytest.approx(total)
     assert 0 <= left < 1
     assert sum(x.price * x.qty for x in got) == pytest.approx(sum(x.cost for x in lots), abs=0.01)
+    assert sum(x.tax_cost for x in got) == pytest.approx(sum(x.cost for x in lots), abs=0.05)
+    assert all(x.tax_cost == 0 for x in got if x.event_id is not None)
     assert sum(x.charges for x in got) == pytest.approx(100.0 * len(lots), abs=0.01)
     assert all(x.qty > 0 for x in got)
 

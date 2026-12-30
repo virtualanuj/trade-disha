@@ -615,7 +615,8 @@ def _transaction_tax(store: ShareStore) -> Callable[[Lot], float]:
         return transaction_tax(o.rates, sale=o.side == "SELL", value=value, intraday=intraday)
 
     def both(x: Lot) -> float:
-        opened = 0.0 if x.event_id is not None else of(x.order_id, x.cost, intraday=x.intraday)
+        given = x.event_id is not None  # by a bonus: the purchase's tax is on the shares bought
+        opened = 0.0 if given else of(x.order_id, x.tax_cost, intraday=x.intraday)
         return round(opened + of(x.sale_id, x.proceeds, intraday=x.intraday), 2)
 
     return both

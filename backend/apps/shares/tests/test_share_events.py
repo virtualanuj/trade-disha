@@ -12,6 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
+from tradedisha.core.engine.share_book import CompanyEvent
+from tradedisha.core.engine.trading import Price
 from tradedisha.core.main import create_app
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import (
@@ -23,6 +25,7 @@ from tradedisha.testsupport.app import (
 )
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.share_book import FRIDAY, RELIANCE, THURSDAY, TUESDAY, ShareHarness
 from tradedisha.testsupport.shares import wait_for_books
 from tradedisha.trade.shares.lots import Lot
 from tradedisha.trade.shares.store import ShareEvent, ShareStore
@@ -156,3 +159,36 @@ def test_a_holding_is_corrected_by_hand(client: TestClient) -> None:
     assert client.put(url, json={"qty": -1, "average": 5.0}).status_code == 422
     away = client.put("/api/share-book/holdings/NOPE", json={"qty": 1, "average": 5.0})
     assert away.status_code == 404
+
+
+def test_the_tax_report_puts_the_purchase_on_the_shares_bought(tmp_path: Path) -> None:
+    """Spec §30.8: ten bought, thirty given, all forty sold by one order. The transaction tax of
+    the purchase is that of all of it, and none of it is on the shares given."""
+    settings = app_settings("shares", tmp_path, synthetic_shares=3)
+    conn = connect(settings.db_path)
+    h = ShareHarness(conn=conn)
+    h.price(999.0, 1_000.0)
+    h.buy(10)
+    h.recorded[RELIANCE.key] = [Price(1_000.0, ist_ms(THURSDAY, 15, 29), 999.0, 1_000.0)]
+    h.quotes.clear()
+    h.now = ist_ms(FRIDAY, 9)
+    h.restart()
+    h.book.on_events("RELIANCE", [CompanyEvent("BONUS", FRIDAY, "Bonus", "3:1", gives=4, per=1)])
+    h.now = ist_ms(TUESDAY, 9)
+    h.restart()
+    h.at(TUESDAY, 9, 15)
+    h.price(300.0, 300.1)
+    assert h.sell(40).state == "filled"
+    conn.close()
+
+    with TestClient(create_app(settings)) as c:
+        accept_disclaimer(c)
+        rows = c.get("/api/share-book/tax", params={"year": 2026}).json()["rows"]
+    own, given = sorted(rows, key=lambda r: r["bonus"])
+    assert [(r["qty"], r["cost"], r["proceeds"]) for r in (own, given)] == [
+        (10, 10_000.0, 3_000.0),
+        (30, 0.0, 9_000.0),
+    ]
+    assert (own["bought"], given["bought"]) == (THURSDAY.isoformat(), TUESDAY.isoformat())
+    # 0.1 % of the purchase and of the sale; of the shares given, of their sale alone
+    assert (own["transaction_tax"], given["transaction_tax"]) == (13.0, 9.0)

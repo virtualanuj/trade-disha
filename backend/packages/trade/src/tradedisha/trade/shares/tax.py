@@ -125,7 +125,7 @@ def _row(x: Lot, transaction_tax: float) -> TaxRow:
     allowed = round(charged - tax, 2)
     bought, sold = held_from(x), x.sold_day or x.day
     # of a short sale the lot's own price is the sale's, and its `sold_` the purchase's
-    cost, proceeds = (x.proceeds, x.cost) if x.short else (x.cost, x.proceeds)
+    cost, proceeds = (x.proceeds, x.cost) if x.short else (x.tax_cost, x.proceeds)
     return TaxRow(
         group=group_of(x),
         symbol=x.symbol,

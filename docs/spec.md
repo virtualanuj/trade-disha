@@ -1478,7 +1478,7 @@ are made by core's and are read and written by `trade` alone (§28).
 | `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§28.7) |
 | `paper_orders` | trade | id, symbol, key, side, product, qty, limit_price, reason, day, placed_ts, state, done_ts, quality, filled, value, netted, charged, dp, reserved, estimate, margin_pct, target, stop, rates, short, pledge, note, entered | one paper order for shares (§30.1): what was asked, what has filled and its charges so far, the money kept for the rest, and the rates it is charged at; `short` when it opens or closes a short sale (§30.3); `pledge` when it carries the day's fee for pledging the share, or freeing it (§30.4); `entered` 0 while it waits for its day's opening auction, and `note` why it lapsed (§30.5) |
 | `paper_fills` | trade | id, order_id, ts, price, qty | what filled an order, a row a price |
-| `share_lots` | trade | id, symbol, key, product, order_id, day, settles_on, ts, qty, price, charges, margin, sale_id, sold_day, sold_ts, sold_price, sale_charges, reason, event_id, short, borrowed, interest, marked, call_due | shares bought at one price by one order; the sale's columns are NULL while they are held, and a sale of part splits the row; `event_id` is the bonus that gave them (§30.2); in a `short` one the sale opens the row and the purchase closes it (§30.3); the last four are of one with a loan: the broker's part, the interest so far, the evening its margin was last worked out, and the day a margin call must be met by (§30.4) |
+| `share_lots` | trade | id, symbol, key, product, order_id, day, settles_on, ts, qty, price, charges, margin, sale_id, sold_day, sold_ts, sold_price, sale_charges, reason, event_id, short, borrowed, interest, marked, call_due, tax_price | shares bought at one price by one order; the sale's columns are NULL while they are held, and a sale of part splits the row; `event_id` is the bonus that gave them (§30.2); in a `short` one the sale opens the row and the purchase closes it (§30.3); the four after `short` are of one with a loan: the broker's part, the interest so far, the evening its margin was last worked out, and the day a margin call must be met by (§30.4); `tax_price` is what a tax return counts each share as having cost, where a bonus makes it another sum than `price` (§30.8) |
 | `share_levels` | trade | symbol, product, target, stop, target_day, stop_day | the target and the stop on shares held, and the market day each was last set (§30.2), NULL where none is stored |
 | `bank_moves` | trade | id, ts, kind, order_id, symbol, qty, cash, held, due, usable, due_on, charges | what each fill did to the bank: cash at once, margin, what arrives and when, and the part of it that can be spent before; and, under order ids of their own, what a company event brought (`event-<id>`, §30.2), a day's interest (`interest-<day>`), an evening's change of margin and a loan paid off (§30.4) |
 | `share_events` | trade | id, symbol, kind, ex_day, label, note, amount, gives, per, state, seen_ts, qty, added, gross, tax, cost, pays_on | one company event on a share held, or a correction by hand (§30.2): what the company does, whether it is coming, done or waits for the trader, and what it did |
@@ -6257,7 +6257,7 @@ are coming, and those done in the last 30 days or whose money is still on its wa
 |---|---|
 | **Dividend** | Its rupees a share, less the tax held back, arrive `dividend_days` (30) after the ex-date, or on the next settlement day (§30.1); no payment date is published. The money cannot be spent before. What the shares cost stays as it was. |
 | **Split** | Each lot has more shares, each at less. The lot's cost, its charges and its purchase date stay. The new shares can be sold at once. |
-| **Bonus** | New shares for so many held, each lot's cost spread over all of them, with the purchase date kept. The new ones are a lot of their own, which can be sold from the second trading day after the ex-date, when the exchange lists them. |
+| **Bonus** | New shares for so many held, each lot's cost spread over all of them, with the purchase date kept; its charges stay with the shares bought. The new ones are a lot of their own, which can be sold from the second trading day after the ex-date, when the exchange lists them. |
 
 - **On one day** a dividend is paid on the shares as they were, then a split is done, then a bonus.
   A dividend the broker lists only after a later split or bonus was done is paid on the shares as
@@ -6564,10 +6564,13 @@ takes no order for a next day.
   first (§30.3) and one the exchange bought in; income of a business. Short-term: held twelve
   months or less. Long-term: sold after the same date a year on from the purchase (a 29th of
   February counts to the 28th).
-- **Shares a bonus gave** are marked, and count as held from the day they can first be sold. Costs
-  are the lots' (§30.2): a bonus share has its part of what the purchase cost, and the shares it
-  came from the rest. Sold by one order with those, they are in one row, held from the purchase. A
-  split's lots keep their purchase day.
+- **Shares a bonus gave** are marked, cost nothing, and count as held from the day they can first be
+  sold. The shares they came from carry the whole of what the purchase cost, with its charges and its
+  transaction tax. The two are never in one row, not even sold by one order. The holding goes on
+  spreading the cost over both (§30.2), so the gain of one sale here can differ from the profit the
+  book shows for it; over all the shares of a purchase the two are the same. A lot keeps the figure
+  for the return beside its price (`tax_price`): later splits, bonuses and part sales carry it on,
+  and a correction by hand moves it as it moves the price. A split's lots keep their purchase day.
 - **The gain** is the proceeds less the cost less the charges a return takes off: every line of
   §30.1, §30.3 and §30.4 but the transaction tax. That is not taken off and is shown apart, worked
   out again from the rates each order was charged at (§30.1); so is the interest on borrowed money

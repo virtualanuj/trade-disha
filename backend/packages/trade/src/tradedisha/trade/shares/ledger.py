@@ -344,12 +344,13 @@ def _traded(order: Order, fills: Iterable[Fill], value: float, *, netted: float)
 
 def _joined(store: ShareStore, order: Order) -> list[Lot]:
     """An order's lots, those alike in all but their size made one: a waiting order fills in
-    many small parts at one price."""
+    many small parts at one price. Bonus shares stay apart from those they came from, which a
+    tax return counts otherwise (spec §30.8)."""
     out: dict[tuple[object, ...], Lot] = {}
     for x in store.lots_of(order.id):
         same = (
             *(x.order_id, x.sale_id, x.price, x.sold_price, x.product, x.day, x.sold_day),
-            *(x.marked, x.call_due),
+            *(x.marked, x.call_due, x.event_id, x.tax_price),
         )
         first = out.get(same)
         if first is None:

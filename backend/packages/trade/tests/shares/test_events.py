@@ -99,6 +99,25 @@ def test_bonus_shares_are_sold_only_once_they_are_listed(h: ShareHarness) -> Non
     h.check()
 
 
+def test_one_sale_keeps_bonus_shares_apart_from_those_they_came_from(h: ShareHarness) -> None:
+    """They cost another sum in a tax return, and are held from another day (spec §30.8)."""
+    next_day(h)
+    h.book.on_events("BOSCHLTD", [BONUS])
+    next_day(h, MONDAY)
+    h.at(MONDAY, 9, 15)
+    h.price(12_499.0, 12_500.0, terms=BOSCH)
+    sale = h.sell(40, symbol="BOSCHLTD")
+    [bonus] = [e.id for e in h.book.events()]
+    lots = h.book.store.closed_lots()
+    assert [(x.sale_id, x.qty, x.event_id) for x in lots] == [
+        (sale.id, 10, None),
+        (sale.id, 30, bonus),
+    ]
+    assert [x.cost for x in lots] == [125_000.0, 375_000.0]  # the holding's cost, spread
+    assert [x.tax_cost for x in lots] == [500_000.0, 0.0]
+    h.check()
+
+
 def test_a_stop_waits_while_a_fall_may_be_a_split_nobody_has_told_of(h: ShareHarness) -> None:
     h.book.set_levels("BOSCHLTD", "DELIVERY", target=None, stop=45_000.0)
     h.terms["BOSCHLTD"] = AFTER

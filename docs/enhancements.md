@@ -54,6 +54,11 @@ file.
   where it went on saying active. The builder's call: ending it, not offering it again for the rest
   of its time, since the next minute close issues a fresh one if the view still holds. The rows
   earlier runs left are ended by the same step at the next start.
+- **D2, the tax report gave bonus shares a cost** (spec §30.8; milestone 49). In the report they now
+  cost nothing, and the shares they came from carry the whole purchase, in a row of their own also
+  when one order sells both. This takes the place of what intent.md says of bonus shares under "Tax
+  report"; the holding spreads the cost over all of them, as before. The builder's call: the
+  purchase's charges stay with the shares bought, as part of what buying them cost.
 
 ## Open
 
