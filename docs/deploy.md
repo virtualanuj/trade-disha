@@ -72,7 +72,7 @@ All are keys of the home's `.env` (spec §3.1; `.env.example` lists every key wi
   `X-Forwarded-Proto`): wrong codes are counted against the visitor's address, and the cookie
   is marked `Secure` when the page is on HTTPS.
 - **It says whether it may be stopped.** `/api/up` needs no sign-in and lists every open market
-  in `open_markets`, holidays and special sessions included. A restart loses a few seconds of an
+  in `open_markets`, holidays and special sessions included. A restart loses about 20 seconds of an
   open market's ticks, so a deployment asks first and keeps no market hours of its own.
 - **Backend and page are one build** (spec §2.5). A page served by another build reloads itself
   when the new one answers.
@@ -298,7 +298,7 @@ then run by hand) have no `make` target: run them as they are, with `TRADEDISHA_
 live home other than `~/apps/tradedisha`.
 
 **A restart while a market is open** is asked about first: the app's `/api/up` says which are
-open. `YES=1` answers. It loses a few seconds of ticks. A release asks before it builds.
+open. `YES=1` answers. It loses about 20 seconds of ticks. A release asks before it builds.
 
 **Two ways to release**
 

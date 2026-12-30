@@ -49,16 +49,18 @@ milestone 47.
 **Decided:** in the file's order, each with its own tests and commit; a fixed one is taken out of the
 file. The owner parked D7: it is under "Bugs" below.
 
+The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue corrected in it
+(31/12/2026); what the fixes add is here alone.
+
 - **D1, a signal left waiting by a restart stayed "active" for ever** (spec §20.1; milestone 48). It
-  is not on offer after a restart, as before (intent.md), and the history now lists it as lapsed
+  is not on offer after a restart, as before, and the history now lists it as lapsed
   where it went on saying active. The builder's call: ending it, not offering it again for the rest
   of its time, since the next minute close issues a fresh one if the view still holds. The rows
   earlier runs left are ended by the same step at the next start.
 - **D2, the tax report gave bonus shares a cost** (spec §30.8; milestone 49). In the report they now
   cost nothing, and the shares they came from carry the whole purchase, in a row of their own also
-  when one order sells both. This takes the place of what intent.md says of bonus shares under "Tax
-  report"; the holding spreads the cost over all of them, as before. The builder's call: the
-  purchase's charges stay with the shares bought, as part of what buying them cost.
+  when one order sells both. The holding spreads the cost over all of them, as before. The builder's
+  call: the purchase's charges stay with the shares bought, as part of what buying them cost.
 - **D17, a sale took bonus shares too early** (spec §30.1; milestone 50). Found with D2, and taken up
   after it. Bonus shares had the purchase date of the shares they came from, so they were sold before
   shares bought later that were in the account first. A sale now takes shares in the order they came
@@ -70,11 +72,10 @@ file. The owner parked D7: it is under "Bugs" below.
   backed up, is an alert too.
 - **D5, two sums in the share book left cash out** (spec §30.7, §30.2; milestone 52). The performance
   return now counts the money of a holding corrected by hand, and a dividend listed after its evening
-  was written; this takes the place of what intent.md says of the two under "Performance". And a part
-  of a share is paid at the close from before the ex-date when its bonus or split is listed late. The
-  builder's calls: an evening once written stays, and what comes after it is in the next one; a
-  correction's cash is money put in or taken out, not a dividend, and its profit is realised, so the
-  figures add up with the bank's. Found with it and put right too: shares bought and corrected on one
+  was written. And a part of a share is paid at the close from before the ex-date when its bonus or
+  split is listed late. The builder's calls: an evening once written stays, and what comes after it
+  is in the next one; a correction's cash is money put in or taken out, not a dividend, and its
+  profit is realised, so the figures add up with the bank's. Found with it and put right too: shares bought and corrected on one
   day had read as a gain of their whole worth.
 - **D6, the research tool's `fit` always stopped with an error** (spec §20.3; milestone 53). It reads
   NIFTY's bias parameters where they are stored now. The two faults beside it are put right too: the

@@ -170,7 +170,7 @@ function Ask(props: {
       {sure ? (
         <div className="rounded border border-warn/60 p-3" role="alertdialog" aria-label={label}>
           <p>
-            Open now: {open.join(', ')}. The restart loses about 5 seconds of their ticks, and a
+            Open now: {open.join(', ')}. The restart loses about 20 seconds of their ticks, and a
             paper trade whose target or stop is touched meanwhile is filled after the gap.
           </p>
           <div className="mt-2 flex gap-2">

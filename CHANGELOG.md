@@ -24,6 +24,8 @@ No release places a real order: there is no order code in TradeDisha.
   alone.
 - After an upgrade that changed the database, the data from before it is kept until the next one.
   `make rollback RESTORE=1` goes back to it, and asks first: what was done since is lost.
+- The question before a restart in market hours now says it loses about 20 seconds of ticks, as
+  measured on a release. It said 5.
 
 ### Fixed
 

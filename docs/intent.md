@@ -191,8 +191,8 @@ The live app is the one the trader uses each day, on the live feed. How it is se
 - A page left open reloads itself when another build answers, so no page runs against a
   build it was not made for.
 - A restart while a market is open is asked about first, naming the open markets. It costs
-  a few seconds of prices, which the app marks as a gap; a paper trade whose target or stop
-  is touched meanwhile fills after the gap.
+  about 20 seconds of prices, which the app marks as a gap; a paper trade whose target or
+  stop is touched meanwhile fills after the gap.
 - **Admin → App** shows which app runs, its markets and connections, its version, the
   build and since when it runs; the updates that wait, each with its title, author and time,
   and an **Upgrade** button; the last five releases with what each brought, and **Roll
@@ -232,9 +232,10 @@ The live app is the one the trader uses each day, on the live feed. How it is se
   the settings, the users and the logins) is kept in a small file of its own, the books,
   apart from the bulky recorded market data. The recorded data holds no login or key.
 - The app backs the books up by itself, on the same machine: at its start and through the
-  day, one file for each day, the older days' files removed. A backup that fails is noted in
-  the log and tried again at the next turn. A command makes one at any time. A history kept
-  in one file runs as it is, without backups, until the trader divides it with a command.
+  day, one file for each day, the older days' files removed. A backup that fails is an alert
+  in the app until one is good again, and is tried again at the next turn. A command makes
+  one at any time. A history kept in one file runs as it is, without backups, until the
+  trader divides it with a command; that is an alert too.
 - A finished day's recorded prices and market views are moved by the app itself, once a
   day, into a compact file for that day (a day file), about a tenth of the size. Every row
   is compared with the day file before the day is taken out of where it was recorded. A
@@ -313,7 +314,7 @@ The live app is the one the trader uses each day, on the live feed. How it is se
   with and the same levels worked out from the price at the moment, updated every second.
 - A recommendation lapses if it is not acted on within a short window, or if the market
   view reverses or weakens back to neutral. One still waiting when the app stops is not on
-  offer after the restart, but the history goes on listing it as active.
+  offer after the restart, and the history lists it as lapsed.
 - If the view is still strong enough when a recommendation ends (taken or lapsed), a fresh
   recommendation is issued at the current price. The trader is never left without a
   current recommendation while the view supports one.
@@ -1154,8 +1155,9 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
     the next start.
   - The return leaves out the timing of money: a day's purchases count from its start and
     its sales to its end, so money put in or taken out is neither a gain nor a loss. Charges
-    count as a cost, and dividends on their day, before tax. A dividend heard of after its
-    evening was written, and the money of a holding corrected by hand, are left out.
+    count as a cost, and dividends on their day, before tax. The money of a holding corrected
+    by hand counts as money put in or taken out. An evening once written stays: what is heard
+    of after it, such as a late dividend, is in the next one.
   - It is the return of the shares themselves: borrowed money is shown and not taken off,
     and its interest is not in it. Intraday shares and short sales are not part of it.
 - **Tax report**: a tax year's sales (1 April to 31 March), each in its group, with the
@@ -1164,9 +1166,9 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
     sales and shares the exchange bought in), short-term (held a year or less) and long-term.
   - A sale's gain is what it brought, less the cost, less the charges a return takes off.
     The transaction tax and the interest on borrowed money are shown apart.
-  - Shares a bonus gave carry their part of what the purchase cost, and are held from the day
-    they can be sold; sold in one order with the shares they came from, they are in its row and
-    held from the purchase. A short sale is in the year it was bought back.
+  - Shares a bonus gave cost nothing here, and are held from the day they can be sold. The
+    shares they came from carry the whole cost of the purchase, in a row of their own even when
+    one order sells both. A short sale is in the year it was bought back.
   - Dividends are in the year they are paid, each with the tax held back. Cash for a part
     of a share and holdings corrected by hand are listed apart.
   - The report classifies and adds up. It works out no tax, and applies no exemption or

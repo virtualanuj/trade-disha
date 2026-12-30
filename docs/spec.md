@@ -2855,7 +2855,7 @@ NIFTY tab                           Headlines minimised
     without one) and since when it runs.
   - **Update**: when the updater last looked; the commits that wait with their titles, authors and
     times, and **Upgrade to &lt;commit&gt;**; "Up to date." with none. While a market is open the
-    button first asks, naming the open markets and what the restart costs (about 5 seconds of
+    button first asks, naming the open markets and what the restart costs (about 20 seconds of
     ticks; a paper trade whose target or stop is touched meanwhile fills after the gap). It says
     when the update changes the database and cannot be rolled back, when the app runs commits its
     source lacks (no button), why a button cannot be pressed, that the source was not reached, and

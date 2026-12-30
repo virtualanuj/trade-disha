@@ -138,8 +138,8 @@ may_restart() { # the app says which markets are open: a restart loses their tic
     local open
     open="$(up | python3 -c 'import json,sys; print(", ".join(json.load(sys.stdin)["open_markets"]))' 2>/dev/null || true)"
     [[ -z "$open" || "${YES:-}" == 1 ]] && return 0
-    [[ -t 0 ]] || die "open now: $open. A restart loses a few seconds of ticks; YES=1 to go on"
-    read -r -p "Open now: $open. A restart loses a few seconds of their ticks. Go on? [y/N] " a
+    [[ -t 0 ]] || die "open now: $open. A restart loses about 20 seconds of ticks; YES=1 to go on"
+    read -r -p "Open now: $open. A restart loses about 20 seconds of their ticks. Go on? [y/N] " a
     [[ "$a" == y || "$a" == Y ]] || die "left as it is"
 }
 
