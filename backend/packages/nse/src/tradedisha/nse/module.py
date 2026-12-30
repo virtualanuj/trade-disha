@@ -25,6 +25,7 @@ from tradedisha.nse.api import (
     instruments,
     next_chain,
     option_chart,
+    past_chain,
     signals,
     stats,
 )
@@ -66,6 +67,7 @@ class NseModule(AppModule):
             chain.router,
             candles.router,
             option_chart.router,
+            past_chain.router,
             signals.router,
             stats.router,
         ]

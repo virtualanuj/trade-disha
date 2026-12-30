@@ -45,6 +45,7 @@ UPSTOX_ALLOWED = (
     "https://api.upstox.com/v2/fundamentals/",
     "https://api.upstox.com/v3/historical-candle/",
     "https://api.upstox.com/v2/expired-instruments/historical-candle/",
+    "https://api.upstox.com/v2/expired-instruments/option/contract",
     "https://api.upstox.com/v3/feed/market-data-feed/authorize",
     "https://assets.upstox.com/market-quote/instruments/",
 )

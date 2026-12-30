@@ -93,6 +93,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Expiry** | The date an option contract ceases to exist. NIFTY: weekly (NSE's weekly expiry weekday has changed before and may again; the app reads actual expiry dates from the instrument master and never assumes a weekday). TradeDisha trades the nearest expiry, including the expiring contract on expiry day itself. |
 | **Expiry day** | A trading day on which the subscribed options expire. Premiums decay fast and OI readings distort. TradeDisha switches to expiry-day mode (points-based targets, a signal cut-off of its own, halved OI weight). |
 | **Expiry week chart** | The chart button on NIFTY's option chain: the ten strikes nearest the index over the week to an expiry, as lines, a colour each, or one strike's candles; the whole week or one day of it, with each day's open, high, low and close, and the index's line above them when switched on. Fetched from the broker once and stored; Refresh brings it up to date (spec §18.4). |
+| **Past expiry** | An expiry before the current one, chosen in NIFTY's option chain to see how it closed: the app's own recording of its last day, or, where that stopped before the close, the broker's history, which has no IV or greeks. To view only (spec §18.5). |
 | **Greeks** | Collective name for option sensitivities (delta, gamma, theta, vega, rho). TradeDisha uses delta and IV, records and shows the others, and can use gamma and theta in the signals (off by default, spec §21.5): theta in ₹ a calendar day, vega in ₹ per point of IV, rho in ₹ per point of the interest rate. |
 | **ITM / OTM (in / out of the money)** | A call is ITM if strike < spot, OTM if strike > spot; reversed for puts. Used only for display context. |
 | **IV (implied volatility)** | The volatility figure that makes the Black-Scholes price equal the traded premium, expressed as an annualised percentage. Upstox sends it as a fraction (0.22 for 22 %), and ticks and recorded minutes keep it so; the page and the votes read percent. Rising IV means the market expects bigger moves. A premium-behaviour input. |
@@ -407,7 +408,7 @@ The database is two files (spec §9.1). **The books** (the file `TRADEDISHA_DB_P
 every table below but the recorded ones; they are backed up daily (spec §9.3). **The recorded
 file** beside it (`<name>.recorded.sqlite`) holds what came off the feed and what was worked
 out or fetched from it: `ticks`, `bullion_ticks`, `share_ticks`, `candles_1m`, `chain_minutes`,
-`bias_minutes`, `option_contracts`, `option_candles`, `option_charts`, `gift_nifty`,
+`bias_minutes`, `option_contracts`, `option_candles`, `option_charts`, `expiry_closes`, `gift_nifty`,
 `institution_days`, `market_days`, `tick_owners`, `prune_marks`, `feed_events` and
 `latency_samples`.
 
@@ -459,6 +460,7 @@ its file through DuckDB by the same readers. They are not backed up.
 | `option_contracts` | nse | one option contract of an expiry week's chart, or the index on it (side `IDX`), and the day its candles are stored whole to |
 | `option_candles` | nse | one minute of one such contract: open, high, low, close, volume |
 | `option_charts` | nse | one expiry's chart: its first day, its ten strikes and when it was last fetched |
+| `expiry_closes` | nse | one option as a past expiry closed: last price and OI, the day's first price, the day before's OI, build-up. Only for a day the app did not record to the end, fetched from the broker once |
 | `tick_owners` | core | one market that needs a side-market key's ticks on an IST day (day, key, market); `bullion_ticks` only, since `ticks` is nse's alone and `share_ticks` shares' |
 | `prune_marks` | core | how far one tick store's prune has let go (store id, until_day) |
 | `feed_events` | core | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned), with the package that wrote it (`source`) and the app (NULL before the split) |

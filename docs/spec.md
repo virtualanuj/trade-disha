@@ -957,7 +957,8 @@ share; a market owns the keys it asks for, never the connection.
   `InstrumentSource` (the day's instruments by `InstrumentRequest`, segment and names; the kept
   files for replay and research), `CandleSource` (today's minutes, a past day's or days', the
   one-year range), `DailyCandleSource` (a span of days, a candle each), `QuoteSource` (`ltp`,
-  full `Quote`), `OptionChainSource` (`OptionSnapshot` per leg), `NewsSource`,
+  full `Quote`), `OptionChainSource` (`OptionSnapshot` per leg), `ExpiredOptionSource` (an expired
+  expiry's contracts, and their minutes with open interest, §18.5), `NewsSource`,
   `InstitutionSource` (FII and DII figures, §19.6) and `LoginState`. `MarketDaySource` (the
   exchanges' holidays and special sessions, §4.1) and `ShareMargins` (the margin of an intraday
   order in each share, and of a purchase with borrowed money, §32.5) need no login;
@@ -2208,8 +2209,8 @@ recorded:
   and a day of it can be pruned (§9.2) or fetched again. Each package names its recorded tables
   (`Schema.recorded`): core's `bullion_ticks`, `candles_1m`, `bias_minutes`, `tick_owners`,
   `prune_marks`, `market_days`, `feed_events`, `latency_samples`; nse's `ticks`, `chain_minutes`,
-  `gift_nifty`, `institution_days`, `option_contracts`, `option_candles`, `option_charts`;
-  shares' `share_ticks`. No login and no key is in it, so a copy made for a replay or for
+  `gift_nifty`, `institution_days`, `option_contracts`, `option_candles`, `option_charts`,
+  `expiry_closes`; shares' `share_ticks`. No login and no key is in it, so a copy made for a replay or for
   research carries none.
 
 Every statement names a table plainly and SQLite finds the file, so no query says which file a
@@ -2288,6 +2289,7 @@ so a build from before the split sees a newer file as current.
 | `option_contracts` | nse | id, idx, expiry, strike, side, key, done_to, fetched_at | the contracts of the expiry week's charts (§18.4), a row per chart for the index itself (side `IDX`), and the day each is stored whole to |
 | `option_candles` | nse | contract_id, minute_ts, o, h, l, c, v | their 1-minute candles, from the broker's history |
 | `option_charts` | nse | idx, expiry, start_day, strikes, fetched_at | what each expiry's chart shows since it was last fetched |
+| `expiry_closes` | nse | idx, expiry, strike, side, ltp, open_ltp, oi, oi_open, buildup, atm, closed_ts, fetched_at | the closing chain of an expiry day the app did not record to the end, fetched once (§18.5) |
 | `tick_owners` | core | day, key, market | the markets that need a side-market key's ticks on an IST day (`bullion_ticks` only; §9.2) |
 | `prune_marks` | core | store, until_day | how far each tick store's prune has let go (§9.2) |
 | `feed_events` | core | ts, kind, detail, source, app | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes; `source` is the package that wrote the event (its kind declared there, §13.1), `app` the app (NULL on rows from before the split) |
@@ -4525,6 +4527,36 @@ They come from the broker's history, so the days the app was off are there. Disp
 - **Tables** (§9.1): `option_contracts`, `option_candles` and `option_charts`. The broker gives an
   expired contract's key to a later one, so candles hang on the contract's own id.
 
+### 18.5 A past expiry's closing chain
+
+An expiry before the current one, shown in the Option chain (§22.2) as it closed on its last day
+(`nse:market/past_chain.py:PastChains`, on `NseMarket.past_chains`). It is a `ChainState` like the
+current one, so its PCR, max pain and `ChainOut` are worked out the same way. Display only: no
+engine reads it, and no trade is opened from it.
+
+- **Which expiries**: from the last before the current one back to the first day with a
+  `chain_minutes` row, the newest first. A recorded minute does not say its expiry, so the dates are
+  worked out: a week apart on the usual weekday of those listed, or the trading day before when that
+  day was a holiday (`nse:market/option_chart.py:due_day`, as for §18.4's week).
+- **The recording comes first**: the expiry day's last minute in `chain_minutes`, when the app ran to
+  the close or was started later that evening, which still shows the closing prices. The price change
+  is from the first price recorded since the open. The greeks are there from when they were stored
+  (§19.2).
+- **Otherwise the broker's**: a recording that stopped before the close is not shown. The index's
+  last minute of the day gives the ATM, and the strikes are `chain.strike_window` each side of it.
+  Each option's minutes of that day and the trading day before, five requests at a time, give its
+  last price and OI before the close, the price change from the day's first, the OI change from the
+  day before's last, and the build-up over its last two minutes. The history has no IV and no
+  greeks, so those are empty.
+- **Fetched once, whole.** `GET /past-chains/{index}/{expiry}` reads the database and never asks the
+  broker; `POST …/fetch` fetches, and two at once share one fetch. If any option fails nothing is
+  stored, so a stored close is always whole. It is a 502 with the reason then, and a 409 without a
+  login or on the synthetic and replay feeds, which show what is stored.
+- **Table** (§9.1): `expiry_closes`. It is apart from `chain_minutes`, which keeps only what the app
+  saw live: research reads it as that.
+- A trial of a recorded day (`make try DAY=`) is given the chains, closes and charts of the expiries
+  before it (`nse:tools/score.py:copy_past_chains`).
+
 ---
 
 ## 19. Market state
@@ -5085,6 +5117,9 @@ with them off nothing here is worked out. They hold for the live and the shadow 
 | GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume), and `bias`: today's bias per minute (`t`, `bias`, `label`, `strength`) for the chart's hover |
 | GET | `/option-chart/{index}?expiry=&side=CE\|PE` | an expiry week's middle strikes as stored (§18.4): per strike its candles as columns, `index_line` the same for the index, `data_to`, `expiries` to choose from, `refresh_block` |
 | POST | `/option-chart/{index}/refresh?expiry=&side=` | fetch what that expiry lacks, both sides, then answer as the GET; 409 when it cannot, 502 when nothing came |
+| GET | `/past-chains/{index}` | the past expiries, the newest first: `expiry`, and `chart`, whether its week's chart is stored (§18.5) |
+| GET | `/past-chains/{index}/{expiry}` | that expiry's closing `chain` as stored, or null and `blocked`, why it cannot be fetched now |
+| POST | `/past-chains/{index}/{expiry}/fetch` | fetch and store it, then answer as the GET; 409 when it cannot, 502 when the broker did not give it whole |
 | GET | `/bias/{index}` | latest bias + breakdown |
 | GET | `/bias/{index}/history?day=` | per-minute bias for a day |
 | GET | `/signals/scorecard?from=&to=&index=` | how the signals of a date range turned out, per entry rule (§21.3); today by default |
@@ -5127,6 +5162,11 @@ with them off nothing here is worked out. They hold for the live and the shadow 
   Switching back closes the socket; a ticket already open stays on the current chain. In
   a replay the next date is disabled ("Live feed only"); with no later expiry listed only
   the current date is offered.
+  Below them, in a group "Past, at the close", are the past expiries (§18.5,
+  `modules/nse/usePastChain.ts`), in a replay too. One shows its closing chain in the same table with
+  no trade buttons; one the server lacks is fetched by itself, once ("Loading how this expiry
+  closed…"), and a fetch that failed shows the reason and Try again. The panel's summary starts
+  "past expiry". The chart button is disabled for one whose week has no stored chart.
 - **OptionWeek** (the "Strikes" drawer, §18.4, the wide drawer): opened by the chart button
   beside the expiry, on the expiry the panel shows. Expiry, Calls or Puts, "Data to 22/12/2026
   10:42" and Refresh (disabled with the reason as its title). A box per strike has its newest

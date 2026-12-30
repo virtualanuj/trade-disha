@@ -69,6 +69,7 @@ from tradedisha.nse.market.next_expiry import (
     NextExpiryChains,
 )
 from tradedisha.nse.market.option_chart import OptionCharts
+from tradedisha.nse.market.past_chain import PastChains
 from tradedisha.nse.market.pre_open import PreOpen, PreOpenReading
 from tradedisha.nse.market.stats import (
     STRIP_QUOTES,
@@ -853,6 +854,26 @@ class NseMarket(MarketPart):
             index_key=self._index_key,
             live_feed=self.settings.feed_provider == "upstox",
         )
+
+    # -- the past expiries' closing chains (spec §18.5) -------------------------------------
+
+    @functools.cached_property
+    def past_chains(self) -> PastChains:
+        """The closing chains of the expiries before the current one."""
+        return PastChains(
+            conn=self.session.conn,
+            clock=self.clock,
+            rest=self.session.rest,
+            master=lambda: self.master,
+            current=self._current_expiry,
+            index_key=self._index_key,
+            strike_window=lambda: self.params().chain.strike_window,
+            live_feed=self.settings.feed_provider == "upstox",
+        )
+
+    def _current_expiry(self, index: str) -> date | None:
+        r = self.resolved.get(index)
+        return None if r is None else r.options_expiry
 
     def _index_key(self, index: str) -> str | None:
         try:

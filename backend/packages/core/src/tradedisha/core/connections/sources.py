@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from tradedisha.core.engine.share_book import CompanyEvent
+    from tradedisha.core.feed.history import HistCandle
     from tradedisha.core.instruments.models import Instrument
     from tradedisha.core.market.candles import Candle
     from tradedisha.core.market.days import MarketDay
@@ -172,6 +173,18 @@ class OptionChainSource(Protocol):
         """Every leg of one expiry's chain, by instrument key."""
 
 
+class ExpiredOptionSource(Protocol):
+    async def expired_options(self, underlying_key: str, expiry: date) -> list[Instrument]:
+        """Every option of an expiry that has passed, in any order, under the keys they had
+        while listed; empty when the broker has none."""
+
+    async def expired_minutes(
+        self, key: str, expiry: date, first: date, last: date
+    ) -> list[HistCandle]:
+        """One of those contracts' 1-minute candles from `first` to `last`, with its open
+        interest, oldest first."""
+
+
 class NewsSource(Protocol):
     async def headlines(self, stocks: Mapping[str, str]) -> list[Headline]:
         """Headlines for these stocks (instrument key -> symbol), newest first."""
@@ -217,6 +230,7 @@ class ExchangeRest(
     DailyCandleSource,
     QuoteSource,
     OptionChainSource,
+    ExpiredOptionSource,
     NewsSource,
     InstitutionSource,
     ShareMargins,

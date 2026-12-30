@@ -815,6 +815,27 @@ with a CSV; no tax owed is worked out.
 **Built:** `trade:shares/tax.py`, `GET /share-book/tax`, `charges.py:transaction_tax`;
 `modules/trade/components/ShareTax/`, `lib/tax.ts`; spec §8.19, §11.5; plan.md, Milestone E139.
 
+### 140. Past expiries in NIFTY's option chain (30/12/2026)
+
+**Asked:** the option chain's expiry drop-down to have the previous expiry dates too, for analysis.
+
+**Decided with the owner:** a past expiry shows in the same view as the current chain, with no
+choice of a day or a time; what the app did not record is filled in from Upstox.
+
+**The builder's calls:**
+- The chain shown is the closing one of the expiry day, so only that is filled in, not the gaps
+  earlier in the day. When this was built one expiry needed it (08/12/2026).
+- Every expiry since the first recorded day is listed, not the last alone.
+- To view only: no trade buttons, and the panel opens on the current expiry as ever.
+- What is fetched is stored apart from the recorded minutes, which the research reads as what the
+  app saw. It has no IV and no greeks, as Upstox's history has none.
+- The chart button works for a past expiry whose week's chart was stored.
+- `make try DAY=` copies the past expiries' chains and charts into its home, read only.
+
+**Built:** `nse:market/past_chain.py`, `nse:store/past_chain.py`, `nse:api/past_chain.py`, table
+`expiry_closes`, `ExpiredOptionSource` in core and Upstox; `modules/nse/usePastChain.ts`,
+`ExpirySelect`; spec §18.5, §22.2; plan.md, Milestone E140.
+
 ## Open
 
 ### 125.1. Performance: the stages still to build

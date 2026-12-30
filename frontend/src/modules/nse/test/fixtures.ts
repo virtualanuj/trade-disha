@@ -6,6 +6,7 @@ import type {
   LegOut,
   LineOut,
   OptionChartOut,
+  PastChainOut,
   OptionLineOut,
   ResolvedIndexOut,
 } from '../types'
@@ -109,6 +110,11 @@ export function makeChain(over: Partial<ChainOut> = {}): ChainOut {
     rows: [{ strike: 25_000, ce: makeLeg(), pe: makeLeg({ ltp: 101 }) }],
     ...over,
   }
+}
+
+/** a past expiry's answer: its closing chain, stored */
+export function makePastChain(over: Partial<PastChainOut> = {}): PastChainOut {
+  return { chain: makeChain({ next_expiry: null }), blocked: null, ...over }
 }
 
 /** NIFTY's order flow leaning to buying, recorded but not firing signals. */

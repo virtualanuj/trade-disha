@@ -112,7 +112,7 @@ for the tools.
 A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or None
 while it cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
 `InstrumentSource`, `CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`,
-`NewsSource`, `LoginState`, `MarketDaySource` (holidays), `InstitutionSource` (FIIs and DIIs),
+`ExpiredOptionSource`, `NewsSource`, `LoginState`, `MarketDaySource` (holidays), `InstitutionSource` (FIIs and DIIs),
 `ShareMargins` and `CompanyEventSource` (shares), and for a world price's stream `SpotHistory` and
 `FuturesSource`. They are protocols in core's types, so no broker JSON, URL or token reaches a
 market. Markets ask for a role, `exchange_feed` (NSE, MCX, NCD keys), `spot_metals` (XAUUSD,

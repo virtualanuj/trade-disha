@@ -4592,6 +4592,23 @@ volume and those at a 52-week high or low.
 
 **Demo:** `make try APP=shares`, a share bought and sold: Equity → Tax report, Download CSV.
 
+## Milestone E140 — Past expiries in NIFTY's option chain (30/12/2026, enhancement 140)
+
+**Goal:** choose a past expiry in the option chain and see how it closed.
+
+- **Upstox**: an expired expiry's contracts, and their minutes with open interest
+  (`ExpiredOptionSource`; spec §6.1).
+- **The closing chains** (`nse:market/past_chain.py`; spec §18.5): the recorded one first, else
+  fetched once and kept in `expiry_closes`; the past expiries' dates, moved for a holiday.
+- **Routes** `GET /past-chains/{index}`, `GET /past-chains/{index}/{expiry}` and its `fetch`.
+- **The page**: a "Past, at the close" group in the expiry drop-down, the same table with no trade
+  buttons, and Try again after a failed fetch.
+- **`make try DAY=`** copies what the past expiries need.
+- **Tests:** the dates over a holiday and past midnight, a recorded close, one that stopped early, a
+  fetch that fails in part, two pages at once; the routes; the panel, and a late answer dropped.
+
+**Demo:** `make try DAY=2026-12-29`: choose 22/12/2026 in the option chain.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

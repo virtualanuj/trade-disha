@@ -26,7 +26,14 @@ DROPPED = {"app_state", "instruments"}
 # the files that stand for the legacy chain: each package's baseline, and core's drop of the
 # two unused tables (trade and shares had none); every later file changes the schema on purpose
 BASELINE = {"core": 2, "trade": 0, "shares": 0}
-NSE_TABLES = {"ticks", "chain_minutes", "signal_outcomes", "gift_nifty", "institution_days"}
+NSE_TABLES = {
+    "ticks",
+    "chain_minutes",
+    "signal_outcomes",
+    "gift_nifty",
+    "institution_days",
+    "expiry_closes",
+}
 
 type Shape = dict[str, tuple[object, ...]]
 
@@ -147,7 +154,7 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
     assert schema_versions(conn) == {
         "core": 13,
         "ctrader": 2,
-        "nse": 4,
+        "nse": 5,
         "shares": 4,
         "trade": 8,
         "upstox": 2,
@@ -175,7 +182,7 @@ def test_the_bullion_app_makes_no_nse_tables_and_the_full_app_adds_them(
     full = connect(db, _schemas_of("full"))
     tables = db_tables(full)
     assert tables >= NSE_TABLES
-    assert schema_versions(full)["nse"] == 4
+    assert schema_versions(full)["nse"] == 5
     assert _rows(full, "feed_events") == [(1, "session_start", "bullion", "core", None)]
 
 

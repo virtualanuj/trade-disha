@@ -83,6 +83,27 @@ def _find_spot(master: list[Instrument], index: str) -> Instrument:
     raise ResolutionError(f"spot instrument for {index} not in master")
 
 
+def strikes_around(
+    options: Iterable[Instrument], spot: float, window: int
+) -> tuple[float, float, list[StrikePair]]:
+    """The strike step of one expiry's options, the ATM strike at `spot`, and the pairs within
+    `window` strikes of it. A strike without both sides is left out, so at the edge of the
+    listed chain the window is narrower."""
+    by_strike: dict[float, dict[str, Instrument]] = {}
+    for o in options:
+        if o.strike is not None:
+            by_strike.setdefault(o.strike, {})[o.instrument_type] = o
+    step = infer_strike_step(by_strike)
+    atm = atm_strike(spot, step)
+    pairs: list[StrikePair] = []
+    for offset in range(-window, window + 1):
+        strike = round(atm + offset * step, 2)
+        legs = by_strike.get(strike, {})
+        if "CE" in legs and "PE" in legs:
+            pairs.append(StrikePair(strike=strike, ce=legs["CE"], pe=legs["PE"]))
+    return step, atm, pairs
+
+
 def resolve_index(
     master: list[Instrument],
     index: str,
@@ -119,21 +140,7 @@ def resolve_index(
         raise ResolutionError(f"no options expiry {expiry_rank} after the nearest for {index}")
     opt_expiry = expiries[expiry_rank]
     at_expiry = [o for o in options if o.expiry == opt_expiry]
-    step = infer_strike_step(o.strike for o in at_expiry if o.strike is not None)
-    atm = atm_strike(spot_price, step)
-
-    by_strike: dict[float, dict[str, Instrument]] = {}
-    for o in at_expiry:
-        assert o.strike is not None
-        by_strike.setdefault(o.strike, {})[o.instrument_type] = o
-
-    pairs: list[StrikePair] = []
-    for offset in range(-strike_window, strike_window + 1):
-        strike = round(atm + offset * step, 2)
-        legs = by_strike.get(strike)
-        if legs is None or "CE" not in legs or "PE" not in legs:
-            continue  # edge of the listed chain; window is simply narrower there
-        pairs.append(StrikePair(strike=strike, ce=legs["CE"], pe=legs["PE"]))
+    step, atm, pairs = strikes_around(at_expiry, spot_price, strike_window)
     if not pairs:
         raise ResolutionError(f"no complete CE/PE pairs around ATM {atm} for {index}")
 

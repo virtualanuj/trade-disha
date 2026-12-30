@@ -13,7 +13,7 @@ from tradedisha.nse.engine.outcomes import ScoreRow
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.store.gift import GiftStore
 from tradedisha.nse.store.institutions import InstitutionStore
-from tradedisha.nse.tools.score import copy_day, format_rows, score_days
+from tradedisha.nse.tools.score import copy_day, copy_past_chains, format_rows, score_days
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
 
@@ -128,3 +128,23 @@ def test_format_rows_is_a_readable_table() -> None:
     ]  # fmt: skip
     assert lines[2].split() == ["trigger", "(shadow)", "NIFTY", "1", "0", *["-"] * 6]
     assert format_rows([]) == "no signals"
+
+
+def test_a_trial_gets_the_chains_of_the_expiries_before_its_day_alone(tmp_path: Path) -> None:
+    src, dst = connect(":memory:"), connect(tmp_path / "trial.sqlite")
+    minute = "INSERT INTO chain_minutes (idx, minute_ts, strike, atm) VALUES (?, ?, 25000, 25000)"
+    before = ist_ms(date(2026, 11, 10), 15, 29)
+    src.execute(minute, ("NIFTY", before))
+    src.execute(minute, ("NIFTY", ist_ms(DAY, 9, 15)))  # the trial works its own day out
+    src.execute(minute, ("GOLD", before))
+    contract = "INSERT INTO option_contracts (id, idx, expiry, strike, side, key) VALUES (?, ?, ?,"
+    src.execute(f"{contract} 25000, 'CE', 'k')", (7, "NIFTY", "2026-11-10"))
+    src.execute(f"{contract} 25000, 'CE', 'k')", (8, "NIFTY", "2099-01-06"))
+    for contract_id in (7, 8):
+        src.execute("INSERT INTO option_candles VALUES (?, 1, 1, 1, 1, 1, 1)", (contract_id,))
+    src.execute("DROP TABLE expiry_closes")  # recorded by a build from before it
+    copy_past_chains(src, dst, DAY)
+    rows = dst.execute("SELECT idx, minute_ts FROM chain_minutes").fetchall()
+    assert [tuple(r) for r in rows] == [("NIFTY", before)]
+    assert [r["id"] for r in dst.execute("SELECT id FROM option_contracts")] == [7]
+    assert [r["contract_id"] for r in dst.execute("SELECT contract_id FROM option_candles")] == [7]

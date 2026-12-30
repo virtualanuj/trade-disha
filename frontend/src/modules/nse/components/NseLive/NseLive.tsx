@@ -15,10 +15,12 @@ import { chartSummary } from '../../../../core/lib/panelSummary'
 import { visibleRates } from '../../../../core/lib/rates'
 import { chainTicket } from '../../ticket'
 import { useNextChain } from '../../useNextChain'
+import { usePastChain, usePastExpiries } from '../../usePastChain'
 import { useTicket } from '../../../../core/lib/useTicket'
 import { useNseStore } from '../../store'
 import { useMarketStore } from '../../../../core/state/store'
-import { ExpirySelect, type ExpiryChoice } from '../ExpirySelect/ExpirySelect'
+import { ExpirySelect } from '../ExpirySelect/ExpirySelect'
+import { pastDate, type ExpiryChoice } from '../ExpirySelect/expiryChoice'
 import { FlowLine } from '../FlowLine/FlowLine'
 import { IndexTiles } from '../IndexTiles/IndexTiles'
 import { OptionChain } from '../OptionChain/OptionChain'
@@ -116,8 +118,8 @@ export function LiveFlowLine({ focus }: { focus: string }) {
  * An index's option chain; an LTP click opens a ticket for a trade by hand, in an
  * app with trades. The
  * expiry dropdown shows the next expiry instead, from a socket of its own open only
- * while it is shown, with no trade buttons. It opens on the current expiry every time. The
- * chart button beside it opens the shown expiry's week.
+ * while it is shown, or how a past one closed, both with no trade buttons. It opens on the
+ * current expiry every time. The chart button beside it opens the shown expiry's week.
  */
 export function ChainPanel({
   frame,
@@ -135,8 +137,15 @@ export function ChainPanel({
     index,
     value: 'current',
   })
-  const onNext = choice.index === index && choice.value === 'next'
+  const shown = choice.index === index ? choice.value : 'current'
+  const onNext = shown === 'next'
+  const pastExpiry = pastDate(shown)
   const next = useNextChain(index, onNext, socketFactory)
+  const pastExpiries = usePastExpiries(index, chain?.expiry)
+  const past = usePastChain(index, pastExpiry)
+  /** a past week's chart opens only when it is stored: the broker lists its strikes no more */
+  const noChart =
+    pastExpiry !== null && !pastExpiries.some((e) => e.expiry === pastExpiry && e.chart)
   /** the expiry whose week's chart is open, ISO */
   const [week, setWeek] = useState<{ index: string; expiry: string } | null>(null)
   const closeWeek = useCallback(() => {
@@ -162,7 +171,8 @@ export function ChainPanel({
       <ExpirySelect
         current={chain.expiry}
         next={chain.next_expiry ?? null}
-        value={onNext ? 'next' : 'current'}
+        past={pastExpiries.map((e) => e.expiry)}
+        value={shown}
         nextBlocked={replay ? 'Live feed only' : null}
         onChange={(value) => {
           setChoice({ index, value })
@@ -170,11 +180,16 @@ export function ChainPanel({
       />{' '}
       <button
         type="button"
-        className="inline-flex rounded border border-border p-1 align-middle text-fg-muted hover:border-accent hover:text-accent"
+        className="inline-flex rounded border border-border p-1 align-middle text-fg-muted enabled:hover:border-accent enabled:hover:text-accent disabled:opacity-40"
         aria-label="Chart of the middle strikes"
-        title="Chart of the ten middle strikes over the expiry week"
+        title={
+          noChart
+            ? "This expiry's week was not charted while it was on"
+            : 'Chart of the ten middle strikes over the expiry week'
+        }
+        disabled={noChart}
         onClick={() => {
-          const expiry = onNext ? (chain.next_expiry ?? chain.expiry) : chain.expiry
+          const expiry = pastExpiry ?? (onNext ? (chain.next_expiry ?? chain.expiry) : chain.expiry)
           // as a transition: the week shows at once when its file is here, with no fallback
           startTransition(() => {
             setWeek({ index, expiry })
@@ -185,27 +200,46 @@ export function ChainPanel({
       </button>
     </>
   ) : null
+  /** the chain in place of the current one, and what to say while there is none */
+  const other =
+    pastExpiry !== null
+      ? { ...past, name: 'past expiry', loading: 'Loading how this expiry closed…' }
+      : onNext
+        ? {
+            ...{ chain: next.chain, problem: next.unavailable, retry: null },
+            ...{ name: 'next expiry', loading: 'Loading the next expiry…' },
+          }
+        : null
   return (
     <PanelFrame
       {...frame}
       title="Option chain"
       summary={
-        onNext ? `next expiry · ${chainSummary(next.chain ?? undefined)}` : chainSummary(chain)
+        other ? `${other.name} · ${chainSummary(other.chain ?? undefined)}` : chainSummary(chain)
       }
       fill
     >
-      {!onNext ? (
+      {!other ? (
         <OptionChain chain={chain} {...(onTrade ? { onTrade } : {})} expiry={expiry} />
-      ) : next.chain ? (
-        <OptionChain chain={next.chain} expiry={expiry} />
+      ) : other.chain ? (
+        <OptionChain chain={other.chain} expiry={expiry} />
       ) : (
-        <div className="flex flex-col gap-2 text-xs">
+        <div className="flex flex-col items-start gap-2 text-xs">
           <span className="text-sm font-semibold">
             {index} {expiry}
           </span>
-          <p className={next.unavailable ? 'text-warn' : 'text-fg-muted'} role="status">
-            {next.unavailable ?? 'Loading the next expiry…'}
+          <p className={other.problem ? 'text-warn' : 'text-fg-muted'} role="status">
+            {other.problem ?? other.loading}
           </p>
+          {other.retry ? (
+            <button
+              type="button"
+              className="rounded border border-border px-2 py-1 hover:border-accent hover:text-accent"
+              onClick={other.retry}
+            >
+              Try again
+            </button>
+          ) : null}
         </div>
       )}
       <Suspense fallback={null}>

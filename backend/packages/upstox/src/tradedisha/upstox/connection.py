@@ -26,6 +26,7 @@ from tradedisha.core.connections.sources import (
     Segment,
 )
 from tradedisha.core.engine.share_book import CompanyEvent
+from tradedisha.core.feed.history import HistCandle
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.days import MarketDay
@@ -49,6 +50,8 @@ from tradedisha.upstox.market.backfill import (
     fetch_daily_candles,
     fetch_day_candles,
     fetch_days_candles,
+    fetch_expired_minutes,
+    fetch_expired_options,
     fetch_intraday_candles,
     fetch_option_chain,
 )
@@ -254,6 +257,16 @@ class UpstoxConnection:
     async def snapshot(self, underlying_key: str, expiry: date) -> dict[str, OptionSnapshot]:
         client, token = self._rest()
         return await fetch_option_chain(client, token, underlying_key, expiry)
+
+    async def expired_options(self, underlying_key: str, expiry: date) -> list[Instrument]:
+        client, token = self._rest()
+        return await fetch_expired_options(client, token, underlying_key, expiry)
+
+    async def expired_minutes(
+        self, key: str, expiry: date, first: date, last: date
+    ) -> list[HistCandle]:
+        client, token = self._rest()
+        return await fetch_expired_minutes(client, token, key, expiry, first, last)
 
     async def headlines(self, stocks: Mapping[str, str]) -> list[Headline]:
         client, token = self._rest()

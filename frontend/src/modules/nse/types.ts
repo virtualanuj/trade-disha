@@ -107,6 +107,20 @@ export interface ChainOut {
   rows: ChainRowOut[]
 }
 
+/** an expiry before the current one, whose closing chain can be shown (spec §18.5) */
+export interface PastExpiryOut {
+  expiry: string
+  /** its week's chart is stored, so it can be opened */
+  chart: boolean
+}
+
+export interface PastChainOut {
+  /** the closing chain; null: it is not stored */
+  chain: ChainOut | null
+  /** with no chain, why it cannot be fetched now; null: it can */
+  blocked: string | null
+}
+
 export interface ChainFrame extends FrameBase {
   type: 'chain'
   payload: ChainOut

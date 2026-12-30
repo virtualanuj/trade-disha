@@ -32,7 +32,7 @@ from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import app_modules, parameter_service, seed_file, select_app
-from tradedisha.core.store.db import connect, read_only, tables
+from tradedisha.core.store.db import connect, read_only, tables, transaction
 from tradedisha.core.store.ticks import COLS, TickStore, day_bounds_ms, stored_rows
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.outcomes import Outcome, ScoreRow, scorecard
@@ -97,6 +97,32 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
     ).fetchall()
     with dst:
         dst.executemany(f"INSERT INTO gift_nifty ({cols}) VALUES (?, ?, ?, ?, ?, ?)", rows)
+
+
+def copy_past_chains(
+    src: sqlite3.Connection, dst: sqlite3.Connection, day: date, index: str = "NIFTY"
+) -> None:
+    """What the page shows of the expiries before `day` (spec §18.4, §18.5): the chain's minutes,
+    the closing chains fetched and the weeks' charts. Only a trial run needs them (`make try`):
+    no engine reads them."""
+    before, _ = day_bounds_ms(day)
+    contracts = "SELECT id FROM option_contracts WHERE idx = ? AND expiry < ?"
+    wanted: dict[str, tuple[str, tuple[object, ...]]] = {
+        "chain_minutes": ("idx = ? AND minute_ts < ?", (index, before)),
+        "expiry_closes": ("idx = ? AND expiry < ?", (index, day.isoformat())),
+        "option_charts": ("idx = ? AND expiry < ?", (index, day.isoformat())),
+        "option_contracts": ("idx = ? AND expiry < ?", (index, day.isoformat())),
+        "option_candles": (f"contract_id IN ({contracts})", (index, day.isoformat())),
+    }
+    there = tables(src)
+    for table, (where, args) in wanted.items():
+        if table not in there:  # recorded by a build from before it
+            continue
+        rows = src.execute(f"SELECT * FROM {table} WHERE {where}", args)
+        cols = [c[0] for c in rows.description]
+        insert = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})"
+        with transaction(dst):
+            dst.executemany(insert, rows)
 
 
 def copy_institutions(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:

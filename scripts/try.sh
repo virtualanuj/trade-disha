@@ -99,7 +99,8 @@ if [[ -n "${DAY:-}" ]]; then
     for f in "$(dirname "$from_db")"/*-"$DAY".json.gz; do # instruments, and the shares' margins
         [[ -f "$f" ]] && cp -c "$f" "$home/data/"
     done
-    # what the day's votes read beside its ticks: GIFT Nifty, FII and DII, the market's days
+    # what the day's votes read beside its ticks: GIFT Nifty, FII and DII, the market's days; and
+    # the past expiries' chains, which the page shows
     (cd "$root/backend" && uv run --quiet python - "$from_db" "$home/data/try.sqlite" "$DAY" <<'PY'
 import sys
 from datetime import date
@@ -107,12 +108,13 @@ from pathlib import Path
 
 from tradedisha.core.market.days import MarketDays
 from tradedisha.core.store.db import connect, read_only
-from tradedisha.nse.tools.score import copy_gift, copy_institutions
+from tradedisha.nse.tools.score import copy_gift, copy_institutions, copy_past_chains
 
 src, dst = read_only(Path(sys.argv[1])), connect(Path(sys.argv[2]))
 day = date.fromisoformat(sys.argv[3])
 copy_gift(src, dst, day)
 copy_institutions(src, dst, day)
+copy_past_chains(src, dst, day)
 MarketDays(dst).save(MarketDays(src).read(), 0)
 PY
     )

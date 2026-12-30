@@ -26,6 +26,7 @@ from tradedisha.nse.store.option_chart import INDEX_SIDE, Contract, OptionChartS
 log = logging.getLogger(__name__)
 
 STRIKES = 10
+WEEK = timedelta(days=7)
 LISTED = 2  # the current expiry and the next, as on the option chain
 AT_ONCE = 5  # requests to the broker at a time
 SETTLE = timedelta(minutes=5)  # after the close, before a day's candles count as whole
@@ -77,17 +78,21 @@ def nearest_strikes(
     return sorted(pairs[:count], key=lambda p: p.strike)
 
 
-def week_start(expiry: date, listed: Sequence[date], clock: MarketClock) -> date:
-    """The first trading day after the expiry before `expiry`. An expiry falls on the usual
-    weekday of those `listed`, or on the trading day before it when that is a holiday."""
+def due_day(expiry: date, listed: Sequence[date], clock: MarketClock) -> date:
+    """The day `expiry` would have been on without a holiday: the usual weekday of those
+    `listed`. An expiry falls on it, or on the trading day before when it is a holiday."""
     usual = Counter(e.weekday() for e in listed or [expiry]).most_common(1)[0][0]
     due = expiry
     while due.weekday() != usual:
         due += timedelta(days=1)
         if clock.is_trading_day(due):  # not moved for a holiday: an expiry of its own
-            due = expiry
-            break
-    return clock.next_trading_day(due - timedelta(days=7))
+            return expiry
+    return due
+
+
+def week_start(expiry: date, listed: Sequence[date], clock: MarketClock) -> date:
+    """The first trading day after the expiry before `expiry`."""
+    return clock.next_trading_day(due_day(expiry, listed, clock) - WEEK)
 
 
 class OptionCharts:

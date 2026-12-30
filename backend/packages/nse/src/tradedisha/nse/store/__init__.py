@@ -15,5 +15,6 @@ SCHEMA = Schema(
         "option_candles",
         "option_charts",
         "institution_days",
+        "expiry_closes",
     ),
 )

@@ -176,8 +176,8 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
 `ctrader`, `coinbase`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
 group, and `build_state` opens one connection per connector (`AppState.connections`).
 Markets never call a broker: they take capability objects (`InstrumentSource`,
-`CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`,
-`MarketDaySource`; core types only) from the session. The session's `ConnectionHub` binds roles to connections
+`CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`,
+`ExpiredOptionSource`, `NewsSource`, `LoginState`, `MarketDaySource`; core types only) from the session. The session's `ConnectionHub` binds roles to connections
 (`exchange_feed`, `spot_metals`, `metal_futures`, from the settings of those names; replay and
 synthetic are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
 `nse`, `nse_next`, `shares`, `bullion`, `bullion_options`, `macro`, `world`, `world_futures`, and

@@ -6,8 +6,9 @@ import { useNseStore } from '../../store'
 import { useMarketStore } from '../../../../core/state/store'
 import { makeHealth } from '../../../../core/test/fixtures'
 import { socketFactory } from '../../../../core/test/socket'
+import { stubFetch } from '../../../../core/test/fetch'
 import { WithTrading } from '../../../../core/test/trading'
-import { makeChain, makeLeg, makeOptionChart } from '../../test/fixtures'
+import { makeChain, makeLeg, makeOptionChart, makePastChain } from '../../test/fixtures'
 import { ChainPanel } from './NseLive'
 
 /** NIFTY's chain for an expiry, its ATM call at `ltp` and its put a point above. */
@@ -103,6 +104,7 @@ describe('ChainPanel: the next expiry', () => {
   it('opens the shown expiry’s week as a chart, and closes it', async () => {
     const asked: string[] = []
     vi.stubGlobal('fetch', (path: string) => {
+      if (path.startsWith('/api/past-chains')) return Promise.resolve(new Response('[]'))
       asked.push(path)
       const body = makeOptionChart({
         ...{ fetched: false, lines: [], data_to: null },
@@ -123,5 +125,108 @@ describe('ChainPanel: the next expiry', () => {
   it('keeps the next date off in a replay', () => {
     setup('replay')
     expect(screen.getByRole('option', { name: '22/12/2026' })).toBeDisabled()
+  })
+})
+
+describe('ChainPanel: a past expiry', () => {
+  const LIST = '/api/past-chains/NIFTY'
+  const DAY = `${LIST}/2026-12-08`
+  const closed = (ltp: number) => makePastChain({ chain: chain('2026-12-08', null, ltp) })
+  const listed = [
+    { expiry: '2026-12-08', chart: false },
+    { expiry: '2026-12-01', chart: true },
+  ]
+
+  beforeEach(() => {
+    useNseStore.setState({ chains: {} })
+    useMarketStore.setState({ health: null })
+  })
+
+  /** the panel with the past expiries listed, and 08/12 chosen */
+  async function choose(provider?: string) {
+    setup(provider)
+    await screen.findByRole('option', { name: '08/12/2026' })
+    pick('past:2026-12-08')
+  }
+  const pick = (value: string) => {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Expiry' }), { target: { value } })
+  }
+
+  it('shows how it closed, in the same table with no trade buttons, until switched back', async () => {
+    const asked = stubFetch(closed(300), 200, { [LIST]: listed })
+    await choose('replay') // what is stored shows in a replay too
+    expect(await screen.findAllByText(fmtPrice(300))).not.toHaveLength(0)
+    expect(screen.queryByRole('button', { name: /Paper trade/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Greeks' })).toBeInTheDocument()
+    expect(asked.map((a) => `${a.method} ${a.path}`)).toEqual([`GET ${LIST}`, `GET ${DAY}`])
+    pick('current')
+    expect(screen.getByRole('button', { name: 'Paper trade 25000 CE' })).toBeInTheDocument()
+  })
+
+  it('has one that is not stored fetched, once', async () => {
+    const asked = stubFetch(closed(300), 200, {
+      [LIST]: listed,
+      [DAY]: { chain: null, blocked: null },
+    })
+    await choose()
+    expect(screen.getByText('Loading how this expiry closed…')).toBeInTheDocument()
+    expect(await screen.findAllByText(fmtPrice(300))).not.toHaveLength(0)
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.path)).toEqual([`${DAY}/fetch`])
+  })
+
+  it('says why one cannot be fetched, and asks for nothing', async () => {
+    const asked = stubFetch({}, 200, {
+      [LIST]: listed,
+      [DAY]: { chain: null, blocked: 'log in to fetch it' },
+    })
+    await choose()
+    expect(await screen.findByText('log in to fetch it')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(asked.some((a) => a.method === 'POST')).toBe(false)
+  })
+
+  it('offers another try when the fetch fails', async () => {
+    let fails = true
+    vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) => {
+      const answer = (body: unknown, status = 200) =>
+        Promise.resolve(new Response(JSON.stringify(body), { status }))
+      if (path === LIST) return answer(listed)
+      if (init.method !== 'POST') return answer({ chain: null, blocked: null })
+      return fails ? answer({ detail: 'It could not be fetched' }, 502) : answer(closed(300))
+    })
+    await choose()
+    expect(await screen.findByText('It could not be fetched')).toBeInTheDocument()
+    fails = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findAllByText(fmtPrice(300))).not.toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
+
+  it('drops an answer that comes after another expiry was chosen', async () => {
+    const late: ((r: Response) => void)[] = []
+    vi.stubGlobal('fetch', (path: string) => {
+      const body = path === LIST ? listed : closed(400)
+      const answer = new Response(JSON.stringify(body))
+      if (path !== DAY) return Promise.resolve(answer)
+      return new Promise<Response>((resolve) => late.push(resolve))
+    })
+    await choose()
+    pick('past:2026-12-01')
+    expect(await screen.findAllByText(fmtPrice(400))).not.toHaveLength(0)
+    await act(async () => {
+      late[0]?.(new Response(JSON.stringify(closed(300))))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(fmtPrice(300))).not.toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  it('opens the week’s chart only of one that has it stored', async () => {
+    stubFetch(closed(300), 200, { [LIST]: listed })
+    await choose()
+    const button = () => screen.getByRole('button', { name: 'Chart of the middle strikes' })
+    expect(button()).toBeDisabled()
+    pick('past:2026-12-01')
+    expect(button()).toBeEnabled()
   })
 })
