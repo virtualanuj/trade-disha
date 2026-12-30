@@ -77,8 +77,8 @@ All are keys of the home's `.env` (spec §3.1; `.env.example` lists every key wi
 - **Backend and page are one build** (spec §2.5). A page served by another build reloads itself
   when the new one answers.
 - **The database follows the code, forwards only.** Pending migrations are applied when the app
-  opens the database. A build older than the database refuses to open it, so a release cannot be
-  put back across a change to the database.
+  opens the database. A build older than the database refuses to open it, so a release is put
+  back across a change to the database only together with the data from before it (spec §2.5).
 - **It backs up its books** at its start and every hour, one file a day, into
   `TRADEDISHA_BACKUP_DIR`. Recorded ticks are not backed up.
 - **The day's disclaimer** (spec §9.5) is accepted on the page, or from a terminal:
@@ -169,8 +169,9 @@ browser --HTTPS--> proxy :443 --> TradeDisha 127.0.0.1:8000 (sign-in; page, /api
 ### Running it
 
 - **A new version:** build the bundle, copy it beside the one that runs, and switch with one
-  restart, once `/api/up` shows no open market. Keep the bundle before, to go back to; that
-  works only while the new one has changed no table (Part 1).
+  restart, once `/api/up` shows no open market. Keep the bundle before, to go back to, and with the
+  app stopped copy the database's files and its day files folder first: once the new one has changed
+  a table, the bundle before runs only on that copy (Part 1).
 - **Each day:** nothing with the Analytics Token. With the daily login, log in before 09:00.
 - **Each month or so:** look at the free space and delete old ticks in Admin → Storage.
 - **Backups:** the app's backup lands on the server's own disk by default. A copy off the machine
@@ -268,6 +269,8 @@ port of its own (`TRADEDISHA_BIND_PORT=8001`).
                                      database's schema versions before and after
   current -> releases/.../<app>    the one that runs
   build/                           a clone of the repository's origin, which the releases are built in
+  before/<time>/                   the data as it was before a change to the database, and which
+                                   release it belongs to (only while there is one)
   updates.json, requests/          what the app is told of its updates, and what it asks for (spec §2.6)
   live                             runs the running release's own copy of live.sh
   data/logs/console.log            the app's console; data/logs/updates.log the updater's
@@ -278,12 +281,13 @@ than `~/apps/tradedisha`. The port and the database are read from the home's `.e
 
 | Command | What it does |
 |---|---|
-| `make release` | Builds `HEAD` (`COMMIT=` another), pushed or not, in the clone, which fetches it from the working folder, so uncommitted work is never in it (the command says so when there is some). Then it installs the release's libraries, backs the books up, switches `current`, restarts and waits for `/api/up`. If the new one does not answer, it is removed and the one before runs again, unless the new one had already changed the database's tables: the earlier build cannot open those, so nothing runs and the way out is a corrected release. It keeps the newest six releases, and always the one that runs and the one before it. |
+| `make release` | Builds `HEAD` (`COMMIT=` another), pushed or not, in the clone, which fetches it from the working folder, so uncommitted work is never in it (the command says so when there is some). Then it installs the release's libraries, backs the books up, stops the app, sets its data aside, switches `current`, starts and waits for `/api/up`. If the new one does not answer, it is removed and the one before runs again, on the data as it was (below). It keeps the newest six releases, and always the one that runs and the one before it. |
 | `make release APP=nse` | The same, and the live app becomes that app. Without `APP` a release keeps the app that runs. |
 | `make live-app APP=bullion` | Switches the app at the commit that runs, building that bundle in the same release if it is not there. |
-| `make rollback` | Back to what ran before (`TO=<release>` a named one, with the app that runs). Refused when the database was upgraded since that release ran: fix it in a new release. |
+| `make rollback` | Back to what ran before (`TO=<release>` a named one, with the app that runs). Refused when the database was upgraded since that release ran: fix it in a new release, or use the next. |
+| `make rollback RESTORE=1` | Back past a change to the database: the data kept from before it and the release it belongs to. Everything done since is lost (trades, the bank, settings, ticks), so it says from when the data is and asks, whatever `YES` says. What it replaces is kept in its turn, so the same command undoes it. |
 | `make releases` | The releases, each with its app and commit, and which runs. |
-| `make live-status` | The home, what runs and how (the service, or by hand), what `/api/up` answers, the schema versions, and whether the updater is installed. |
+| `make live-status` | The home, what runs and how (the service, or by hand), what `/api/up` answers, the schema versions, the data kept from before a change to the database, and whether the updater is installed. |
 | `make live-logs` | The end of the console, and what follows. |
 | `make live-stop`, `make live-start` | By hand. |
 | `make live-install` | Makes the app a launchd agent (`com.tradedisha.live`, from `deploy/mac/service.plist.template`): from login on, again after a crash, the Mac kept from idle sleep while it runs. Until then `live.sh` runs it itself and keeps its process id in the home. It also installs the updater (below). An app that is already a service is not restarted. |
@@ -317,14 +321,34 @@ the live app runs commits GitHub's `main` lacks, no upgrade is offered even if G
   upgrade hours later). The app refuses the buttons when the updater has not looked for 15
   minutes, and says a request was not taken up after 2.
 - **What went wrong** is in the pane, and in full in `data/logs/updates.log`: a build that fails
-  changes nothing; a release that does not start is removed and the one before runs again, but not
-  past a change to the database (above).
+  changes nothing and leaves nothing behind; a release that does not start is removed and the one
+  before runs again, on its data as it was (below).
 - **GitHub not reached** (offline, or it would ask for a password, which the updater never
   answers): the pane says so and shows what the last fetch brought.
 - **The pane's version** is the last `release-*` tag and the commits past it; its changelog is
   the Unreleased section and the last release's of the running commit's `CHANGELOG.md`.
 - **Each release has its own copy of the scripts** (`releases/<id>/deploy/`), which the updater
   runs through `live`, so no script is replaced while it runs.
+
+**When a release does not start** (spec §2.5)
+
+Every switch, from the terminal or the page, first stops the app and sets the data aside in
+`before/`: the books, the recorded file and the day files. They are clones on the same disk, made in
+about a second. A release that does not answer within two minutes is stopped and removed, the data is
+put back as it was, and the release before runs again. So a migration that failed, or one that worked
+in a release that then did not start, leaves no trace.
+
+- **It costs the time, not the data:** the app is down for the two minutes the release was given and
+  one more start. The ticks of that time are lost, so a release that changes the database is best
+  made while the markets are closed.
+- **A release that starts with the data wrong** is for a person to notice. After a change to the
+  database the data from before is kept until the next release that starts: `make live-status`
+  shows it and `make rollback RESTORE=1` goes back to it.
+- **"Nothing runs"** in the message means the release before did not start again either, or the new
+  one could not be stopped. The message names the folder in `before/` that has the data as it was;
+  once nothing runs any more, `make rollback RESTORE=1` puts it back with its release.
+- **It is no backup.** The copy is on the same disk; the books' daily backup (spec §8.3) can be sent
+  to another.
 
 **Accepted risks** (the owner's decision: what is pushed is trusted, with no gate of its own)
 
@@ -333,7 +357,8 @@ the live app runs commits GitHub's `main` lacks, no upgrade is offered even if G
   and their authors first. The GitHub account's own protection is the guard.
 - GitHub's `main` is not checked by `make check` before the page installs it: the gates run on
   the developer's machine. A release that starts and misbehaves is taken back with Roll back or
-  `make rollback`, though not past a change to the database, which the pane warns of.
+  `make rollback`. Past a change to the database, which the pane warns of, only `make rollback
+  RESTORE=1` goes back, and what was done since is lost.
 - A fault in a released `live.sh` can break the page's upgrade. `make release` runs the working
   folder's copy and is the way out.
 - With the sign-in on, every signed-in user may press Upgrade.

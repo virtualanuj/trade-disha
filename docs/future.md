@@ -3,7 +3,7 @@
 What the builder found while the documents were checked against the code, and what is worth doing
 next. Nothing here is built, and nothing here is a requirement: those are in [intent.md](intent.md),
 and requests after version 1 in [enhancements.md](enhancements.md). An item is taken out when it is
-fixed, built or turned down.
+fixed, built or turned down, and its number is not used again.
 
 Each defect says what the trader sees, where it is in the code, and what would put it right.
 "Reproduced" means it was seen to happen; "read" means the code says so and it was not run.
@@ -11,7 +11,7 @@ Each defect says what the trader sees, where it is in the code, and what would p
 ## 1. Defects
 
 None of them places an order or loses a recorded tick, and only D5's second part touches the paper
-bank, by the price of a part of a share. The first six are the ones to fix first.
+bank, by the price of a part of a share. D1 to D6 are the ones to fix first.
 
 ### D1. A signal that was waiting when the app stopped stays "active" for ever
 
@@ -38,17 +38,6 @@ from the purchase's date.
 
 *Fix:* both together, with a test on lots made by `rescale`; today's test makes a lot at price 0 by
 hand, which the app never does. Then spec §30.8.
-
-### D3. A release that changes the database and then fails leaves nothing running
-
-*Read.* `deploy/mac/live.sh` puts the earlier release back when the new one does not come up. If the
-new one had already added its tables, the earlier build refuses the database (`core:store/db.py`),
-so the live app stays down until someone acts. The Upgrade button in Admin → App takes the same
-path. The books were backed up just before, and nothing is lost.
-
-*Fix:* compare the database's version before going back; if it moved, put the backup's books back or
-say plainly what to do. Until then, an upgrade that changes tables is best made while the markets
-are shut.
 
 ### D4. A backup of the books that fails says so in the log alone
 
@@ -148,8 +137,6 @@ streaming until the next start, though it is still on the list.
   `premium.confirmation_minutes`, but each needs one minute more than its window and the chain keeps
   60 (`nse:market/chain.py`), so at 60 the vote reads "warming" for ever. 59 works; the defaults are
   15 and 5.
-- **A build that fails** leaves an empty release folder, which counts among the six kept
-  (`deploy/mac/live.sh`).
 - **On an MCX tab** the disabled Levels and Close buttons say "Feed not live", where the market's
   own words are "Bullion prices not live"
   (`frontend/src/modules/trade/components/OpenTrades/OpenTrades.tsx`).
@@ -179,6 +166,16 @@ streaming until the next start, though it is still on the list.
 engines' `_end`), so a write that fails leaves the two apart until a restart. A hint's row is
 written before its trade's, so while the trade's row cannot be written a hint row is added at every
 pass. The rule everywhere else is to write first and adopt after (spec §31).
+
+### D16. The updater of a second live home would restart the first one's app
+
+*Read; it does not touch a Mac with one live home.* `deploy/mac/live.sh` takes the service's name from
+`TRADEDISHA_SERVICE`, and `install` gives the updater's agent its own name, but
+`deploy/mac/updates.plist.template` passes on the home alone. An updater installed under another name
+so works with the default name, `com.tradedisha.live`: an upgrade asked for in the second home
+would stop and start the first home's service.
+
+*Fix:* pass the name on in the template, with a test that the filled-in agent holds it.
 
 ### Suspected and not confirmed
 

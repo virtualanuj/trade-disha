@@ -407,13 +407,32 @@ deployment three things to do it safely, and names none:
 - **The database follows the code, forwards only.** Each package's pending migrations are applied
   when the app opens the database (§8.1). A database whose schema is newer than the build's own
   migrations is refused (`SchemaError`), so an earlier build put back after an upgrade does not run
-  on tables it does not know.
+  on tables it does not know. There is no migration backwards: a deployment goes back past one by
+  putting back the data as it was before (below).
 - **Whether it may restart** is the app's answer (`/up`, §2.4). A restart loses the ticks of its few
   seconds; the candles come back from the backfill (§5.3), the open trades from the database, and
   the stored login is kept. A signal still waiting is not taken up again.
 
 The home's `.env` and config files are never part of a release: `dist/<app>/run.sh` copies a default config
 file only where the home lacks it.
+
+**A release that does not start changes nothing.** A new build migrates the data as it opens it,
+so putting the earlier build back is only half of going back. The Mac's deployment
+(`deploy/mac/live.sh`, `switch`) does it in this order:
+
+1. The app is stopped, and every process of it has ended, so nothing has the data open.
+2. The data is set aside: the books, the recorded file, what each still holds in its `-wal`, and the
+   day files (§8.1, §8.4), all three because a migration may change any of them. The copy is taken
+   after the stop, so nothing is traded or recorded between it and the switch, and as clones of the
+   files (`cp -c`), which take no time and no space until one side changes.
+3. The new release is started, and migrates the data.
+4. If it does not answer `/up` in two minutes, it is stopped, the data set aside is put back, and
+   the earlier release is started on it. This does not depend on what the release did: a table
+   added, rows changed or a migration half done are all undone. A release that cannot be stopped is
+   left alone, with nothing put back under it.
+5. If it answers and the schema is as it was, the copy is deleted. If the schema changed, the copy
+   is kept until the next release that starts, as the only way back past the change: the owner may
+   go back to it by hand, which gives up everything done since.
 
 ### 2.6 Updates from the page
 
@@ -453,7 +472,7 @@ in two places in the home folder, and either side works without the other.
 - **The updater's part**, which the app relies on and does not check: a request older than 10
   minutes is discarded; an upgrade installs exactly the commit asked for, and only while the
   source's main holds it; a release that does not start is taken back, with `action` failed, and the
-  one before runs again if the database is still one it can open (§2.5).
+  one before runs again on the data as it was (§2.5).
 - The pane shows "Upgrading…" or "Rolling back…" until the new build answers, when the page reloads
   itself (§2.5); a request not taken up within 2 minutes is said to be so.
 
@@ -6643,6 +6662,7 @@ takes no order for a next day.
 | Fault injection | replay provider configured to withhold time ranges (`replay_drop`); assert the gap's events, that its minutes fire no signal, and degraded-mode behaviour. The connectors' own tests assert reconnecting and subscribing again, on a stand-in socket, and the repair of a gap runs against faked REST |
 | The suite's own rules | tests that read the source: the package boundaries and libraries, no order call in any connector or in the paper trades (§33), the page's types against the API's, the paths and sections the documents cite, the app's code naming nothing it is deployed on (§2.4) |
 | The updater | what `deploy/mac/updates.py` writes, against a throwaway repository, read back by the app (§2.6) |
+| A release | `deploy/mac/live.sh` itself, on a throwaway home with a small stand-in for the app (on a Mac only): a release that changes the data and does not start, one that hangs or cannot be stopped, the data kept and put back, a build that fails (§2.5) |
 | App gates | each lean app (`nse`, `shares`, `bullion`) in an environment of its own packages only (below) |
 
 The full suite runs once, in the full environment, where every package is installed, on up to

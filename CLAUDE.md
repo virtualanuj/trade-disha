@@ -37,7 +37,9 @@ make try        # see a change in the browser: the app from source in a throwawa
                 # leaves the shares (and the Equity tab) out of a replay. Ctrl-C removes the home
                 # (uncommitted code runs with try, dev and start; only a release needs a commit)
 make release    # put HEAD on the owner's live app (COMMIT=, APP= to change the app): built from the
-                # commit in a clone of its own, backed up, switched, restarted; rollback, releases,
+                # commit in a clone of its own, backed up, switched, restarted; one that does not
+                # start is taken back and its data put back as it was (spec §2.5); rollback
+                # (RESTORE=1: past a database change, losing what was done since), releases,
                 # live-app APP=, live-status, live-logs, live-stop, live-start, live-check
                 # (deploy.md, Part 5); a pushed commit can also go live from Admin → App
 make start      # build the working folder's bundle (dist/<app>/) and run it on the .env's port, the repo as home

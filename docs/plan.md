@@ -6,7 +6,8 @@ Requirements: [intent.md](intent.md). Design: [spec.md](spec.md). How a signal i
 
 This is the plan to build version 1 from an empty repository: 46 milestones in ten phases. Each
 milestone builds only on earlier ones and ends in something that runs. spec.md says what each piece
-is; this plan says in which order to build it, how to test it and how to show that it works.
+is; this plan says in which order to build it, how to test it and how to show that it works. What is
+built after version 1 follows at the end.
 
 ## How to read it
 
@@ -998,3 +999,21 @@ the whole list, with the fallback for each.
 - [ ] Shares in the opening and closing auctions on Upstox's feed (spec §30.5); their charges,
       interest and pledge fees against a real contract note (spec §30.1, §30.4); the price of a
       short sale nobody bought back, against NSE's own text (spec §30.3).
+
+## After version 1
+
+### Milestone 47. A failed release goes back with its data
+
+**Goal.** A release that does not start leaves the app running on the release before, with the data as
+it was, whatever its migrations did (enhancements.md, request 1; spec §2.5).
+
+- `deploy/mac/live.sh`: `stop` waits for every process of the app; `set_aside` clones the books, the
+  recorded file and the day files into a folder of the home; `go_back` stops a release that did not
+  answer, puts them back and starts the one before; `switch` keeps them after a change to the schema,
+  until the next release that starts. `restore` (`make rollback RESTORE=1`) goes back to them by hand.
+  A build that fails leaves no release folder.
+- **Tests.** `core:tests/test_deploy_release.py` (on a Mac): the real script on a throwaway home, with a
+  stand-in app that changes rows, tables and day files and then dies, hangs or cannot be stopped.
+- **Demo.** In a throwaway home, release a commit whose migration changes rows and whose app does not
+  start: the release before answers again and the rows are as they were. Release a good migration, then
+  `make rollback RESTORE=1`.

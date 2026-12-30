@@ -296,8 +296,9 @@ repository as its home.
 ### Releases, and updates from the page
 
 The owner's live app is such a bundle in a home of its own, outside the repository (spec §2.5,
-deploy.md, Part 5). `deploy/mac/live.sh` builds a commit there, backs the books up, switches to it
-and restarts the service; when the new one does not come up, the one before runs again.
+deploy.md, Part 5). `deploy/mac/live.sh` builds a commit there, backs the books up, stops the app,
+sets its data aside, switches and starts the new one; when that does not come up, the data is put back
+and the one before runs again.
 
 - **From development,** `make release` puts the last commit live, pushed or not (`COMMIT=`
   another one), built in a clone, so uncommitted code never gets there. `make rollback`,

@@ -45,8 +45,8 @@ release:        ## put a commit on the live app (COMMIT=, default HEAD; APP= to 
 live-app:       ## switch the live app to another app at the commit that runs (APP=nse, full, ...)
 	@$(LIVE_SH) app '$(or $(APP),$(error APP=full, nse, shares, bullion or a list))'
 
-rollback:       ## the live app back to the release before (TO=<release> a named one)
-	@$(LIVE_SH) rollback $(TO)
+rollback:       ## the live app back to the release before (TO= a named one; RESTORE=1 past a database change, with the data from before it)
+	@$(LIVE_SH) rollback $(if $(RESTORE),--restore) $(TO)
 
 releases:       ## the live app's releases, and which runs
 	@$(LIVE_SH) list

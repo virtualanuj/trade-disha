@@ -309,6 +309,7 @@ repository's `.env`), and code not yet committed runs with `make try`, `make dev
 ```bash
 make release               # the last commit onto the live app (COMMIT= another, APP= another app)
 make rollback              # back to the release before (TO=<release> a named one)
+make rollback RESTORE=1    # back past a change to the database, with the data from before it (asks first)
 make releases              # the releases, and which runs
 make live-app APP=nse      # the live app becomes another app, at the commit that runs
 make live-status           # what runs and what answers; live-logs, live-stop, live-start

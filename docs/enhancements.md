@@ -11,11 +11,36 @@ off; "Deferred" is what was considered and left for later, and is not built. The
 recommendations, and the defects found while the documents were checked against the code, are in
 [future.md](future.md).
 
-The next request is **1**.
+The next request is **2**.
 
 ## Requests
 
-None yet.
+### 1. A failed upgrade goes back to the old release and its data
+
+**Asked** (30/12/2026): how does the app deal with a failed upgrade, and what if the books have a
+data migration? Take a backup of the data and release; if it fails, go back to the old release and
+restore the database.
+
+**Before.** The earlier release was started again without its data. After a change to the database
+it refused to open it, and nothing ran. The backup taken before an upgrade held the books alone, and
+the new release wrote over it within the hour.
+
+**Decided** (spec §2.5; deploy.md, Part 5):
+
+- Every switch sets the data aside first, with the app stopped: the books, the recorded file and the
+  day files. A release that does not start is stopped, the data is put back and the earlier release
+  runs again, whatever the migration did.
+- The builder first proposed trying each release on a copy of the data while the live app ran, and
+  comparing the rows a migration changed. The owner chose the simpler way above. A failed release so
+  costs two to three minutes of the app, not its data.
+- The builder's calls: the name each release already has (its time and commit) is what is gone back
+  to, and git's `release-*` tags stay made by hand; after a change to the database the data from
+  before is kept until the next release that starts, and `make rollback RESTORE=1` goes back to it,
+  asking first; the page does not offer that, as one press would lose trades; a build that fails
+  leaves no release folder.
+
+**Built:** `deploy/mac/live.sh` (`set_aside`, `put_back`, `go_back`, `switch`, `restore`);
+milestone 47.
 
 ## Open
 

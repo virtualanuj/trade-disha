@@ -14,6 +14,14 @@ No release places a real order: there is no order code in TradeDisha.
 
 ## [Unreleased]
 
+### Changed
+
+- **An upgrade that fails no longer needs you.** The data is set aside before each upgrade. If the new
+  release does not start, the one before runs again with your trades, settings and recordings exactly
+  as they were, even when the upgrade had already changed them. Admin → App says so.
+- After an upgrade that changed the database, the data from before it is kept until the next one.
+  `make rollback RESTORE=1` goes back to it, and asks first: what was done since is lost.
+
 ## [Version 1] - 2026-12-30
 
 A trading assistant for one person: NIFTY's options, the gold and silver futures on MCX and NSE's

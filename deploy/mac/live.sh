@@ -6,6 +6,8 @@
 #   live.sh app APP                  switch the app (full, nse, shares, bullion, nse,shares) at
 #                                    the commit that runs, building its bundle if it is not there
 #   live.sh rollback [RELEASE]       back to the release that ran before, or a named one
+#   live.sh rollback --restore       back past a change to the database: the data kept from before
+#                                    it, and the release it belongs to. What was done since is lost
 #   live.sh tick                     what the page asked for (an upgrade to the source's main, a
 #                                    rollback), then look at the source and write updates.json
 #   live.sh list | status | logs | start | stop | restart
@@ -14,7 +16,8 @@
 # The home is TRADEDISHA_HOME, else ~/apps/tradedisha: .env, config/, data/ (the machine's state),
 # releases/<time>-<commit>/<app>/ (a bundle of scripts/build.sh each), current -> the one that
 # runs, build/ (a clone of the source, GitHub's, that the releases are built in, so uncommitted
-# work never goes live), updates.json and requests/ (what the app reads and writes, spec §2.6).
+# work never goes live), before/<time>/ (the data as a switch found it, put back when the release
+# does not start), updates.json and requests/ (what the app reads and writes, spec §2.6).
 # YES=1 answers the questions (a restart while a market is open).
 set -euo pipefail
 
@@ -54,6 +57,12 @@ schema() { # each package's schema version, as the database has them
 }
 
 locked=""
+building="" # the name of a release not yet whole: a build that fails leaves nothing behind
+tidy() {
+    [[ -z "$building" ]] || rm -rf "${home:?}/releases/${building:?}"
+    [[ -z "$locked" ]] || rm -rf "${home:?}/.lock"
+}
+trap tidy EXIT
 lock() { # one build or switch at a time, the terminal's and the page's alike
     [[ -n "$locked" || -n "${TRADEDISHA_LOCKED:-}" ]] && return 0 # held by the tick that called
     if ! mkdir "$home/.lock" 2>/dev/null; then
@@ -66,27 +75,40 @@ lock() { # one build or switch at a time, the terminal's and the page's alike
     fi
     echo $$ >"$home/.lock/pid"
     locked=1
-    trap 'rm -rf "$home/.lock"' EXIT
 }
 must_lock() { lock || die "another release or switch is under way (process $(cat "$home/.lock/pid"))"; }
 
 # -- the process: launchd's when the service is installed, else one started here ----------
 service() { launchctl print "gui/$UID/$label" >/dev/null 2>&1; }
 by_hand() { [[ -f "$home/live.pid" ]] && kill -0 "$(cat "$home/live.pid")" 2>/dev/null; }
+family() { # a process and every one it started
+    local child
+    echo "$1"
+    for child in $(pgrep -P "$1" 2>/dev/null || true); do family "$child"; done
+}
+any_alive() {
+    local pid
+    for pid in "$@"; do kill -0 "$pid" 2>/dev/null && return 0; done
+    return 1
+}
 stop() {
+    local pid="" all=""
     if service; then
+        pid="$(launchctl print "gui/$UID/$label" | sed -n 's/^[[:space:]]*pid = //p' | head -1 || true)"
+        [[ -z "$pid" ]] || all="$(family "$pid")"
         launchctl bootout "gui/$UID/$label" 2>/dev/null || true
     elif by_hand; then
-        local pid
         pid="$(cat "$home/live.pid")"
+        all="$(family "$pid")"
         pkill -TERM -P "$pid" 2>/dev/null || true
         kill "$pid" 2>/dev/null || true
     fi
-    rm -f "$home/live.pid"
     # gone means the service too: launchd keeps it a moment after the port closes, and a start
-    # in that moment would take it for running and start nothing
-    for _ in $(seq 30); do
-        up >/dev/null || service || return 0
+    # in that moment would take it for running and start nothing. And every process: one that
+    # never answered may still have the database open
+    for _ in $(seq "${STOP_WAIT:-30}"); do
+        # shellcheck disable=SC2086 # a list of process ids
+        up >/dev/null || service || any_alive $all || { rm -f "$home/live.pid"; return 0; }
         sleep 1
     done
     die "the app on port $port did not stop"
@@ -121,8 +143,73 @@ may_restart() { # the app says which markets are open: a restart loses their tic
     [[ "$a" == y || "$a" == Y ]] || die "left as it is"
 }
 
-switch() { # to the bundle releases/<id>/<file>: back the books up, restart, and go back if it fails
-    local to="$1" from before
+# -- the data: the books, the recorded file and the day files, which a release may change --
+data_files() { # their names in the database's folder: four files, and the folder of day files
+    local name stem end
+    name="$(basename "$db")"
+    stem="${name%.*}"
+    end="${name##*.}"
+    echo "$name $name-wal $stem.recorded.$end $stem.recorded.$end-wal $stem.days"
+}
+aside="" # the folder this switch put the data in, as it found it
+set_aside() { # the data as it is, into before/<time>/ (clones: at once, and no space until it changes)
+    local of="$1" from f
+    from="$(dirname "$db")"
+    aside="$home/before/$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$aside.part" || return 1
+    for f in $(data_files); do
+        [[ ! -e "$from/$f" ]] || cp -cR "$from/$f" "$aside.part/$f" || return 1
+    done
+    echo "release: $of" >"$aside.part/RELEASE" || return 1
+    mv "$aside.part" "$aside"
+}
+put_back() { # the data set aside in a folder, which keeps it: what was not there then goes
+    local from="$1" to f
+    to="$(dirname "$db")"
+    for f in $(data_files); do # all of it beside its place first, so a full disk changes nothing
+        rm -rf "${to:?}/${f:?}.back" || return 1
+        [[ ! -e "$from/$f" ]] || cp -cR "$from/$f" "$to/$f.back" || return 1
+    done
+    for f in $(data_files); do
+        rm -rf "${to:?}/${f:?}" "${to:?}/${f:?}-shm" || return 1
+        [[ ! -e "$to/$f.back" ]] || mv "$to/$f.back" "$to/$f" || return 1
+    done
+}
+kept() { # the data kept from before a change to the database: at most one folder
+    local d
+    for d in "$home/before"/*/; do
+        [[ -f "$d/RELEASE" && "$d" != *.part/ ]] && { echo "${d%/}"; return 0; }
+    done
+    return 1
+}
+kept_of() { sed -n 's/^release: //p' "$1/RELEASE"; }
+kept_at() { # DD/MM/YYYY HH:MM
+    basename "$1" | sed 's/^\(....\)\(..\)\(..\)-\(..\)\(..\).*/\3\/\2\/\1 \4:\5/'
+}
+
+go_back() { # a release that did not start: the one before again, on the data as it was
+    local to="$1" from="$2" where="" id
+    id="$(release_of "$to")"
+    echo "$to did not come up" >&2
+    [[ -z "$aside" ]] || where=" The data as it was before is in $aside"
+    (stop) || die "the new release neither started nor stopped, and nothing was put back.$where"
+    [[ -z "$aside" ]] || put_back "$aside" || die "nothing runs: the data could not be put back.$where"
+    # a release that never ran is no release: not listed, not kept, not gone back to
+    grep -q '^switched: ' "$home/releases/$id/RELEASE" 2>/dev/null ||
+        rm -rf "${home:?}/releases/${id:?}"
+    if [[ -n "$from" ]]; then
+        ln -sfn "$from" "$home/current"
+        if (start) && came_up; then
+            [[ -z "$aside" ]] || rm -rf "${aside:?}"
+            die "the new release did not start; the one before runs again, on its database as it was"
+        fi
+    fi
+    die "nothing runs. See $home/data/logs/console.log.$where"
+}
+
+switch() { # to the bundle releases/<id>/<file>, on the data as it is or (a second argument) on the
+    # data kept in that folder; and back, with the data as it was, if it does not start
+    local to="$1" data="${2:-}" from before after d
     from="$(current)"
     [[ "$to" != "$from" ]] || { say "already running $to"; return 0; }
     [[ -x "$home/$to/run.sh" ]] || die "no bundle at $home/$to"
@@ -134,27 +221,30 @@ switch() { # to the bundle releases/<id>/<file>: back the books up, restart, and
             python -m tradedisha.core.tools.backup) || die "no backup, so no switch"
     fi
     stop
-    ln -sfn "$to" "$home/current"
-    start
-    if ! came_up; then
-        echo "$to did not come up" >&2
-        stop || true
-        # a release that never ran is no release: not listed, not kept, not gone back to
-        grep -q '^switched: ' "$home/releases/$(release_of "$to")/RELEASE" 2>/dev/null ||
-            rm -rf "${home:?}/releases/$(release_of "$to")"
-        if [[ -n "$from" ]]; then
-            ln -sfn "$from" "$home/current"
-            start
-            came_up && die "the new release did not start; the one before runs again"
+    if [[ -f "$db" ]]; then # after the stop: nothing is recorded or traded between the two
+        say "setting the data aside"
+        if ! set_aside "$from"; then
+            rm -rf "${aside:?}.part"
+            [[ -z "$from" ]] || { (start) && came_up; } || die "no switch, and $from did not come up again"
+            die "the data could not be set aside, so no switch: the release before still runs"
         fi
-        die "nothing runs. See $home/data/logs/console.log"
     fi
+    if [[ -n "$data" ]]; then put_back "$data" || go_back "$to" "$from"; fi
+    ln -sfn "$to" "$home/current"
+    { (start) && came_up; } || go_back "$to" "$from"
+    after="$(schema)"
     {
         echo "switched: $(date -u +%Y-%m-%dT%H:%M:%SZ) to $to"
         echo "previous: $from"
         echo "schema-before: $before"
-        echo "schema-after: $(schema)"
+        echo "schema-after: $after"
     } >>"$home/releases/$(release_of "$to")/RELEASE"
+    if [[ -n "$aside" && -z "$data" && "$before" == "$after" ]]; then
+        rm -rf "${aside:?}" # the release before opens the database as it now is
+    elif [[ -n "$aside" ]]; then
+        for d in "$home/before"/*; do [[ "$d" == "$aside" ]] || rm -rf "${d:?}"; done
+        say "the data as it was before is kept until the next release"
+    fi
     say "running $to ($(app_of "$to"), port $port)"
 }
 
@@ -230,6 +320,7 @@ release() { # a commit the clone has, as a new release of an app, and switch to 
     local commit="$1" app="$2" id file
     may_restart # asked before the minutes of building, not after
     id="$(date +%Y%m%d-%H%M%S)-$(git -C "$home/build" rev-parse --short "$commit")"
+    building="$id"
     build "$commit" "$id" "$app"
     app="$(canonical "$app")"
     file="$(bundle_of "$id" "$app")"
@@ -237,21 +328,38 @@ release() { # a commit the clone has, as a new release of an app, and switch to 
     (cd "$home/releases/$id/$file" && unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT && uv sync --quiet)
     echo "commit: $(git -C "$home/build" rev-parse "$commit")" >"$home/releases/$id/RELEASE"
     cp -R "$home/build/deploy/mac" "$home/releases/$id/deploy"
+    building=""
     YES=1 switch "releases/$id/$file"
+    [[ -d "$aside" ]] || rm -rf "${home:?}/before" # an earlier change's: this release is past it
     wrapper
     prune
 }
 running_app() { local cur; cur="$(current)"; [[ -n "$cur" ]] && app_of "$cur" || echo full; }
 
 rollback() { # to releases/<id>/<file>, unless the database was upgraded since it ran
-    local to="$1" now was
+    local to="$1" now was data
     [[ -n "$to" && -d "$home/$to" ]] || die "no earlier release to go back to (live.sh list)"
     now="$(schema)"
     was="$(sed -n 's/^schema-after: //p' "$home/releases/$(release_of "$to")/RELEASE" 2>/dev/null | tail -1)"
     if [[ -n "$was" && "$was" != "$now" ]]; then
+        if data="$(kept)" && [[ "$(kept_of "$data")" == "$to" ]]; then
+            die "the database was upgraded since $to ran: an earlier build cannot open it. make rollback RESTORE=1 goes back with the data of $(kept_at "$data")"
+        fi
         die "the database was upgraded since $to ran: an earlier build cannot open it"
     fi
     switch "$to"
+}
+restore() { # the data kept from before a change to the database, and the release it belongs to
+    local data to a=""
+    data="$(kept)" || die "no data is kept from before a change to the database"
+    to="$(kept_of "$data")"
+    [[ -x "$home/$to/run.sh" ]] || die "the release that data belongs to is gone: $to"
+    # YES=1 does not answer this one: it is for a restart while a market is open
+    echo "Back to $to with its data of $(kept_at "$data")."
+    echo "Every trade, setting and tick since then is lost. Go on? [y/N]"
+    read -r a || true
+    [[ "$a" == y || "$a" == Y ]] || die "left as it is"
+    switch "$to" "$data"
 }
 
 check() { # what the app is told of its updates
@@ -328,12 +436,14 @@ rollback)
     cur="$(current)"
     [[ -n "$cur" ]] || die "nothing runs"
     must_lock
-    if [[ -n "${2:-}" ]]; then
-        to="releases/$2/$(basename "$cur")"
+    if [[ "${2:-}" == --restore ]]; then
+        [[ -z "${3:-}" ]] || die "--restore goes to the release its data belongs to: name none"
+        restore
+    elif [[ -n "${2:-}" ]]; then
+        rollback "releases/$2/$(basename "$cur")"
     else
-        to="$(sed -n 's/^previous: //p' "$home/releases/$(release_of "$cur")/RELEASE" 2>/dev/null | tail -1)"
+        rollback "$(sed -n 's/^previous: //p' "$home/releases/$(release_of "$cur")/RELEASE" 2>/dev/null | tail -1)"
     fi
-    rollback "$to"
     told clear --home "$home"
     check
     ;;
@@ -370,6 +480,7 @@ status)
     echo "runs:    $(current) ($(service && echo "the service $label" || { by_hand && echo "started by hand"; } || echo "not running"))"
     echo "answers: $(up || echo "nothing on port $port")"
     echo "schema:  $(schema)"
+    if data="$(kept)"; then echo "kept:    the data of $(kept_at "$data"), of $(kept_of "$data") (live.sh rollback --restore)"; fi
     echo "updater: $(launchctl print "gui/$UID/$label.updates" >/dev/null 2>&1 && echo "the service $label.updates" || echo "not installed: live.sh tick by hand")"
     ;;
 logs) exec tail -n 40 -F "$home/data/logs/console.log" ;;
@@ -401,5 +512,5 @@ uninstall)
     rm -f "$plist" "$updater"
     say "the services are gone; live.sh start runs the app by hand"
     ;;
-*) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ; exit 1 ;;
+*) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ; exit 1 ;;
 esac
