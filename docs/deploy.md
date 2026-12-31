@@ -279,6 +279,39 @@ port of its own (`TRADEDISHA_BIND_PORT=8001`).
   data/logs/console.log            the app's console; data/logs/updates.log the updater's
 ```
 
+**On a new Mac, step by step**
+
+First the README's "On a new machine", up to `make check`. Then, in the repository's folder:
+
+1. **Give development a port of its own,** as the live app takes 8000. In the repository's `.env`:
+
+   ```
+   TRADEDISHA_BIND_PORT=8001
+   ```
+
+2. **Make the live home and its settings,** before the first release: without them the app would run on
+   made-up prices.
+
+   ```bash
+   mkdir -p ~/apps/tradedisha
+   cat > ~/apps/tradedisha/.env <<'END'
+   TRADEDISHA_FEED_PROVIDER=upstox
+   TRADEDISHA_DB_PATH=data/live.sqlite
+   TRADEDISHA_BIND_PORT=8000
+   END
+   chmod 600 ~/apps/tradedisha/.env
+   ```
+
+   While the US is on standard time (November to March), add `TRADEDISHA_MCX_CLOSE=23:55`.
+3. **Put the app on it:** `make release` (`APP=nse` or another for a lean one). The first takes some
+   minutes. It ends with `running releases/...`, and `make live-status` shows what answers.
+4. **Keep it running:** `make live-install`, from login on and after a crash. It also installs the
+   updater, which needs `git fetch` to work without asking for a password.
+5. **Connect it:** open `http://127.0.0.1:8000`, accept the disclaimer, and paste your own Analytics Token
+   in Admin → Upstox: Test, then Save. For the full and bullion apps, enter your cTrader credentials in
+   Admin → cTrader. Never copy another person's `.env` or `data/`.
+6. **Open it by name** (optional): the steps of "By name, on the home network" below.
+
 Everything here is `deploy/mac/live.sh`, reached through `make`. `LIVE_HOME` names another home
 than `~/apps/tradedisha`. The port and the database are read from the home's `.env`.
 
@@ -383,17 +416,26 @@ Mac, phone --HTTPS--> Caddy :443 --> 127.0.0.1:8000  live app (sign-in on)
 ```
 
 1. `brew install caddy` (once; not as a service of Homebrew's).
-2. Add a user: `TRADEDISHA_HOME=~/apps/tradedisha ~/apps/tradedisha/current/run.sh user add NAME`.
+2. Add a user, before the next step: with the sign-in on and no user, the app does not start.
+   `TRADEDISHA_HOME=~/apps/tradedisha ~/apps/tradedisha/current/run.sh user add NAME` draws a QR code to
+   scan with an authenticator app, and asks for a code from it.
 3. Put `TRADEDISHA_SIGN_IN=true` in the live home's `.env`, then `make live-stop` and
    `make live-start`. See at `http://127.0.0.1:8000` that you can sign in and prices move.
 4. `make live-proxy`. It refuses while the app does not ask for a sign-in.
-5. Tell each device once to trust the certificate; the command prints how. On the iPhone: AirDrop
+5. Tell each device once to trust the certificate; the command prints how. On the Mac:
+
+   ```bash
+   security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db \
+       ~/apps/tradedisha/proxy/data/caddy/pki/authorities/local/root.crt
+   ```
+
+   Then open the browser again at `https://tradedisha.local`, and sign in there too. On the iPhone: AirDrop
    `root.crt`, install the profile, then switch it on in Settings → General → About →
    Certificate Trust Settings.
 
 | Command | What it does |
 |---|---|
-| `make live-proxy` | Installs two launchd agents (`deploy/mac/proxy.sh`): `com.tradedisha.live.proxy`, Caddy with `deploy/proxy/Caddyfile`, and `com.tradedisha.live.name`, which announces the name and follows the Mac's address (`deploy/mac/announce.sh`). `SITE=` is another name. After a change to either file, or to the app's port, run it again. |
+| `make live-proxy` | Installs two launchd agents (`deploy/mac/proxy.sh`): `com.tradedisha.live.proxy`, Caddy with `deploy/proxy/Caddyfile`, and `com.tradedisha.live.name`, which announces the name and follows the Mac's address (`deploy/mac/announce.sh`). `SITE=` is another name, which a second Mac on the same network needs (`make live-proxy SITE=tradedisha2.local`). After a change to either file, or to the app's port, run it again. |
 | `make live-proxy-status` | Whether both run, the page answers and the name is found. It warns when the app asks for no sign-in. |
 | `make live-proxy-remove` | Takes both out. The app is not restarted. |
 

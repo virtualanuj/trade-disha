@@ -278,10 +278,14 @@ bash; that is untested.
    project's rules, by itself. No plugin is needed.
 4. **Live prices**, only if you need them: your own Upstox account and token (the `upstox` row of
    "Feed modes" below). Never copy another person's `.env` or `data/`: they hold logins.
-5. **What to read:** [docs/developer.md](docs/developer.md) first, then the sections of
+5. **A live app of your own, by a friendly name** (a Mac, and only if you want one): the numbered steps
+   in [docs/deploy.md](docs/deploy.md), Part 5, "On a new Mac, step by step". They give it a home apart
+   from this folder, keep it running, and open it at `https://tradedisha.local` through Caddy. Nothing
+   above needs Caddy; without it `make check` leaves out the three tests of the proxy itself.
+6. **What to read:** [docs/developer.md](docs/developer.md) first, then the sections of
    [docs/spec.md](docs/spec.md) it points to. "Check" below is what to run while working and before
    a commit.
-6. **Sending your work:** pushing needs access to the repository on GitHub. Without it, fork the
+7. **Sending your work:** pushing needs access to the repository on GitHub. Without it, fork the
    repository and open a pull request.
 
 ## Run
