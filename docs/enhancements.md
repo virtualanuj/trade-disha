@@ -47,7 +47,7 @@ milestone 47.
 **Asked** (30/12/2026): take up the defects listed in [future.md](future.md) one by one.
 
 **Decided:** in the file's order, each with its own tests and commit; a fixed one is taken out of the
-file. The owner parked D7: it is under "Bugs" below.
+file. The owner parked D7 and D13: they are under "Bugs" below.
 
 The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue corrected in it
 (31/12/2026); what the fixes add is here alone.
@@ -106,6 +106,11 @@ The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue cor
   replayed day, or today beside the live app, had empty MCX tabs, and the list's own settings file was
   not found. Both work now, whatever the order the apps are typed in. The builder's call: an app that
   cannot run is refused with the reason before anything is made for the trial.
+- **D12, a rollback from the page failed after the app was changed** (spec §2.6; milestone 58). It looked
+  in the earlier release for the app that runs now. It now goes back to the app that release last ran, as
+  `make rollback` did. Found with it and put right too: where the earlier release held both apps, the page
+  went back to the wrong one without a word. The builder's call: `make rollback TO=<release>` keeps the app
+  that runs, as before, where that release has it.
 
 ## Open
 
@@ -215,6 +220,18 @@ until the pre-open. Orders for delivery are not touched. Until it is fixed, star
 reads the lists again.
 
 *Fix:* ask again every few minutes until the lists are there, whatever the hour.
+
+### D13. A share that takes a new symbol cannot be taken off a watchlist
+
+Parked by the owner on 31/12/2026. The code says so; it was not seen to happen.
+
+A watchlist keeps the share's symbol and its key. When the company changes its symbol and keeps its
+ISIN, the page shows today's symbol and the removal looks for that one, so no row goes
+(`shares:market/part.py:unwatch_on`, `shares:store/watchlists.py:remove`). The share then stops
+streaming until the next start, though it is still on the list. Until it is fixed, deleting the
+whole watchlist and making it again takes the share off.
+
+*Fix:* remove by the row's own symbol or key, and bring the stored symbol up to date at the start.
 
 ## Deferred
 

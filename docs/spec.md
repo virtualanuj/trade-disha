@@ -409,8 +409,8 @@ deployment three things to do it safely, and names none:
   migrations is refused (`SchemaError`), so an earlier build put back after an upgrade does not run
   on tables it does not know. There is no migration backwards: a deployment goes back past one by
   putting back the data as it was before (below).
-- **Whether it may restart** is the app's answer (`/up`, §2.4). A restart loses the ticks of its few
-  seconds; the candles come back from the backfill (§5.3), the open trades from the database, and
+- **Whether it may restart** is the app's answer (`/up`, §2.4). A restart loses the ticks of its
+  20 seconds or so; the candles come back from the backfill (§5.3), the open trades from the database, and
   the stored login is kept. A signal still waiting is not taken up again: it has lapsed (§20.1).
 
 The home's `.env` and config files are never part of a release: `dist/<app>/run.sh` copies a default config
@@ -472,7 +472,8 @@ in two places in the home folder, and either side works without the other.
 - **The updater's part**, which the app relies on and does not check: a request older than 10
   minutes is discarded; an upgrade installs exactly the commit asked for, and only while the
   source's main holds it; a release that does not start is taken back, with `action` failed, and the
-  one before runs again on the data as it was (§2.5).
+  one before runs again on the data as it was (§2.5). A rollback goes to the app the earlier release last
+  ran, which need not be the one that runs now.
 - The pane shows "Upgrading…" or "Rolling back…" until the new build answers, when the page reloads
   itself (§2.5); a request not taken up within 2 minutes is said to be so.
 

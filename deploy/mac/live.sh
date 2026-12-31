@@ -336,6 +336,9 @@ release() { # a commit the clone has, as a new release of an app, and switch to 
 }
 running_app() { local cur; cur="$(current)"; [[ -n "$cur" ]] && app_of "$cur" || echo full; }
 
+ran_as() { # the bundle a release last ran, releases/<id>/<file>: its app need not be today's
+    sed -n 's/^switched: .* to //p' "$home/releases/$1/RELEASE" 2>/dev/null | tail -1 || true
+}
 rollback() { # to releases/<id>/<file>, unless the database was upgraded since it ran
     local to="$1" now was data
     [[ -n "$to" && -d "$home/$to" ]] || die "no earlier release to go back to (live.sh list)"
@@ -440,7 +443,9 @@ rollback)
         [[ -z "${3:-}" ]] || die "--restore goes to the release its data belongs to: name none"
         restore
     elif [[ -n "${2:-}" ]]; then
-        rollback "releases/$2/$(basename "$cur")"
+        to="releases/$2/$(basename "$cur")" # the app that runs, where that release has it
+        [[ -d "$home/$to" ]] || to="$(ran_as "$2")"
+        rollback "$to"
     else
         rollback "$(sed -n 's/^previous: //p' "$home/releases/$(release_of "$cur")/RELEASE" 2>/dev/null | tail -1)"
     fi
@@ -457,7 +462,7 @@ _upgrade) # the page's: to a commit of the source's main, forwards only
         die "the app runs commits that commit does not have"
     release "$what" "$(running_app)"
     ;;
-_rollback) rollback "releases/$2/$(basename "$(current)")" ;;
+_rollback) rollback "$(ran_as "$2")" ;; # the page's: what ran before, its app too
 tick)
     lock || exit 0 # a release is under way: the next tick looks again
     asked upgrade

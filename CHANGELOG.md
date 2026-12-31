@@ -56,6 +56,8 @@ No release places a real order: there is no order code in TradeDisha.
   happen in an app left running overnight, before the day's login. The signal card says why.
 - **`make try` with several apps** (`APP=nse,bullion`) replays the MCX prices too and reads that list's
   own settings file. The MCX tabs were empty.
+- **Roll back** in Admin → App works after a release that changed the app (`make release APP=nse`): it goes
+  back to the app that ran before. It had failed, or gone back to the wrong app.
 
 ## [Version 1] - 2026-12-30
 

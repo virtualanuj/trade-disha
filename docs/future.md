@@ -13,23 +13,6 @@ Each defect says what the trader sees, where it is in the code, and what would p
 None of them places an order, loses a recorded tick or changes the paper bank. One the owner has
 parked is in [enhancements.md](enhancements.md), under "Bugs", with its number.
 
-### D12. A rollback asked from the page after the app was changed
-
-*Read.* After `make release APP=nse` over a full release, Admin → App offers a rollback
-(`deploy/mac/updates.py`), but `deploy/mac/live.sh` looks for the earlier release's bundle of the
-app that runs now, does not find it, and fails. Nothing breaks: `make rollback` without `TO=` works.
-
-*Fix:* record and use the earlier bundle's own path in both.
-
-### D13. A share that takes a new symbol cannot be taken off a watchlist
-
-*Read.* A watchlist keeps the share's symbol and its key. When the company changes its symbol and
-keeps its ISIN, the page shows today's symbol and the removal looks for that one, so no row goes
-(`shares:market/part.py:unwatch_on`, `shares:store/watchlists.py:remove`). The share then stops
-streaming until the next start, though it is still on the list.
-
-*Fix:* remove by the row's own symbol or key, and bring the stored symbol up to date at the start.
-
 ### D14. Smaller faults
 
 - **A NIFTY window of 60 minutes** silences its vote. The Config drawer accepts up to 60 for

@@ -284,7 +284,7 @@ than `~/apps/tradedisha`. The port and the database are read from the home's `.e
 | `make release` | Builds `HEAD` (`COMMIT=` another), pushed or not, in the clone, which fetches it from the working folder, so uncommitted work is never in it (the command says so when there is some). Then it installs the release's libraries, backs the books up, stops the app, sets its data aside, switches `current`, starts and waits for `/api/up`. If the new one does not answer, it is removed and the one before runs again, on the data as it was (below). It keeps the newest six releases, and always the one that runs and the one before it. |
 | `make release APP=nse` | The same, and the live app becomes that app. Without `APP` a release keeps the app that runs. |
 | `make live-app APP=bullion` | Switches the app at the commit that runs, building that bundle in the same release if it is not there. |
-| `make rollback` | Back to what ran before (`TO=<release>` a named one, with the app that runs). Refused when the database was upgraded since that release ran: fix it in a new release, or use the next. |
+| `make rollback` | Back to what ran before (`TO=<release>` a named one, with the app that runs, or the one that release last ran where it has no other). Refused when the database was upgraded since that release ran: fix it in a new release, or use the next. |
 | `make rollback RESTORE=1` | Back past a change to the database: the data kept from before it and the release it belongs to. Everything done since is lost (trades, the bank, settings, ticks), so it says from when the data is and asks, whatever `YES` says. What it replaces is kept in its turn, so the same command undoes it. |
 | `make releases` | The releases, each with its app and commit, and which runs. |
 | `make live-status` | The home, what runs and how (the service, or by hand), what `/api/up` answers, the schema versions, the data kept from before a change to the database, and whether the updater is installed. |
@@ -309,7 +309,8 @@ open. `YES=1` answers. It loses about 20 seconds of ticks. A release asks before
    into `build/` and writes `updates.json` (`deploy/mac/updates.py`): the commits GitHub has and
    the live app lacks show as an update, with a mark on the Admin button. **Upgrade** leaves
    `requests/upgrade.json`; the updater releases exactly that commit, keeping the app that runs,
-   and the open page reloads itself. **Roll back** leaves `requests/rollback.json`.
+   and the open page reloads itself. **Roll back** leaves `requests/rollback.json`:
+   it goes back to the release before with the app that release ran, as `make rollback` does.
 
 How the two meet: after `make release` of a commit not pushed, GitHub is behind the live app and
 nothing shows; once it is pushed, GitHub equals what runs. The page upgrades forwards only: while

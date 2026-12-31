@@ -1169,3 +1169,15 @@ request 2; spec §20.1, §28.1).
 - **Tests.** `apps/full/tests/test_try_script.py`: the real script on a made-up recording, with
   stand-ins for the programs it starts, which write down the settings they were given.
 - **Demo.** `make try APP=nse,bullion DAY=2026-12-24`: the GOLD tab has its prices and chart.
+
+### Milestone 58. A rollback from the page goes back to the app that ran before
+
+**Goal.** Roll back works after the live app was changed to another (enhancements.md, request 2; spec
+§2.6).
+
+- `deploy/mac/live.sh`: `ran_as` reads from a release's record the bundle it last ran. The page's rollback
+  goes to it; a release named by hand keeps the app that runs where it has it, else goes to it too.
+- **Tests.** `core:tests/test_deploy_release.py`: from the page and by name after a change of app, a
+  release that holds both apps, and one that is not there.
+- **Demo.** In a throwaway home: release the full app, then `make release APP=nse`, and press Roll back in
+  Admin → App: the full app runs again.

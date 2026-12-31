@@ -15,7 +15,7 @@ import time
 from collections.abc import Iterator
 from contextlib import closing, suppress
 from pathlib import Path
-from typing import TypedDict, Unpack
+from typing import Any, TypedDict, Unpack
 
 import pytest
 
@@ -268,6 +268,30 @@ class Mac:
         name: str = json.loads((self.home / "current" / "plan.json").read_text())["name"]
         return name
 
+    def app(self) -> str:
+        """The app that runs: its bundle's folder in the release."""
+        return (self.home / "current").readlink().name
+
+    def id(self) -> str:
+        """The release that runs, by its folder's name."""
+        return (self.home / "current").readlink().parent.name
+
+    def told(self) -> dict[str, Any]:
+        """What the page is told of the updates."""
+        found: dict[str, Any] = json.loads((self.home / "updates.json").read_text())
+        return found
+
+    def roll_back_from_the_page(self) -> None:
+        """The button pressed, and the updater's next look."""
+        asked = {
+            "kind": "rollback",
+            "release": self.told()["rollback"]["release"],
+            "at_ms": int(time.time() * 1000),
+        }
+        (self.home / "requests" / "rollback.json").write_text(json.dumps(asked))
+        code, said = self.live("tick")
+        assert code == 0, said
+
     def set_aside(self) -> list[str]:
         """The releases the data kept in `before` belongs to."""
         kept = sorted((self.home / "before").glob("*")) if (self.home / "before").exists() else []
@@ -426,6 +450,50 @@ def test_going_back_past_a_change_puts_the_data_back_when_told_to(mac: Mac) -> N
     assert code == 0, said
     assert mac.runs() == "two"
     assert mac.starts()[-1]["found"] == CHANGED
+
+
+def test_the_page_goes_back_to_the_app_that_ran_before(mac: Mac) -> None:
+    mac.commit("two")
+    code, said = mac.live("release", "HEAD", "nse")
+    assert code == 0, said
+    assert (mac.runs(), mac.app()) == ("two", "nse")
+    mac.roll_back_from_the_page()
+    assert mac.told()["action"] is None  # nothing failed
+    assert (mac.runs(), mac.app()) == ("one", "full")
+
+
+def test_a_named_release_without_the_app_that_runs_goes_back_as_it_last_ran(mac: Mac) -> None:
+    one = mac.id()
+    mac.commit("two")
+    mac.live("release", "HEAD", "nse")
+    code, said = mac.live("rollback", one)
+    assert code == 0, said
+    assert (mac.runs(), mac.app()) == ("one", "full")
+
+
+def test_a_release_built_for_both_apps(mac: Mac) -> None:
+    """By name it keeps the app that runs; from the page it is what ran before."""
+    one = mac.id()
+    for app in ("nse", "full"):  # both were built in it, and full ran last
+        code, said = mac.live("app", app)
+        assert code == 0, said
+    mac.commit("two")
+    mac.live("release", "HEAD", "nse")
+    code, said = mac.live("rollback", one)
+    assert code == 0, said
+    assert (mac.runs(), mac.app()) == ("one", "nse")
+
+    mac.commit("three")
+    mac.live("release", "HEAD", "full")
+    mac.roll_back_from_the_page()
+    assert (mac.runs(), mac.app()) == ("one", "nse")
+
+
+def test_a_release_that_is_not_there_is_not_gone_back_to(mac: Mac) -> None:
+    code, said = mac.live("rollback", "20200101-000000-abcdef0")
+    assert code == 1
+    assert said.splitlines()[-1] == "no earlier release to go back to (live.sh list)"
+    assert [s["release"] for s in mac.starts()] == ["one"]  # and nothing was stopped
 
 
 def test_with_nothing_kept_there_is_nothing_to_put_back(mac: Mac) -> None:
