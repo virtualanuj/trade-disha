@@ -821,7 +821,7 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
           label={live ? 'Result so far in R' : 'Result in R'}
           title={`Net over the money risked at the entry: from the fill to the stop it opened with (${fmtRupees(riskTaken(t))})`}
         >
-          {r !== null ? `${fmtSigned(r, 1)} R` : '—'}
+          {r !== null ? `${fmtSigned(r, 2)} R` : '—'}
         </Fact>
         <Fact id="money" label={isFuture(t.direction) ? 'Margin held' : 'Premium paid'}>
           {fmtRupees(moneyIn(t))}

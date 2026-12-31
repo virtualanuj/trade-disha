@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 
-from tradedisha.core.events import EventBus
+from tradedisha.core.events import CtraderChanged, EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
 from tradedisha.ctrader.auth import CtraderCredentials
@@ -31,11 +31,13 @@ class Refreshes:
         return httpx.Response(200, json=pair | {"expiresIn": 2_628_000})
 
 
-async def _connection(servers: list[FakeServer]) -> tuple[CtraderConnection, Refreshes]:
+async def _connection(
+    servers: list[FakeServer], events: EventBus | None = None
+) -> tuple[CtraderConnection, Refreshes]:
     """A connection with a token saved, the fake servers behind its sockets in turn (the last
     one for every socket after it)."""
     settings = CtraderSettings(_env_file=None, ctrader_client_id="id", ctrader_client_secret="s")
-    events = EventBus()
+    events = events or EventBus()
     refreshes = Refreshes()
     creds = CtraderCredentials(
         settings,
@@ -112,3 +114,31 @@ async def test_a_token_already_replaced_is_not_refreshed_for_the_old_ones_refusa
     assert len(await _ticks(conn)) == 1
     assert refreshes.count == 1
     assert conn.creds.current().access_token == "tok-1"
+
+
+async def test_a_refusal_that_stands_is_told_to_the_pages_until_the_stream_opens_again() -> None:
+    """The token's date has not passed, so the credentials alone still read as valid."""
+    events = EventBus()
+    conn, _ = await _connection([_refusing_the_token()], events)
+    told: list[str] = []
+
+    async def note(e: CtraderChanged) -> None:
+        told.append(e.state)
+
+    events.subscribe(CtraderChanged, note)
+    assert conn.auth_state() == "valid"
+    assert await _ticks(conn) == []
+    assert (conn.auth_state(), told[-1]) == ("refused", "refused")
+    assert conn.creds.state() == "valid"
+
+    conn.open_stream()  # as after new credentials are saved
+    assert conn.auth_state() == "valid"
+    await conn.creds.forget()
+    assert conn.auth_state() == "missing"
+
+
+async def test_a_token_replaced_after_a_refusal_is_no_refusal() -> None:
+    good = FakeServer([spot_event(GOLD_ID, bid=260_000_000, ask=260_020_000)])
+    conn, _ = await _connection([_refusing_the_token(), good])
+    await _ticks(conn)
+    assert conn.auth_state() == "valid"

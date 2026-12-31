@@ -3,6 +3,8 @@ the clock says it has ended, as the housekeeping does live (spec §25)."""
 
 from __future__ import annotations
 
+import gzip
+import json
 from datetime import date
 from pathlib import Path
 
@@ -11,8 +13,13 @@ import pytest
 from tradedisha.bullion.engine import bias as bias_engine
 from tradedisha.core.engine.aggregator import Bias
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.modules import Banner
+from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.mcx_files import mcx_records
 from tradedisha.testsupport.replay import replay_recorded
+from tradedisha.testsupport.session import make_session, play_out, record
+from tradedisha.upstox.instruments.master import mcx_master_path
 
 DAY = date(2026, 11, 12)
 GOLD, SILVER = "MCX_FO|495213", "MCX_FO|495214"
@@ -40,3 +47,23 @@ async def test_a_quiet_contracts_minute_is_evaluated_at_its_offset_in_a_fast_rep
 
     assert fired  # the bias is strong all along
     assert fired[0] == 70_000  # 19:01:10: the 19:00 minute, at its offset
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["file kept", "file gone"])
+async def test_a_day_without_its_mcx_file_says_so(tmp_path: Path, *, kept: bool) -> None:
+    """Before MCX's hours, which would have it that the market is shut."""
+    if kept:
+        with gzip.open(mcx_master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
+            json.dump(mcx_records(), fh)
+    session, _ = make_session(
+        tmp_path,
+        ist_ms(date(2026, 12, 1), 3),
+        app="bullion",
+        feed_provider="replay",
+        replay_date=DAY.isoformat(),
+    )
+    record(session, [Tick(GOLD, ist_ms(DAY, 19), 135_000.0)], table="bullion_ticks")
+    await play_out(session)
+    banner = bullion_of(session).banner(started=True)
+    session.conn.close()
+    assert (banner == Banner("no_instruments", "error")) is not kept

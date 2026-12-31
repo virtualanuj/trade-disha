@@ -3,6 +3,7 @@ reads it back."""
 
 import json
 import logging
+import socket
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -337,3 +338,22 @@ def test_why_gives_an_errors_kind_and_first_line_with_secrets_masked(
     exc: Exception, want: str
 ) -> None:
     assert why(exc) == want
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_a_name_lookup_nobody_waits_for_any_more_is_left_out(tmp_path: Path) -> None:
+    """uvloop leaves the lookup of a connect that timed out to fail by itself. Whoever connected
+    has said so; any other error nobody read is still logged."""
+    path, _ = setup_logging(tmp_path)
+    log = logging.getLogger("asyncio")
+    unread = "Future exception was never retrieved\nfuture: <Future>"
+    lookup = socket.gaierror(8, "nodename nor servname provided, or not known")
+    log.error(unread, exc_info=lookup)
+    log.error(unread, exc_info=ValueError("a fault of ours"))
+    log.error("Task exception was never retrieved", exc_info=lookup)
+    setup_logging(tmp_path)  # a second setup leaves it so
+    log.error(unread, exc_info=lookup)
+    assert [str(g["exc"]).splitlines()[-1] for g in lines(path)] == [
+        "ValueError: a fault of ours",
+        f"socket.gaierror: {lookup}",
+    ]

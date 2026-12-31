@@ -124,7 +124,7 @@ class HealthResponse(BaseModel):
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
     (spec §4); `auth` is not_required, missing, valid or expired, and `login` how that
     login is made: daily (in the browser) or token (a lasting one, saved in Admin);
-    `ctrader` is cTrader's credentials: not_configured, missing, valid or expired;
+    `ctrader` is cTrader's login: not_configured, missing, valid, expired or refused;
     `connections` the session's bound connections, empty before it starts."""
 
     status: str
@@ -324,6 +324,11 @@ class RawTickOut(BaseModel):
     day_high: float | None
     day_low: float | None
     depth: list[tuple[float, int, float, int]] | None  # a share's book: bid, qty, ask, qty
+    # a share's auction while one is on (spec §30.5): the price it would trade at, how many, and
+    # the price its limits are reckoned from
+    iep: float | None
+    ieq: int | None
+    ref_price: float | None
 
 
 class QuoteOut(BaseModel):

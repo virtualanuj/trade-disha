@@ -23,6 +23,7 @@ import importlib.util
 import json
 import logging
 import re
+import socket
 import sys
 import time
 from collections.abc import Iterator, Mapping
@@ -121,6 +122,20 @@ class _Context(logging.Filter):
         record.app = self.app
         record.pkg = package_of(record.name)
         return True
+
+
+class _LostLookups(logging.Filter):
+    """Leaves out a failed name lookup that nobody waits for any more. uvloop does not end the
+    lookup when a connect times out, so with the network down each one fails later by itself, as
+    asyncio's "never retrieved" error; whoever connected has logged the failure already."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        return not (
+            record.name == "asyncio"
+            and isinstance(exc, socket.gaierror)
+            and record.getMessage().startswith("Future exception was never retrieved")
+        )
 
 
 class JsonFormatter(logging.Formatter):
@@ -231,6 +246,7 @@ def setup_logging(
     file = _File(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
     file.setFormatter(JsonFormatter())
     for h in (terminal, file):
+        h.addFilter(_LostLookups())
         h.addFilter(context)
     root.addHandler(terminal)
     root.addHandler(file)

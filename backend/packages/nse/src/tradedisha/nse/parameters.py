@@ -125,14 +125,14 @@ class Bias(BaseModel):
         lt=1,
         description=(
             "0 = off. Above 0, |bias| must dip below threshold minus this before the same "
-            "direction can fire again."
+            "direction can fire again. Below the setup threshold, or it never could."
         ),
     )
 
     @model_validator(mode="after")
     def _band_below_threshold(self) -> Bias:
         """Keeps the levels ordered: neutral_band < setup_threshold <= entry_threshold <=
-        entry_ceiling."""
+        entry_ceiling; and the re-arm distance below them, or no |bias| would re-arm a side."""
         if self.neutral_band >= self.entry_threshold:
             raise ValueError("neutral_band must be below entry_threshold")
         if self.entry_ceiling < self.entry_threshold:
@@ -141,6 +141,8 @@ class Bias(BaseModel):
             raise ValueError(
                 "setup_threshold must be above neutral_band and no higher than entry_threshold"
             )
+        if self.rearm_hysteresis >= self.setup_threshold:
+            raise ValueError("rearm_hysteresis must be below setup_threshold")
         return self
 
 

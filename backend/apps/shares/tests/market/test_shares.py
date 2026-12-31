@@ -19,6 +19,7 @@ from tradedisha.core.market.candles import CandleStore
 from tradedisha.core.market.session import Session
 from tradedisha.core.modules import Banner
 from tradedisha.core.store.ticks import TickStore
+from tradedisha.shares.api.shares import shares_out
 from tradedisha.shares.market import part as shares_part
 from tradedisha.shares.market.part import NoWatchlistError, ShareListError
 from tradedisha.shares.store.watchlists import Watched, WatchlistError, WatchlistStore
@@ -779,3 +780,17 @@ async def test_the_synthetic_feed_makes_an_index_up(tmp_path: Path) -> None:
     close = part.benchmark_on(yesterday)
     assert close is not None
     assert 20_000 < close < 30_000
+
+
+async def test_a_share_listed_only_because_it_is_held_was_not_put_there(tmp_path: Path) -> None:
+    session, _, _ = live_session(tmp_path)
+    _hold(session, "KCK", KCK)
+    part = shares_of(session)
+    await part.load(DAY)
+
+    def said() -> dict[str, tuple[bool, bool]]:
+        return {s.symbol: (s.fno, s.added) for s in shares_out(part).shares}
+
+    assert said() == {"KCK": (False, False), "RELIANCE": (True, False)}
+    part.add("KCK")
+    assert said() == {"KCK": (False, True), "RELIANCE": (True, False)}

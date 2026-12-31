@@ -78,7 +78,7 @@ class Bullion(BaseModel):
         lt=1,
         description=(
             "0 = off. Above 0, bullion |bias| must dip below the threshold minus this before "
-            "the same direction can fire again."
+            "the same direction can fire again. Below the entry threshold, or it never could."
         ),
     )
     signal_ttl_seconds: int = Field(
@@ -495,12 +495,14 @@ class Bullion(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> Bullion:
-        """Cross-field rules: band below threshold, signal times in order, trend keeps a share
-        of the weights, and the PCR's strikes fit inside the options window."""
+        """Cross-field rules: band and re-arm distance below threshold, signal times in order,
+        trend keeps a share of the weights, and the PCR's strikes fit inside the options window."""
         if self.neutral_band >= self.entry_threshold:
             raise ValueError("bullion neutral_band must be below entry_threshold")
         if self.entry_ceiling < self.entry_threshold:
             raise ValueError("bullion entry_ceiling must not be below entry_threshold")
+        if self.rearm_hysteresis >= self.entry_threshold:
+            raise ValueError("bullion rearm_hysteresis must be below entry_threshold")
         if not self.first_signal_time < self.last_signal_time <= self.square_off_time:
             raise ValueError("bullion times must run first signal < last signal <= square-off")
         if self.oi_weight + self.flow_weight + self.macro_weight + self.options_weight >= 1:

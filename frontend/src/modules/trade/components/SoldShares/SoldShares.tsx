@@ -8,6 +8,7 @@ import {
 } from '../../../../core/lib/format'
 import { REASON_NOTE, soldAs } from '../../lib/shares'
 import type { ShareLotOut } from '../../types'
+import { BonusMark } from '../BonusMark/BonusMark'
 
 /** Shares sold, a line for each purchase they came from, with what each made (spec §30.1). Those
  * sold short were bought after (spec §30.3). */
@@ -31,7 +32,10 @@ export function SoldShares({ lots }: { lots: ShareLotOut[] }) {
         <tbody>
           {lots.map((x) => (
             <tr key={x.id} className="h-6 border-t border-border/60" data-testid={`sold-${x.id}`}>
-              <td>{x.symbol}</td>
+              <td>
+                {x.symbol}
+                <BonusMark lot={x} />
+              </td>
               <td className="text-right">{fmtCount(x.qty)}</td>
               <td className="text-right">{fmtDate(x.short ? x.sold_day : x.day)}</td>
               <td className="text-right">{fmtDate(x.short ? x.day : x.sold_day)}</td>

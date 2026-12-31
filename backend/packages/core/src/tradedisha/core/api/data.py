@@ -19,7 +19,7 @@ from tradedisha.core.connections.connector import installed_connectors
 from tradedisha.core.connections.sources import Segment
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.day_files import folder_bytes
-from tradedisha.core.store.db import read_only
+from tradedisha.core.store.db import read_only, unsplit
 from tradedisha.core.store.disk_use import AppLine, DataLine, disk_use, program_folders
 from tradedisha.core.store.owners import (
     PrunePlan,
@@ -208,6 +208,7 @@ async def disk(state: State) -> DiskOut:
         log_dir=cfg.log_dir,
         broker_files=[p for c in installed_connectors().values() for p in c.data_files],
         program=program_folders(Path(sys.prefix), cfg.frontend_dist),
+        divided=not unsplit(state.conn),
     )
     return DiskOut(
         folder=found.folder,

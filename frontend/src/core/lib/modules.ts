@@ -194,8 +194,8 @@ export interface PageEntry {
 
 /** what the open trades panel is given */
 export interface TradesPanelProps extends FocusProps {
-  /** false while the focus's prices are not live: a close needs one */
-  canClose: boolean
+  /** why nothing on the focus can be closed right now (a close needs a live price), or null */
+  closeBlock: string | null
 }
 
 /** what the always-mounted part is given */

@@ -1181,3 +1181,20 @@ request 2; spec §20.1, §28.1).
   release that holds both apps, and one that is not there.
 - **Demo.** In a throwaway home: release the full app, then `make release APP=nse`, and press Roll back in
   Admin → App: the full app runs again.
+
+### Milestone 59. The smaller faults
+
+**Goal.** Fourteen small faults put right together (enhancements.md, request 2).
+
+- NIFTY: `HISTORY_MINUTES` in `nse:market/chain.py` is the longest window a vote may have and the minute it
+  starts from (spec §17); `rearm_hysteresis` is checked against the thresholds in both markets' models (spec §20.1).
+- Core: `MarketDays.look_again` (spec §4.1), called by `watch_new_day`; `disk_use` is told whether the database is
+  divided (spec §8.5); `RawTickOut` has the auction's fields (spec §9.3); `core:logs.py:_LostLookups` (spec §12.1).
+- cTrader: `refused` as an `AuthState` of the connection, told to the pages when a refusal stands (spec §14.1).
+- Shares: `ShareOut.added` is for one on a watchlist, not for one only held (spec §27.3).
+- Bullion: `contracts_unknown`, and the page's own words for it (spec §6.3, §10.2).
+- The page: why a trade cannot be closed comes from its market (`TradesPanelProps.closeBlock`); `BonusMark`; R
+  with two decimals; what a save in Config applies to, and when.
+- `scripts/try.sh`: the MCX ticks play for every app but the shares alone (spec §2.1).
+- **Tests.** Beside each part; `apps/nse/tests/test_holiday_files.py` for the files in a running app.
+- **Demo.** `make try APP=nse DAY=2026-12-24`: NIFTY's view has the votes of USD/INR, crude and gold.

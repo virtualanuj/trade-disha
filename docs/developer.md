@@ -553,7 +553,7 @@ Tests: `backend/packages/upstox/tests/feed/test_upstox.py` (decoding),
 3. `ChainState.close_minute` (called on the first tick of a later minute):
    - Each leg gets its minute's OI change and its **build-up** (long or short build-up,
      covering, unwinding) from the signs of Δprice and ΔOI.
-   - The chain appends a `ChainSnapshotMinute` to `history` (the last 60 minutes): ATM,
+   - The chain appends a `ChainSnapshotMinute` to `history` (the last 61 minutes): ATM,
      PCR, max pain, spot, the ATM call and put prices, the ATM IV, and every other
      strike's call and put price (`premiums(strike)`: the premium votes follow one strike
      across a re-centre, spec §19.3).

@@ -110,11 +110,13 @@ def disk_use(
     log_dir: Path,
     broker_files: Sequence[str],
     program: Sequence[Path] = (),
+    divided: bool = True,
 ) -> DiskUse:
     """The data folder whole, and what the app keeps outside it: its database, the
     `program` folders, and the files directly in the backup and log folders (the rest of
     such a disk is not ours).
-    `broker_files` are the name patterns of what the connectors download."""
+    `broker_files` are the name patterns of what the connectors download. A database not
+    `divided` yet has everything in the books' file, and the recorded one beside it is empty."""
     data, db = data_dir.resolve(), db_path.resolve()
     recorded = Path(recorded_path(db))
     days = days_folder(db)
@@ -123,12 +125,11 @@ def disk_use(
     if days is not None:
         folders[days] = "day_files"
     folders.pop(data, None)  # one kept in the data folder itself cannot be told apart
-    divided = recorded.exists()
     both: tuple[DataLine, ...] = ("books", "recorded") if divided else ("database",)
     data_lines: tuple[DataLine, ...] = (*both, "day_files", "backups")
     sizes: dict[Line, int] = dict.fromkeys((*data_lines, *APP_LINES), 0)
     db_files: dict[Path, Line] = {
-        f: "recorded" if f.name.startswith(recorded.name) else both[0] for f in database_files(db)
+        f: both[-1] if f.name.startswith(recorded.name) else both[0] for f in database_files(db)
     }
     others: dict[str, int] = {}
 

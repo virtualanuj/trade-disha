@@ -643,6 +643,24 @@ describe('App', () => {
     expect(screen.getByText('No option data for SILVER')).toBeInTheDocument()
   })
 
+  it('says on an MCX tab that it is MCX’s prices that are not live, on a trade’s buttons', () => {
+    act(() => {
+      load({
+        health: { ...makeHealth(), bullion: mcxStatus('stale') } as HealthResponse,
+        bullion: { metals: [makeMetal()], ratio: null },
+        paper_trades: [{ ...trade, index: 'GOLD', direction: 'BUY_FUT', strike: null }],
+      })
+    })
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    for (const name of ['Levels', 'Close']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute(
+        'title',
+        'Bullion prices not live: no price to close at',
+      )
+    }
+  })
+
   it('gives each mini its own MCX tab, with its own card and chart', () => {
     const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
     act(() => {

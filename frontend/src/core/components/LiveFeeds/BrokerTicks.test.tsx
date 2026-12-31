@@ -36,6 +36,9 @@ function tick(over: Partial<RawTickOut> = {}): RawTickOut {
     day_open: null,
     day_high: null,
     day_low: null,
+    iep: null,
+    ieq: null,
+    ref_price: null,
     ...over,
   }
 }

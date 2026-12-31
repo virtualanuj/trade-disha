@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict
 from typing import Annotated
 
@@ -54,15 +54,18 @@ def live_out(symbol: str, s: ShareState) -> ShareLiveOut:
     )
 
 
-def share_out(part: SharesMarket, share: Instrument, state: ShareState) -> ShareOut:
-    added = part.added(share.instrument_key)
+def share_out(
+    part: SharesMarket, share: Instrument, state: ShareState, watched: Collection[str]
+) -> ShareOut:
+    """`watched`: the symbols on a watchlist. A share can also be here only because it is held."""
+    fno = part.fno(share.instrument_key)
     return ShareOut(
         symbol=share.trading_symbol,
         key=share.instrument_key,
         name=share.name,
         series=share.series or "",
-        fno=not added,
-        added=added,
+        fno=fno,
+        added=not fno and share.trading_symbol in watched,
         tick_size=share.tick_size,
         lot_size=share.lot_size,
         live=live_out(share.trading_symbol, state),
@@ -84,11 +87,13 @@ def shares_out(part: SharesMarket | None) -> SharesOut:
             session_end=None,
         )
     rows = [(part.share(k), part.tracker.states[k]) for k in part.keys]
+    lists = watchlists_out(part)
+    watched = {symbol for held in lists for symbol in held.symbols}
     start, end = part.clock.session_bounds()
     return SharesOut(
-        shares=[share_out(part, i, s) for i, s in rows if i is not None],
+        shares=[share_out(part, i, s, watched) for i, s in rows if i is not None],
         reason=part.reason,
-        lists=watchlists_out(part),
+        lists=lists,
         session_start=start,
         session_end=end,
     )

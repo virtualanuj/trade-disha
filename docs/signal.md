@@ -206,7 +206,7 @@ Per index, the engine reads:
 | Spot candles | spot ticks, 1-minute bars | EMA cross, supertrend |
 | Futures candles and VWAP | futures ticks | position against VWAP |
 | Option chain | option ticks for 8 strikes either side of ATM (`chain.strike_window`) | OI and premium indicators, the option a signal names |
-| Chain history | one snapshot per minute, last 60 kept | anything that compares "now" with "N minutes ago" |
+| Chain history | one snapshot per minute, last 61 kept (a window of up to 60 minutes) | anything that compares "now" with "N minutes ago" |
 | Order flow | quote and volume fields on futures and ATM option ticks | the trigger entry rule |
 
 The net-volume histogram under the chart (buy minus sell volume per minute, signed from
@@ -599,7 +599,8 @@ clock and ignores them unless `TRADEDISHA_ENFORCE_SIGNAL_HOURS=true`.
 
 With `bias.rearm_hysteresis` = h > 0, after a signal ends the same direction cannot fire
 again until \|bias\| has dipped below `threshold − h` at some minute close (the entry
-threshold, or under the trigger rule the setup threshold). Every ending counts: lapsed,
+threshold, or under the trigger rule the setup threshold). h must be below the setup threshold, or no
+bias could ever dip that far. Every ending counts: lapsed,
 reversed or traded. With the
 default of 0 there is no such block: if a signal lapses and the bias is still strong, a
 new one fires at the next minute close.
@@ -926,7 +927,7 @@ values and highlights the ones that differ from the current config.
 | `bias.entry_ceiling` | 1.0 | \|bias\| above which nothing fires; 1.0 = no upper limit (section 7.8) |
 | `bias.setup_threshold` | 0.35 | \|bias\| to set up under `trigger`; must be above the neutral band and no higher than the entry threshold |
 | `bias.neutral_band` | 0.20 | below this the bias is Neutral, and an active signal is reversed |
-| `bias.rearm_hysteresis` | 0.0 | 0 = off |
+| `bias.rearm_hysteresis` | 0.0 | 0 = off; must be below the setup threshold |
 | `flow.window_seconds` | 15 | smoothing window for order flow |
 | `flow.trigger_score` | 0.25 | flow score needed to fire a trigger signal |
 | `flow.hold_seconds` | 5 | how long it must hold |
@@ -1417,7 +1418,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.entry_threshold` | 0.60 | \|bias\| to fire |
 | `bullion.entry_ceiling` | 1.0 | \|bias\| above which nothing fires; 1.0 = no upper limit. What it holds back is kept as shadow signals (section 7.8) |
 | `bullion.neutral_band` | 0.20 | below this the bias is Neutral, and an active signal is reversed |
-| `bullion.rearm_hysteresis` | 0.0 | 0 = off |
+| `bullion.rearm_hysteresis` | 0.0 | 0 = off; must be below the entry threshold |
 | `bullion.signal_ttl_seconds` | 120 | time before an untraded signal lapses |
 | `bullion.eval_offset_seconds` | 10 | seconds after the minute close the bias and signal run |
 | `bullion.first_signal_time` / `last_signal_time` | 09:00 / 23:55 | signal hours |

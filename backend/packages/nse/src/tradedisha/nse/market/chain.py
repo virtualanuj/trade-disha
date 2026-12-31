@@ -18,6 +18,8 @@ from tradedisha.core.indicators.greeks import iv_percent
 from tradedisha.core.instruments.models import ResolvedIndex
 
 GREEKS = ("delta", "gamma", "theta", "vega", "rho")
+# the longest window a vote may have (`nse:parameters.py`: 60), and the minute it starts from
+HISTORY_MINUTES = 61
 
 BuildUp = Literal["long_buildup", "short_buildup", "short_covering", "long_unwinding", "none"]
 
@@ -150,8 +152,8 @@ class ChainDerived:
 
 @dataclass(frozen=True)
 class ChainSnapshotMinute:
-    """The chain at a minute's close; the last 60 are kept in `ChainState.history` for the
-    OI and premium indicators."""
+    """The chain at a minute's close; the last `HISTORY_MINUTES` are kept in
+    `ChainState.history` for the OI and premium indicators."""
 
     minute_ts: int
     atm: float
@@ -184,7 +186,9 @@ class ChainState:
     rows: dict[float, StrikeRow] = field(default_factory=dict)
     atm: float = 0.0
     spot: float | None = None
-    history: deque[ChainSnapshotMinute] = field(default_factory=lambda: deque(maxlen=60))
+    history: deque[ChainSnapshotMinute] = field(
+        default_factory=lambda: deque(maxlen=HISTORY_MINUTES)
+    )
     oi_baseline: Literal["session_open", "partial"] = "session_open"
     updated_ts: int | None = None
     # the options expiry after this one, which the page can show instead; set by the

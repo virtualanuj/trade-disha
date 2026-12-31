@@ -34,7 +34,8 @@ METAL_FUTURES: Role = "metal_futures"  # the world's gold and silver futures; op
 ROLES: tuple[Role, ...] = (EXCHANGE_FEED, SPOT_METALS, METAL_FUTURES)
 
 # a connection's login: "not_required" on a feed that needs none (synthetic, replay)
-AuthState = Literal["missing", "valid", "expired", "not_required", "not_configured"]
+# "refused": the broker takes it no more, whatever its date says
+AuthState = Literal["missing", "valid", "expired", "refused", "not_required", "not_configured"]
 # "daily": made by the trader in the browser, each trading day; "token": a lasting one saved
 # in Admin, so nothing but the app itself starts a new day (`AppState.renew_session`)
 LoginKind = Literal["daily", "token"]

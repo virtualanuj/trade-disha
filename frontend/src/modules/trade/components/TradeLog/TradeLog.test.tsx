@@ -487,8 +487,8 @@ describe('TradeLog', () => {
     expect(facts.getByTestId('charge-lines')).toHaveTextContent('Brokerage₹40.00')
     // net of the ₹60 charges: 29 × 65 − 60 at the target, −16 × 65 − 60 at the stop
     expect(facts.getByTestId('fact-level-pnl')).toHaveTextContent('+₹1,825 / −₹1,100')
-    // risk in money 16 × 65 = 1,040; net 1,825 is 1.8 R
-    expect(facts.getByTestId('fact-r')).toHaveTextContent('+1.8 R')
+    // risk in money 16 × 65 = 1,040; net 1,825 is 1.75 R
+    expect(facts.getByTestId('fact-r')).toHaveTextContent('+1.75 R')
     expect(facts.getByTestId('fact-net')).toHaveTextContent('+₹1,825')
     expect(facts.getByTestId('fact-bias')).toHaveTextContent('+0.620 · strength 62')
     expect(facts.getByTestId('fact-rule')).toHaveTextContent('order-flow trigger')
@@ -517,7 +517,15 @@ describe('TradeLog', () => {
     fireEvent.click(toggle('w1'))
     const facts = within(await screen.findByTestId('trade-detail-w1'))
     expect(facts.getByTestId('fact-rr')).toHaveTextContent('1 : 4.8') // 29 to gain, 6 to lose now
-    expect(facts.getByTestId('fact-r')).toHaveTextContent('+1.8 R')
+    expect(facts.getByTestId('fact-r')).toHaveTextContent('+1.75 R')
+  })
+
+  it('gives a small loss its sign', async () => {
+    setup([{ ...win, gross: 20, net: -40 }])
+    await screen.findByTestId('trade-w1')
+    fireEvent.click(toggle('w1'))
+    const facts = within(await screen.findByTestId('trade-detail-w1'))
+    expect(facts.getByTestId('fact-r')).toHaveTextContent('−0.04 R') // 40 of 1,040
   })
 
   it('works the risk out from the other side for a short future', async () => {

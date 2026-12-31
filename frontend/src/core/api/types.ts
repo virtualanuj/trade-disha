@@ -29,7 +29,7 @@ export interface ConnectionHealth {
   name: string
   roles: string[]
   state: 'connecting' | 'connected' | 'disconnected' | 'idle'
-  auth: AuthState | CtraderState
+  auth: AuthState | SpotLogin
   subscribed: number
   reconnects: number
   limited: boolean
@@ -60,6 +60,8 @@ export interface BannerOut {
 }
 
 export type CtraderState = 'not_configured' | 'missing' | 'valid' | 'expired'
+/** the health's: also refused, by cTrader, while its token still has time left */
+export type SpotLogin = CtraderState | 'refused'
 
 /** why earlier days' market data was not moved (`core:store/move.py:Reason`) */
 export type MoveReason = 'disk_full' | 'not_writable' | 'memory' | 'mismatch' | 'stopped' | 'other'
@@ -128,7 +130,7 @@ export interface HealthResponse {
   /** on `token` there is no Login or Logout: the token is kept in Admin */
   login: LoginKind
   /** cTrader's credentials for spot gold and silver */
-  ctrader: CtraderState
+  ctrader: SpotLogin
   feed: FeedHealth
   /** the session's bound connections; empty before it starts */
   connections: ConnectionHealth[]
@@ -940,6 +942,11 @@ export interface RawTickOut {
   day_low: number | null
   /** a share's book, best level first: bid, its quantity, ask, its quantity */
   depth: [number, number, number, number][] | null
+  /** a share's auction while one is on: the price it would trade at, and how many */
+  iep: number | null
+  ieq: number | null
+  /** what its price limits are reckoned from */
+  ref_price: number | null
 }
 
 export interface RawTicksPayload {

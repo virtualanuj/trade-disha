@@ -4,8 +4,10 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
+from annotated_types import Le
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from pydantic import BaseModel
 
 from tradedisha.core.engine.aggregator import Bias, aggregate
 from tradedisha.core.feed.provider import Tick
@@ -18,7 +20,7 @@ from tradedisha.nse.indicators.premium import iv_change, premium_confirmation, p
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainSnapshotMinute, ChainState
-from tradedisha.nse.parameters import NseParams, effective_group_weights
+from tradedisha.nse.parameters import OI, NseParams, Premium, effective_group_weights
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse_params import nse_params
 
@@ -475,3 +477,23 @@ def test_trend_scores_are_bounded(closes: list[float]) -> None:
     cs = candles(closes)
     for r in (ema_cross(cs, P.trend), supertrend_vote(cs, P.trend)):
         assert -1.0 <= r.score <= 1.0
+
+
+def test_every_vote_that_compares_minutes_can_look_back_as_far_as_the_editor_allows() -> None:
+    """The chain keeps enough minutes for the longest window: it never warms up for ever."""
+    windows = {"premium_roc_minutes", "iv_change_minutes", "confirmation_minutes"}
+    longest = {f: _longest(Premium, f) for f in windows}
+    p = P.premium.model_copy(update=longest)
+    oi = P.oi.model_copy(update={"maxpain_drift_minutes": _longest(OI, "maxpain_drift_minutes")})
+    c = _chain()
+    for i in range(120):
+        _hist(c, i, ce=100 + i, pe=100 - i / 2, iv=12, spot=25_000 + i)
+    votes = [premium_momentum(c, p), iv_change(c, p), premium_confirmation(c, p)]
+    assert [v.quality for v in (*votes, max_pain_drift(c, oi))] == ["ok"] * 4
+
+
+def _longest(model: type[BaseModel], field: str) -> int:
+    """The highest value the parameter may have."""
+    most = next(m.le for m in model.model_fields[field].metadata if isinstance(m, Le))
+    assert isinstance(most, int)
+    return most

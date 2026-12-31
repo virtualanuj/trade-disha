@@ -24,6 +24,8 @@ MCX = "MCX"
 # the days the banks are shut while NSE and MCX trade: no shares or money change hands
 BANKS = "BANKS"
 
+_Written = tuple[int, int]  # a file as it was read: when last written, and how long
+
 
 @dataclass(frozen=True)
 class MarketDay:
@@ -42,6 +44,7 @@ class MarketDays:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
         self._calendars: dict[tuple[str, str], MarketCalendar] = {}  # by exchange and file
+        self._seen: dict[tuple[str, str], _Written | None] = {}  # each file as last looked at
 
     def save(self, days: Sequence[MarketDay], now_ms: int) -> bool:
         """Keep a fetched list in place of what was kept for its years. True when that
@@ -62,8 +65,16 @@ class MarketDays:
                     for d in days
                 ],
             )
-        self._calendars.clear()
+        for key in self._calendars:
+            self._make(key)
         return True
+
+    def look_again(self) -> None:
+        """Take in the holiday files changed since they were read. Nothing in a file that is
+        as it was: the clocks then keep the day they have worked out."""
+        for key, seen in list(self._seen.items()):
+            if _written(Path(key[1])) != seen:
+                self._make(key)
 
     def read(self) -> list[MarketDay]:
         """Every day kept, oldest first; none in a database from before the table."""
@@ -79,17 +90,29 @@ class MarketDays:
 
     def source(self, exchange: str, file: Path) -> Callable[[], MarketCalendar]:
         """The exchange's calendar, for a clock that reads it each time: a save counts at
-        once."""
+        once, and a changed `file` from the next `look_again`."""
 
         key = (exchange, str(file))  # a clock asks at every tick: a path is slow to compare
 
         def calendar() -> MarketCalendar:
             cal = self._calendars.get(key)
             if cal is None:
+                self._seen[key] = _written(file)
                 cal = self._calendars[key] = self._merged(exchange, file)
             return cal
 
         return calendar
+
+    def _make(self, key: tuple[str, str]) -> None:
+        """A calendar already handed out, made again. Its file may be half written by now: the
+        calendar then stays as it is, as a clock asks for it at every tick."""
+        exchange, name = key
+        file = Path(name)
+        self._seen[key] = _written(file)
+        try:
+            self._calendars[key] = self._merged(exchange, file)
+        except (OSError, ValueError) as exc:
+            log.error("%s not read, so %s's days stay as they were: %s", file.name, exchange, exc)
 
     def _merged(self, exchange: str, file: Path) -> MarketCalendar:
         """The exchange's own list with the trader's `file` on top: the file wins for every day it
@@ -97,14 +120,14 @@ class MarketDays:
         shut: set[date] = set()
         opens: dict[date, time] = {}
         closes: dict[date, time] = {}
-        listed: dict[date, tuple[bool, time | None]] = {}
+        listed: dict[date, tuple[bool, time | None, time | None]] = {}
         banks = set()
         for d in self.read():
             if d.exchange == BANKS:
                 banks.add(d.day)
             if d.exchange != exchange:
                 continue
-            listed[d.day] = (d.opens is None, d.opens)
+            listed[d.day] = (d.opens is None, d.opens, d.closes)
             if d.opens is None or d.closes is None:
                 shut.add(d.day)
             else:
@@ -119,7 +142,7 @@ class MarketDays:
             opens[day] = at
         closes.update(own.closes)
         for day, was in listed.items():
-            if (day in shut, opens.get(day)) != was:
+            if (day in shut, opens.get(day), closes.get(day)) != was:
                 log.warning(
                     "%s differs from %s's own list for %s; the file is used",
                     file.name,
@@ -127,6 +150,15 @@ class MarketDays:
                     f"{day:%d/%m/%Y}",
                 )
         return MarketCalendar(frozenset(shut), opens, closes, frozenset(banks))
+
+
+def _written(file: Path) -> _Written | None:
+    """When a file was last written and how long it is; None where there is none."""
+    try:
+        s = file.stat()
+    except OSError:
+        return None
+    return s.st_mtime_ns, s.st_size
 
 
 def _text(t: time | None) -> str | None:

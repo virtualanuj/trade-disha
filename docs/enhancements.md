@@ -111,6 +111,18 @@ The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue cor
   `make rollback` did. Found with it and put right too: where the earlier release held both apps, the page
   went back to the wrong one without a word. The builder's call: `make rollback TO=<release>` keeps the app
   that runs, as before, where that release has it.
+- **D14, the smaller faults** (milestone 59), fourteen of fifteen. The builder's calls:
+  - The log's "Future exception was never retrieved" was traced: uvloop does not end a name lookup when the
+    connect it was for times out, and each such lookup then failed by itself. That one error is left out of
+    the log, as the connection that failed is in it already (spec §12.1).
+  - cTrader's refusal was certain after all: its login read as valid until the token's date. It has a chip
+    beside Admin (spec §14.1).
+  - A changed holiday file is looked at every half minute; one that cannot be read changes nothing (spec §4.1).
+  - A re-arm distance has to be below the setup threshold, as both signal rules run, one of them in shadow. No
+    version saved in the live home has one (spec §20.1).
+  - A trial of the NSE app now goes on until MCX's close, as that app does live (spec §2.1).
+  - Left in [future.md](future.md): a synthetic recording among live ones. The two share the index's key,
+    so they are mixed before any replay.
 
 ## Open
 

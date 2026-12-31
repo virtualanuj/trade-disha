@@ -275,7 +275,7 @@ Shares are traded by orders and kept as lots, not as the trades above (spec §30
 | **Access token** | The credential Upstox issues after login, valid until about 03:30 IST the next day. Stored in `sessions`. |
 | **Analytics Token** | Upstox's read-only token, good for a year, made on its Developer Apps page (one per account). Fetches prices and candles and cannot place an order. The login a new install starts on; Admin → Upstox switches to the daily login instead. Stored in `upstox_login`. |
 | **API key / secret / redirect URI** | Credentials obtained by registering an application in the Upstox developer console. Held in `.env`. |
-| **Auth state** | A connection's login: `missing`, `valid` or `expired`; `not_required` on a feed that needs none (synthetic, replay) and `not_configured` where the credentials are not there. Drives whether the feed connects and what the top bar shows. |
+| **Auth state** | A connection's login: `missing`, `valid`, `expired`, or `refused` (cTrader's: no longer taken, though its date has not passed); `not_required` on a feed that needs none (synthetic, replay) and `not_configured` where the credentials are not there. Drives whether the feed connects and what the top bar shows. |
 | **Backfill** | Fetching the part of today's data that was missed because the app started after market open: 1-minute candles and the option-chain snapshot. |
 | **Backoff (exponential)** | Waiting progressively longer between reconnect attempts: 1 s, 2 s, 4 s … up to 30 s for the exchange feed and 60 s for cTrader and Coinbase. |
 | **Feed** | The continuous stream of ticks from the broker's websocket. |

@@ -63,6 +63,7 @@ class CtraderConnection:
         self.on_gap: Callable[[str, list[Candle]], None] | None = None
         self._checked_ms = 0
         self.feed: CtraderFeed | None = None  # the stream open now, if any
+        self._refused = False  # cTrader refused the last stream, and nothing took its place
 
     @classmethod
     def open(cls, ctx: ConnectorContext) -> CtraderConnection:
@@ -87,13 +88,16 @@ class CtraderConnection:
     # -- the connection --------------------------------------------------------------
 
     def auth_state(self) -> AuthState:
-        return self.creds.state()
+        """The credentials' state; `refused` while cTrader does not take ones still in date."""
+        state = self.creds.state()
+        return "refused" if state == "valid" and self._refused else state
 
     def login_kind(self) -> LoginKind:
         return "token"
 
     def open_stream(self) -> CtraderFeed | None:
         """None without a usable token: the hub opens nothing."""
+        self._refused = False
         if self.creds.stream_credentials() is None:
             self.feed = None
             return None
@@ -124,12 +128,17 @@ class CtraderConnection:
             self.on_gap(spot_key(symbol), spot_candles(symbol, bars))
 
     async def refused(self, token: str | None) -> bool:
-        """cTrader refused the stream: tell the pages, and when it was the access token
-        (`token`; None for the application, the account or the symbols, which a new token
-        leaves as they are) try one refresh. True when another token is in place."""
-        await self._events.publish(CtraderChanged(self.creds.state()))
-        if token is None:
-            return False
+        """cTrader refused the stream. When it was the access token (`token`; None for the
+        application, the account or the symbols, which a new token leaves as they are) try one
+        refresh: True when another token is in place. Else the refusal stands, and the pages
+        are told."""
+        if token is not None and await self._renewed(token):
+            return True
+        self._refused = True
+        await self._events.publish(CtraderChanged(self.auth_state()))
+        return False
+
+    async def _renewed(self, token: str) -> bool:
         try:
             return await self.creds.renew(token)
         except Exception as exc:

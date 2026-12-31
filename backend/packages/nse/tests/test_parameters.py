@@ -163,3 +163,16 @@ def test_the_entry_ceiling_is_off_at_one_and_never_below_the_threshold() -> None
     for bad in ("0.6", "1.2"):  # under the threshold; over the most a bias can be
         with pytest.raises(ParameterValidationError):
             _parse(f"[bias]\nentry_threshold = 0.65\nentry_ceiling = {bad}\n")
+
+
+@pytest.mark.parametrize(("distance", "ok"), [("0.29", True), ("0.3", False), ("0.4", False)])
+def test_a_re_arm_distance_leaves_a_bias_that_re_arms(distance: str, ok: bool) -> None:
+    """The bias must fall below a threshold less the distance: at the threshold or more, no bias
+    does, and a side that fired would wait for the other one for ever."""
+    text = f"[bias]\nsetup_threshold = 0.3\nrearm_hysteresis = {distance}\n"
+    if ok:
+        assert _parse(text).bias.rearm_hysteresis == float(distance)
+    else:
+        with pytest.raises(ParameterValidationError, match="invalid parameters") as said:
+            _parse(text)
+        assert "rearm_hysteresis must be below setup_threshold" in str(said.value.errors)

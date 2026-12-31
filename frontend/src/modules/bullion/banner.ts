@@ -62,6 +62,16 @@ function fromReleases(b: BullionStatusOut): Banner | null {
   }
 }
 
+/** a replayed day whose contracts are not known, in the bullion app: the server's own words for
+ * it are NIFTY's */
+const NO_FILE: Banner = {
+  level: 'error',
+  title: 'No instrument file',
+  text: 'None was kept for this day, so its gold and silver contracts are not known and none is replayed.',
+  stale: false,
+  login: false,
+}
+
 /** no feed at all, on any market: these come before MCX's own state */
 const NO_FEED: ReadonlySet<BannerCode> = new Set([
   'login_missing',
@@ -79,7 +89,7 @@ const NO_FEED: ReadonlySet<BannerCode> = new Set([
  */
 export function bullionBanner(health: HealthResponse, server: Banner | null): Banner | null {
   const status = bullionStatus(health)
-  if (!status) return server
+  if (!status) return health.banner?.code === 'no_instruments' ? NO_FILE : server
   if (health.banner && NO_FEED.has(health.banner.code)) return server
   const bullion = fromBullion(status)
   if (bullion?.level === 'error') return bullion

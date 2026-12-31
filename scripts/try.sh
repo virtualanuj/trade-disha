@@ -33,8 +33,8 @@ page="${PAGE:-5174}"
 resolved="$(cd "$root/backend" && uv run --quiet python -m tradedisha.core.tools.app_name \
     "${APP:-${TRADEDISHA_APP:-full}}")"
 read -r app file <<<"$resolved"
-bullion=0 # whether the app has it, and so plays the recorded MCX ticks
-[[ "$app" == full || ",$app," == *,bullion,* ]] && bullion=1
+mcx=1 # whether a market of the app reads the recorded MCX ticks: all but the shares do
+[[ "$app" == shares ]] && mcx=0
 shares="${REPLAY_SHARES:-1}" # most of a day's ticks: 0 leaves them out, for a quicker start
 if [[ "${LIVE:-}" == 1 ]]; then
     [[ -z "${DAY:-}${FROM:-}${SPEED:-}" ]] ||
@@ -91,7 +91,7 @@ if [[ -n "${DAY:-}" ]]; then
     fi
     if [[ "${LIVE:-}" == 1 ]]; then
         export TRADEDISHA_REPLAY_FOLLOW="$from_db"
-        [[ "$bullion" == 1 ]] && export TRADEDISHA_REPLAY_BULLION=true
+        [[ "$mcx" == 1 ]] && export TRADEDISHA_REPLAY_BULLION=true
         [[ "$shares" == 1 ]] && export TRADEDISHA_REPLAY_SHARES=true
     fi
     for key in TRADEDISHA_MCX_OPEN TRADEDISHA_MCX_CLOSE; do # they change with the season, by hand
@@ -126,7 +126,7 @@ PY
     export TRADEDISHA_FEED_PROVIDER=replay TRADEDISHA_REPLAY_DATE="$DAY" \
         TRADEDISHA_REPLAY_SPEED="${SPEED:-10}"
     [[ -n "${FROM:-}" ]] && export TRADEDISHA_REPLAY_FROM="$FROM"
-    [[ "$bullion" == 1 && -f "$home/data/try.days/bullion_ticks/$DAY.parquet" ]] &&
+    [[ "$mcx" == 1 && -f "$home/data/try.days/bullion_ticks/$DAY.parquet" ]] &&
         export TRADEDISHA_REPLAY_BULLION=true
     (cd "$root/backend" &&
         uv run --quiet python -m tradedisha.core.tools.accept_disclaimer --yes >/dev/null)

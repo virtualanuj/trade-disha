@@ -25,8 +25,8 @@ interface Props {
   /** open trades on the selected index */
   trades: PaperTradeOut[]
   now: number
-  /** false while the feed is down: closing needs a live price */
-  canClose: boolean
+  /** why none can be closed now, in the market's own words: its prices are not live */
+  closeBlock: string | null
   onClose?: (tradeId: string) => Promise<unknown>
   saveLevels?: (tradeId: string, target: number, stop: number) => Promise<unknown>
 }
@@ -49,7 +49,7 @@ export function ManualBadge() {
 export function OpenTrades({
   trades,
   now,
-  canClose,
+  closeBlock,
   onClose = closePaperTrade,
   saveLevels,
 }: Props) {
@@ -163,13 +163,9 @@ export function OpenTrades({
                     <button
                       type="button"
                       className="mr-1 rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"
-                      disabled={!canClose}
+                      disabled={closeBlock !== null}
                       aria-expanded={editing === t.id}
-                      title={
-                        canClose
-                          ? 'Change the target and stop'
-                          : 'Feed not live: no price to check against'
-                      }
+                      title={closeBlock ?? 'Change the target and stop'}
                       onClick={() => {
                         setEditing(editing === t.id ? null : t.id)
                       }}
@@ -179,12 +175,8 @@ export function OpenTrades({
                     <button
                       type="button"
                       className="rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"
-                      disabled={!canClose || busy.has(t.id)}
-                      title={
-                        canClose
-                          ? 'Close at the current price'
-                          : 'Feed not live: no price to close at'
-                      }
+                      disabled={closeBlock !== null || busy.has(t.id)}
+                      title={closeBlock ?? 'Close at the current price'}
                       onClick={() => {
                         close(t.id)
                       }}

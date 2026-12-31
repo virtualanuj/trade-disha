@@ -58,6 +58,22 @@ No release places a real order: there is no order code in TradeDisha.
   own settings file. The MCX tabs were empty.
 - **Roll back** in Admin → App works after a release that changed the app (`make release APP=nse`): it goes
   back to the app that ran before. It had failed, or gone back to the wrong app.
+- **cTrader refusing its login** shows as "cTrader refused" beside Admin. Only its own pane said so.
+- **A holiday added by hand** to a holiday file counts within half a minute. It had waited for a restart.
+  A line that changes only the closing time is in the log too.
+- **NIFTY windows of 60 minutes** work: their vote had stayed "warming" for ever.
+- **A re-arm distance** that would block a side of the signals for good can no longer be saved.
+- **Config** says what a save applies to at once, and what from the next minute close.
+- **Bonus shares** are marked in a holding's purchases and under "Sold today".
+- **A share on the list only because you hold it** no longer offers to be removed, which was always refused.
+- **R** in a trade's detail has two decimals, so a small loss keeps its sign.
+- **On an MCX tab** the disabled Levels and Close buttons say that it is the bullion prices that are not live.
+- **Replaying in the bullion app** a day whose MCX file is gone says so. It had said that the feed was not
+  delivering prices, or that the NSE market was closed.
+- **Live Feeds** shows a share's auction price and quantity. **Storage** no longer shows a database that is
+  not yet divided as the books alone.
+- **`make try APP=nse`** with a recorded day has the votes of USD/INR, crude, gold and silver.
+- **The log** no longer fills with "Future exception was never retrieved" while the network is down.
 
 ## [Version 1] - 2026-12-30
 

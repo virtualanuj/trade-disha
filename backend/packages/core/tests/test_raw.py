@@ -1,5 +1,7 @@
 """The Data drawer's rows: what a filter lets through, and how a tick reads as a row."""
 
+from dataclasses import fields
+
 from tradedisha.core.api.raw import GROUP_OTHER, RawFilter, raw_row
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.feed.bus import StampedTick
@@ -47,3 +49,10 @@ def test_an_unknown_key_is_other_and_named_by_its_key() -> None:
 def test_a_row_says_which_connection_its_tick_came_on() -> None:
     st = StampedTick(Tick(key="X|1", ts=5, ltp=2.5), t_in=7, source="feed")
     assert raw_row(st, {}, {}).source == "feed"
+
+
+def test_a_row_has_every_field_of_its_tick() -> None:
+    auction = Tick(key="NSE_EQ|1", ts=5, ltp=2.5, iep=2.6, ieq=1_200, ref_price=2.4)
+    sent = raw_row(StampedTick(auction, t_in=7), {}, {}).model_dump()
+    assert {f.name for f in fields(Tick)} <= sent.keys()
+    assert (sent["iep"], sent["ieq"], sent["ref_price"]) == (2.6, 1_200, 2.4)

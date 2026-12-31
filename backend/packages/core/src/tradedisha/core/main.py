@@ -423,11 +423,13 @@ async def watch_updates(state: AppState) -> None:
 
 
 async def watch_new_day(state: AppState) -> None:
-    """Keep the holiday list current (`AppState.refresh_market_days`) and, on a lasting token,
-    start each new day (`AppState.renew_session`), trying again after a failure. The daily
-    login starts its own day, so then there is none to start."""
+    """Keep the holidays current (a changed file's, and the broker's list:
+    `AppState.refresh_market_days`) and, on a lasting token, start each new day
+    (`AppState.renew_session`), trying again after a failure. The daily login starts its own
+    day, so then there is none to start."""
     while True:
         await asyncio.sleep(NEW_DAY_CHECK_S)
+        state.session.market_days.look_again()
         await state.refresh_market_days()
         try:
             if await state.renew_session():

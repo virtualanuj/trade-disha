@@ -8,7 +8,7 @@ const CtraderDrawer = lazy(() =>
   import('./components/CtraderDrawer/CtraderDrawer').then((m) => ({ default: m.CtraderDrawer })),
 )
 
-/** cTrader: its drawer in Admin, and a chip beside Admin while its token has lapsed. */
+/** cTrader: its drawer in Admin, and a chip beside Admin while its token has lapsed or is refused. */
 export const CTRADER: FrontendConnector = {
   name: 'ctrader',
   tools: [
@@ -24,6 +24,12 @@ export const CTRADER: FrontendConnector = {
             text: 'cTrader expired',
             title:
               'The cTrader token has expired: spot gold and silver are off. Open to paste a new one.',
+          }
+        }
+        if (state === 'refused') {
+          return {
+            text: 'cTrader refused',
+            title: 'cTrader refuses the login: spot gold and silver are off. Open to see why.',
           }
         }
         if (state === 'missing') {

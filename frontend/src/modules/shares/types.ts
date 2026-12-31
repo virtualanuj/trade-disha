@@ -39,7 +39,7 @@ export interface ShareOut {
   series: string
   /** has futures and options: always on the list */
   fno: boolean
-  /** on it because the trader put it there */
+  /** on it because the trader put it on a watchlist; one only held is neither */
   added: boolean
   tick_size: number
   lot_size: number

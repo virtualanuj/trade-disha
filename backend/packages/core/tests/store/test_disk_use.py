@@ -20,6 +20,7 @@ def used(
     backups: Path | None = None,
     logs: Path | None = None,
     program: tuple[Path, ...] = (),
+    divided: bool = True,
 ) -> DiskUse:
     return disk_use(
         data,
@@ -28,6 +29,7 @@ def used(
         log_dir=logs or data / "logs",
         broker_files=PATTERNS,
         program=program,
+        divided=divided,
     )
 
 
@@ -78,9 +80,12 @@ def test_each_file_is_in_one_line_and_the_lines_add_up_to_the_folder(tmp_path: P
 
 
 def test_a_database_not_divided_is_one_line(tmp_path: Path) -> None:
+    """The app makes the recorded file beside it all the same, and nearly empty."""
     put(tmp_path / "live.sqlite", 100)
-    assert data_lines(used(tmp_path))["database"] == 100
-    assert "recorded" not in data_lines(used(tmp_path))
+    put(tmp_path / "live.recorded.sqlite", 7)
+    lines = data_lines(used(tmp_path, divided=False))
+    assert lines["database"] == 107
+    assert not {"books", "recorded"} & lines.keys()
 
 
 def test_backups_and_logs_kept_outside_the_data_folder_are_counted(tmp_path: Path) -> None:

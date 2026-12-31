@@ -382,7 +382,7 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
       </>
     ) : null,
     trades: trading ? (
-      <trading.Panel frame={frame('trades')} focus={focus} canClose={tradeLive} />
+      <trading.Panel frame={frame('trades')} focus={focus} closeBlock={closeBlock(focus)} />
     ) : null,
     history: <HistoryPanel frame={frame('history')} focus={focus} />,
   }

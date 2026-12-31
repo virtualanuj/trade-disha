@@ -128,6 +128,8 @@ class BullionMarket(MarketPart):
 
     def _clear(self) -> None:
         self.tracker: BullionTracker | None = None  # GOLD, GOLDM, SILVER, SILVERM (§22)
+        # a replayed day whose MCX file was not kept: nothing says which contracts ticked
+        self.contracts_unknown = False
         self.gaps = self._new_watch()
         self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§25)
         self.chains: BullionChains | None = None  # GOLD and SILVER's MCX options
@@ -208,6 +210,7 @@ class BullionMarket(MarketPart):
         found = await self.session.recorded(day, [futures("MCX_FO", bullion_mod.CONTRACTS)])
         if found is None:
             log.warning("no MCX instrument file for %s: bullion is not replayed", day)
+            self.contracts_unknown = True
             return None
         contracts = bullion_mod.contracts_from(found, day)
         if not contracts:
@@ -732,7 +735,9 @@ class BullionMarket(MarketPart):
 
     def banner(self, started: bool) -> Banner | None:
         """Where bullion is the app's first market: MCX's session first, then a start that
-        has not happened, then stale prices."""
+        has not happened, then stale prices; before them all, a replay with no contracts."""
+        if self.contracts_unknown:
+            return Banner("no_instruments", "error")
         if self.session.enforce_hours:
             market = self.mcx_clock.status()
             if market != "live":

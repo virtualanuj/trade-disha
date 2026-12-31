@@ -20,6 +20,7 @@ import type {
   ShareSide,
   TradedProduct,
 } from '../../types'
+import { BonusMark } from '../BonusMark/BonusMark'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
 import { CorrectForm, ShareEvents } from '../ShareEvents/ShareEvents'
 import type { CorrectHolding } from '../ShareEvents/ShareEvents'
@@ -584,7 +585,10 @@ function Purchases({ held, today }: { held: PositionOut; today: string }) {
       <tbody>
         {held.lots.map((x) => (
           <tr key={x.id} data-testid={`lot-${x.id}`}>
-            <td>{fmtDate(x.day)}</td>
+            <td>
+              {fmtDate(x.day)}
+              {x.settles_on > today ? null : <BonusMark lot={x} />}
+            </td>
             <td className="text-right">{fmtCount(x.qty)}</td>
             <td className="text-right">{fmtPrice(x.price)}</td>
             <td className="text-right">{fmtRupees(x.cost)}</td>

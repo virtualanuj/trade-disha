@@ -98,6 +98,10 @@ describe('the Trade page’s Shares view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Purchases of RELIANCE' }))
     expect(screen.getByTestId('lot-l1')).toHaveTextContent('long term')
     expect(screen.getByTestId('lot-b')).toHaveTextContent('short term')
+    // its date is the purchase's it came from: marked, or it reads as short term after a year
+    const mark = within(screen.getByTestId('lot-b')).getByText('bonus')
+    expect(mark).toHaveAttribute('title', expect.stringContaining('listed on 02/03/2026'))
+    expect(within(screen.getByTestId('lot-l1')).queryByText('bonus')).not.toBeInTheDocument()
   })
 
   it('sells nothing of a share that waits for news of a split, and says why', () => {
@@ -293,6 +297,13 @@ describe('the Trade page’s Shares view', () => {
     expect(row).toHaveTextContent('RELIANCE10')
     expect(row).toHaveTextContent('1,290.001,300.00')
     expect(row).toHaveTextContent('+₹5')
+    expect(row).not.toHaveTextContent('bonus')
+  })
+
+  it('marks the bonus shares among those sold today', () => {
+    show({ closed: [soldLot({ bonus: true, settles_on: '2026-11-13' })] })
+    const mark = within(section('Sold today').getByTestId('sold-l1')).getByText('bonus')
+    expect(mark).toHaveAttribute('title', expect.stringContaining('listed on 13/11/2026'))
   })
 
   it('brings back earlier days’ orders, with their fills, once a day is picked', async () => {

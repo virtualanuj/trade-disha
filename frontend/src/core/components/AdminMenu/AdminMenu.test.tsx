@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import type { CtraderState, OpsAlertOut, ParametersOut } from '../../api/types'
+import type { SpotLogin, OpsAlertOut, ParametersOut } from '../../api/types'
 import { APP } from '../../../apps/full'
 import { makeAlert, makeAppInfo, makeBackupFailed, makeHealth } from '../../test/fixtures'
 import { FakeSocket } from '../../test/socket'
@@ -87,7 +87,7 @@ describe('AdminMenu', () => {
     vi.unstubAllGlobals()
   })
 
-  function setup(parameters: ParametersOut | null = params, ctrader: CtraderState = 'valid') {
+  function setup(parameters: ParametersOut | null = params, ctrader: SpotLogin = 'valid') {
     render(
       <AdminMenu
         parameters={parameters}
@@ -252,7 +252,15 @@ describe('AdminMenu', () => {
     expect(await screen.findByRole('dialog', { name: 'cTrader' })).toBeInTheDocument()
   })
 
-  it.each<CtraderState>(['valid', 'not_configured'])('shows no chip when cTrader is %s', (st) => {
+  it('says that cTrader refuses the login, though its token has time left', async () => {
+    setup(params, 'refused')
+    const chip = screen.getByRole('button', { name: 'cTrader refused' })
+    expect(chip).toHaveAttribute('title', expect.stringContaining('spot gold and silver are off'))
+    fireEvent.click(chip)
+    expect(await screen.findByRole('dialog', { name: 'cTrader' })).toBeInTheDocument()
+  })
+
+  it.each<SpotLogin>(['valid', 'not_configured'])('shows no chip when cTrader is %s', (st) => {
     setup(params, st)
     expect(screen.queryByRole('button', { name: /^cTrader/ })).not.toBeInTheDocument()
   })

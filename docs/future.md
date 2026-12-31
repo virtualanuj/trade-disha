@@ -13,46 +13,13 @@ Each defect says what the trader sees, where it is in the code, and what would p
 None of them places an order, loses a recorded tick or changes the paper bank. One the owner has
 parked is in [enhancements.md](enhancements.md), under "Bugs", with its number.
 
-### D14. Smaller faults
+### D14. A synthetic recording in the folder of a live one
 
-- **A NIFTY window of 60 minutes** silences its vote. The Config drawer accepts up to 60 for
-  `oi.maxpain_drift_minutes`, `premium.premium_roc_minutes`, `premium.iv_change_minutes` and
-  `premium.confirmation_minutes`, but each needs one minute more than its window and the chain keeps
-  60 (`nse:market/chain.py`), so at 60 the vote reads "warming" for ever. 59 works; the defaults are
-  15 and 5.
-- **On an MCX tab** the disabled Levels and Close buttons say "Feed not live", where the market's
-  own words are "Bullion prices not live"
-  (`frontend/src/modules/trade/components/OpenTrades/OpenTrades.tsx`).
-- **The Config drawer** always says that a save applies from the next minute close. That is so for
-  the bias and the signals. The paper trades, the bank, the chain's width, the headlines' interval
-  and the shares' settings apply at once, and the move time within five minutes.
-- **The Live Feeds drawer** leaves out a share's three auction fields
-  (`core:api/schemas.py:RawTickOut`), though it says it shows every field.
-- **A re-arm distance** (`bias.rearm_hysteresis`) set at or above the threshold blocks a side until
-  the other one fires; the check on a save allows it. It is off by default.
-- **The hand-kept holiday files** are read once and kept until the broker's list changes
-  (`core:market/days.py`), so a holiday added to one during the day waits for a restart. And a line
-  that changes only the closing time overrides the broker's without a word in the log.
-- **Storage**, on a database not yet divided, shows all of it as the books
-  (`core:store/disk_use.py`).
-- **cTrader**, when it refuses a token before its end date, shows it in the drawer alone; nothing
-  beside Admin says so. Not certain.
-- **A share on the list only because it is held** is reported as added by hand
-  (`shares:api/shares.py`).
-- **Bonus shares, once listed,** are not marked in a holding's purchases or under "Sold today"
-  (`frontend/src/modules/trade/components/ShareBook/ShareBook.tsx`): they show the date of the
-  purchase they came from and "short term" beside it. The tax report marks them.
-- **A small loss** reads "0.0 R" in a trade's detail, without its sign.
-- **The bullion app replaying a day whose MCX file is gone** says "Feed is not delivering prices", or
-  that the NSE market is closed (`bullion:market/part.py:banner`). The log alone has the reason.
-- **A synthetic recording in the folder of a live one** replays on the real contracts where that
-  folder has the day's instrument file (`nse:market/part.py:_load_instruments`, the shares' the same),
-  so its options have no prices. Not seen: no such day is kept here.
-- **`make try APP=nse DAY=...`** leaves out the recorded USD/INR, crude, gold and silver
-  (`scripts/try.sh` plays the MCX ticks only for an app with bullion), so NIFTY's view lacks their
-  votes, which it had live. Replaying them would make that trial last until MCX's close.
-- **The log** fills with "Future exception was never retrieved" while the network is down (305 lines
-  in the live log). Not traced.
+*Read; no such day is kept here.* It replays on the real contracts where that folder has the day's
+instrument file (`nse:market/part.py:_load_instruments`, the shares' the same), so its options have no
+prices. The two recordings share the index's key, so they are mixed already when that happens.
+
+*Fix:* none is worth it. Keep the synthetic feed's database apart (`TRADEDISHA_DB_PATH`).
 
 ### D15. Memory and database left apart by a write that fails
 

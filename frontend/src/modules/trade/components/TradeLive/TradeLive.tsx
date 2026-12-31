@@ -34,10 +34,10 @@ const TradeTicket = later(() => import('../TradeTicket/TradeTicket').then((m) =>
  */
 
 /**
- * The paper bank (every open trade) over the focus's own open trades; `canClose` is false
- * while the focus's prices are not live (NSE feed, or MCX on a bullion tab; spec §4).
+ * The paper bank (every open trade) over the focus's own open trades; `closeBlock` says why
+ * none can be closed while the focus's prices are not live (NSE feed, or MCX on a bullion tab; spec §4).
  */
-export function TradesPanel({ frame, focus, canClose }: TradesPanelProps) {
+export function TradesPanel({ frame, focus, closeBlock }: TradesPanelProps) {
   const now = useMarketNow(500)
   const bank = useTradeStore((s) => s.bank)
   const open = useOpenTrades()
@@ -52,7 +52,7 @@ export function TradesPanel({ frame, focus, canClose }: TradesPanelProps) {
     >
       <div className="flex flex-col gap-2">
         <Bank bank={bank} openTrades={open} shares={shares} />
-        <OpenTrades trades={openOnIndex} now={now} canClose={canClose} />
+        <OpenTrades trades={openOnIndex} now={now} closeBlock={closeBlock} />
       </div>
     </PanelFrame>
   )

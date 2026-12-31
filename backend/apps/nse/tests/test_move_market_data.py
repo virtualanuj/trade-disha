@@ -18,7 +18,7 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app, moves_days
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.day_files import DayFiles, day_span
-from tradedisha.core.store.db import connect, read_only
+from tradedisha.core.store.db import connect, installed_schemas, migrate, read_only
 from tradedisha.core.store.feed_events import FeedEventLog
 from tradedisha.core.store.move import Copied, move_days
 from tradedisha.core.store.ticks import TickStore
@@ -277,3 +277,18 @@ def test_what_is_on_disk_adds_up(settings: CoreSettings, tmp_path: Path) -> None
     assert disk["app_bytes"] == sum(app.values())
     assert disk["other_bytes"] == sum(o["bytes"] for o in disk["other"])
     assert disk["total_bytes"] == disk["data_bytes"] + disk["app_bytes"] + disk["other_bytes"]
+
+
+def test_a_database_not_yet_divided_is_not_shown_as_the_books(
+    settings: CoreSettings, tmp_path: Path
+) -> None:
+    old = sqlite3.connect(settings.db_path, isolation_level=None)
+    migrate(old, installed_schemas())  # every table in the one file, as before the two
+    old.execute("INSERT INTO ticks (key, ts, ltp) VALUES ('NSE_INDEX|N', 1, 9.5)")
+    old.close()
+    data = tmp_path / "data"
+    data.mkdir()
+    kept = {"data_dir": data, "backup_dir": data / "backups", "log_dir": data / "logs"}
+    with TestClient(create_app(settings.model_copy(update=kept))) as client:
+        disk = client.get("/api/data/disk").json()
+    assert [d["id"] for d in disk["data"]] == ["database", "day_files", "backups"]

@@ -161,6 +161,7 @@ def test_bullion_parameters_have_mcx_session_defaults() -> None:
         {"neutral_band": 0.7, "entry_threshold": 0.6},
         {"entry_threshold": 0.6, "entry_ceiling": 0.5},  # the range upside down
         {"entry_ceiling": 1.1},
+        {"entry_threshold": 0.6, "rearm_hysteresis": 0.6},  # no bias would re-arm a side
         {"last_signal_time": "23:59"},  # after the square-off
         {"first_signal_time": "23:00", "last_signal_time": "22:45"},
         {"eval_offset_seconds": 55},

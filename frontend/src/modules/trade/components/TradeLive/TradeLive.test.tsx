@@ -64,7 +64,7 @@ describe('the open trades panel', () => {
       <TradesPanel
         frame={{ id: 'trades', minimised: false, onToggle: () => undefined }}
         focus="NIFTY"
-        canClose
+        closeBlock={null}
       />,
     )
     expect(screen.getByTestId('bank-unrealised')).toHaveTextContent('+₹600')

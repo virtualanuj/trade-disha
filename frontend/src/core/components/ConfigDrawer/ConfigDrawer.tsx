@@ -59,7 +59,7 @@ const BUTTON =
 
 type Tab = 'parameters' | 'factors' | 'versions'
 
-/** The next minute close of the market clock, when a save applies (in replay, the day's). */
+/** The next minute close of the market clock, when a save reaches the bias and the signals (in replay, the day's). */
 function nextMinute(): number {
   return (Math.floor(marketNow() / 60_000) + 1) * 60_000
 }
@@ -125,7 +125,7 @@ export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api 
           {fmtIstTime(parameters.created_ts)}
           {effectiveFrom && effectiveFrom > now ? (
             <span className="ml-2 text-accent" role="status">
-              applies from {fmtIstTime(effectiveFrom)}
+              the bias and signals from {fmtIstTime(effectiveFrom)}
             </span>
           ) : null}
         </>
@@ -398,7 +398,7 @@ function Editor({ parameters, fields, save, onSaved, onUnsaved }: EditorProps) {
         <div className="mt-1 text-[11px] text-fg-muted">
           {changed.size === 0
             ? 'Nothing changed yet.'
-            : `${String(changed.size)} value${changed.size === 1 ? '' : 's'} changed. A save applies from the next minute close.`}
+            : `${String(changed.size)} value${changed.size === 1 ? '' : 's'} changed. The bias and the signals take a save from the next minute close; the rest, such as the trades and the bank, at once.`}
         </div>
       </div>
     </form>

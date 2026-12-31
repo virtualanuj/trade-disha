@@ -208,6 +208,9 @@ describe('ConfigDrawer', () => {
     const entry = await openEditor()
     fireEvent.change(entry, { target: { value: '0.6' } })
     expect(screen.getByText('was 0.5')).toBeInTheDocument()
+    expect(screen.getByText(/^1 value changed/)).toHaveTextContent(
+      '1 value changed. The bias and the signals take a save from the next minute close; the rest, such as the trades and the bank, at once.',
+    )
     const save = screen.getByRole('button', { name: 'Save as v2' })
     expect(save).toBeDisabled() // no tag yet
     fireEvent.change(screen.getByLabelText('Tag for this version'), {
@@ -254,12 +257,16 @@ describe('ConfigDrawer', () => {
     })
     const [, from] = onSaved.mock.calls[0] as [ParametersOut, number]
     rerender(page(from)) // the store now holds this save's minute
-    expect(screen.getByRole('status')).toHaveTextContent(`applies from ${fmtIstTime(from)}`)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `the bias and signals from ${fmtIstTime(from)}`,
+    )
 
     // later, another tab reverts: its parameters frame brings a later minute
     const later = from + 5 * 60_000
     rerender(page(later))
-    expect(screen.getByRole('status')).toHaveTextContent(`applies from ${fmtIstTime(later)}`)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `the bias and signals from ${fmtIstTime(later)}`,
+    )
   })
 
   it('saves a time that may be left empty only once one is typed', async () => {

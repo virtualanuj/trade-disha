@@ -44,7 +44,7 @@ class ShareOut(BaseModel):
     name: str
     series: str
     fno: bool  # has futures and options: always on the list
-    added: bool  # on it because the trader put it there
+    added: bool  # on it because the trader put it on a watchlist
     tick_size: float
     lot_size: int
     live: ShareLiveOut

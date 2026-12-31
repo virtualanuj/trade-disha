@@ -384,9 +384,9 @@ class SharesMarket(MarketPart):
     def share(self, key: str) -> Instrument | None:
         return self.universe.shares.get(key) if self.universe is not None else None
 
-    def added(self, key: str) -> bool:
-        """On the list because the trader put it there."""
-        return self.universe is not None and key in self.keys and key not in self.universe.fno
+    def fno(self, key: str) -> bool:
+        """Has futures and options, so it is always on the list."""
+        return self.universe is not None and key in self.universe.fno
 
     def _loaded(self) -> tuple[Universe, ShareTracker]:
         if self.universe is None or self.tracker is None:
@@ -471,8 +471,8 @@ class SharesMarket(MarketPart):
         if listed:
             self._tell_list()
             return share
-        n = sum(1 for k in self.keys if self.added(k))
-        self.keys.insert(n, key)  # after the others added, before the F&O stocks
+        n = sum(1 for k in self.keys if not self.fno(k))
+        self.keys.insert(n, key)  # after the others added or held, before the F&O stocks
         tracker.add(key)
         self._change(SubscriptionChange(share.trading_symbol, [key], []))
         self._ask_quotes.set()

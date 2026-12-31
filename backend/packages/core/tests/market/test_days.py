@@ -106,3 +106,50 @@ def test_a_database_without_the_table_has_only_the_file(tmp_path: Path) -> None:
     old = sqlite3.connect(":memory:")
     cal = MarketDays(old).source("NSE", _file(tmp_path, "2026-12-25\n"))()
     assert cal.holidays == {XMAS}
+
+
+def test_a_line_added_to_the_file_counts_without_a_restart(tmp_path: Path) -> None:
+    days = MarketDays(connect(":memory:"))
+    f = _file(tmp_path)
+    mcx = days.source("MCX", f)
+    before = mcx()
+    days.look_again()
+    assert mcx() is before  # nothing changed: a clock keeps the day it worked out
+    f.write_text("2026-12-25  # Christmas\n")
+    days.look_again()
+    assert mcx().holidays == {XMAS}
+    f.unlink()
+    days.look_again()
+    assert mcx().holidays == frozenset()
+
+
+def test_a_file_that_cannot_be_read_leaves_the_calendar_as_it_was(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A clock asks at every tick: a line half typed must not stop the prices."""
+    days = MarketDays(connect(":memory:"))
+    f = _file(tmp_path, "2026-12-25\n")
+    mcx = days.source("MCX", f)
+    assert mcx().holidays == {XMAS}
+    f.write_text("2026-12-25\n2026-12-\n")
+    days.look_again()
+    days.look_again()
+    assert mcx().holidays == {XMAS}
+    assert caplog.text.count("days.txt not read") == 1  # said once, not at every look
+    days.save(_days(), 1)  # the broker's new list, the file still wrong
+    assert mcx().holidays == {XMAS}
+    f.write_text("2026-12-31\n")
+    days.look_again()
+    assert mcx().holidays == {XMAS, date(2026, 12, 31)}
+    assert mcx().opens == {GURPURB: time(17, 0)}  # with the list that came meanwhile
+
+
+def test_a_line_that_only_closes_at_another_time_is_logged_too(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    days = MarketDays(connect(":memory:"))
+    days.save(_days(), 1)
+    with caplog.at_level(logging.WARNING):
+        mcx = days.source("MCX", _file(tmp_path, "2026-11-24 17:00-23:30\n"))()
+    assert mcx.closes == {GURPURB: time(23, 30)}
+    assert "24/11/2026" in caplog.text

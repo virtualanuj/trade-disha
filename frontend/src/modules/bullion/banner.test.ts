@@ -103,3 +103,13 @@ describe('on an MCX tab (bullion’s banner: MCX keeps its own hours)', () => {
     expect(b?.login).toBe(true)
   })
 })
+
+describe('a replayed day whose MCX file is gone (the bullion app)', () => {
+  it('says so in bullion’s own words, not NIFTY’s', () => {
+    const gone: BannerOut = { code: 'no_instruments', level: 'error', since_ms: null }
+    const b = currentBanner(health(gone), 'open', bullionBanner)
+    expect(b?.title).toBe('No instrument file')
+    expect(b?.text).toMatch(/gold and silver contracts are not known/)
+    expect(b?.text).not.toMatch(/NIFTY/)
+  })
+})

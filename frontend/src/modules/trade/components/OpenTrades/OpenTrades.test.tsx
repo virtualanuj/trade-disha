@@ -5,9 +5,11 @@ import { useTradeStore } from '../../store'
 import { trade } from '../../test/fixtures'
 import { OpenTrades, OpenTradesPeek } from './OpenTrades'
 
+const BLOCKED = 'Bullion prices not live: no price to close at'
+
 describe('OpenTrades', () => {
   it('says so when no trade is open, rather than disappearing', () => {
-    render(<OpenTrades trades={[]} now={0} canClose />)
+    render(<OpenTrades trades={[]} now={0} closeBlock={null} />)
     expect(screen.getByTestId('open-trades')).toHaveTextContent('No open paper trades.')
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
@@ -25,7 +27,7 @@ describe('OpenTrades', () => {
           },
         ]}
         now={trade.entry_ts + 18 * 60_000}
-        canClose
+        closeBlock={null}
       />,
     )
     const panel = screen.getByTestId('open-trades')
@@ -38,7 +40,7 @@ describe('OpenTrades', () => {
   })
 
   it('shows the net P&L each trade would make at its target and at its stop', () => {
-    render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose />)
+    render(<OpenTrades trades={[trade]} now={trade.entry_ts} closeBlock={null} />)
     expect(screen.getByRole('columnheader', { name: 'At target' })).toBeInTheDocument()
     expect(screen.getByTestId('at-target-t1')).toHaveTextContent('+₹1,825')
     expect(screen.getByTestId('at-stop-t1')).toHaveTextContent('−₹1,100')
@@ -46,7 +48,7 @@ describe('OpenTrades', () => {
 
   it('shows the money in each trade: an option’s premium, a future’s margin', () => {
     const future = { ...trade, id: 'g', direction: 'SELL_FUT', blocked: 612_000 } as const
-    render(<OpenTrades trades={[trade, future]} now={trade.entry_ts} canClose />)
+    render(<OpenTrades trades={[trade, future]} now={trade.entry_ts} closeBlock={null} />)
     expect(screen.getByRole('columnheader', { name: 'Money in' })).toBeInTheDocument()
     expect(screen.getByTestId('money-in-t1')).toHaveTextContent('₹6,565')
     expect(screen.getByTestId('money-in-g')).toHaveTextContent('₹6,12,000')
@@ -54,7 +56,7 @@ describe('OpenTrades', () => {
 
   it('marks a carried trade and offers to switch either way, even with the feed down', () => {
     const carried: PaperTradeOut = { ...trade, id: 't2', product: 'CARRY' }
-    render(<OpenTrades trades={[trade, carried]} now={trade.entry_ts} canClose={false} />)
+    render(<OpenTrades trades={[trade, carried]} now={trade.entry_ts} closeBlock={BLOCKED} />)
     expect(screen.getAllByText('carry')).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Carry' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Intraday' })).toBeEnabled()
@@ -62,7 +64,7 @@ describe('OpenTrades', () => {
 
   it('closes on click and reports a refusal', async () => {
     const onClose = vi.fn().mockRejectedValue(new Error('feed is not live'))
-    render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose onClose={onClose} />)
+    render(<OpenTrades trades={[trade]} now={trade.entry_ts} closeBlock={null} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledWith('t1')
     expect(await screen.findByRole('alert')).toHaveTextContent('Not closed: feed is not live')
@@ -70,14 +72,18 @@ describe('OpenTrades', () => {
 
   it('opens a trade’s chart from its chart icon', () => {
     useTradeStore.setState({ chartTradeId: null })
-    render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose={false} />)
+    render(<OpenTrades trades={[trade]} now={trade.entry_ts} closeBlock={BLOCKED} />)
     fireEvent.click(screen.getByRole('button', { name: 'Chart of NIFTY 25000 CE' }))
     expect(useTradeStore.getState().chartTradeId).toBe('t1') // even with the feed down
   })
 
-  it('cannot close while the feed is down', () => {
-    render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose={false} />)
-    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled()
+  it('cannot close while the prices are not live, and says so in the market’s own words', () => {
+    render(<OpenTrades trades={[trade]} now={trade.entry_ts} closeBlock={BLOCKED} />)
+    for (const name of ['Levels', 'Close']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('title', BLOCKED)
+    }
   })
 
   it('keeps each row busy until its own request ends, and says which trade was refused', async () => {
@@ -89,7 +95,9 @@ describe('OpenTrades', () => {
           answers[id] = { ok, no }
         }),
     )
-    render(<OpenTrades trades={[trade, b]} now={trade.entry_ts} canClose onClose={onClose} />)
+    render(
+      <OpenTrades trades={[trade, b]} now={trade.entry_ts} closeBlock={null} onClose={onClose} />,
+    )
     const [closeA, closeB] = screen.getAllByRole('button', { name: 'Close' })
     if (!closeA || !closeB) throw new Error('two rows expected')
     fireEvent.click(closeA)
@@ -119,7 +127,11 @@ describe('OpenTrades', () => {
 describe('OpenTrades levels and trades opened by hand', () => {
   it('marks a trade opened by hand and levels changed since it opened', () => {
     render(
-      <OpenTrades trades={[{ ...trade, manual: true, levels_edited: true }]} now={0} canClose />,
+      <OpenTrades
+        trades={[{ ...trade, manual: true, levels_edited: true }]}
+        now={0}
+        closeBlock={null}
+      />,
     )
     const panel = screen.getByTestId('open-trades')
     expect(panel).toHaveTextContent('manual')
@@ -128,7 +140,7 @@ describe('OpenTrades levels and trades opened by hand', () => {
 
   it('opens the levels editor for a row and saves through it', async () => {
     const saveLevels = vi.fn().mockResolvedValue(trade)
-    render(<OpenTrades trades={[trade]} now={0} canClose saveLevels={saveLevels} />)
+    render(<OpenTrades trades={[trade]} now={0} closeBlock={null} saveLevels={saveLevels} />)
     fireEvent.click(screen.getByRole('button', { name: 'Levels' }))
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Target' }), {
       target: { value: '150' },
@@ -142,7 +154,7 @@ describe('OpenTrades levels and trades opened by hand', () => {
   })
 
   it('cannot change levels while the feed is down', () => {
-    render(<OpenTrades trades={[trade]} now={0} canClose={false} />)
+    render(<OpenTrades trades={[trade]} now={0} closeBlock={BLOCKED} />)
     expect(screen.getByRole('button', { name: 'Levels' })).toBeDisabled()
   })
 })

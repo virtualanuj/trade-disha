@@ -268,7 +268,7 @@ one is run or built.
 |---|---|
 | `make setup` | the libraries of both sides and the git hook |
 | `make dev`, `make backend`, `make frontend` | the app from source, reloading, with the repository as its home |
-| `make try` | the app from source in a throwaway home (`scripts/try.sh`): on the synthetic feed, replaying a recorded day (`DAY=`), or beside the live app on its prices (`LIVE=1`; §6.3). `APP=` is an app or a list (§2.2); the recorded MCX ticks play when it has bullion |
+| `make try` | the app from source in a throwaway home (`scripts/try.sh`): on the synthetic feed, replaying a recorded day (`DAY=`), or beside the live app on its prices (`LIVE=1`; §6.3). `APP=` is an app or a list (§2.2); the recorded MCX ticks play too, for bullion and for the other-markets group of NIFTY's view; not in the shares app alone |
 | `make test`, `make check`, `make gate` | the tests a change needs, every gate, one app's gate (§32) |
 | `make build`, `make start` | a bundle, and the bundle run (§2.3) |
 | `make release`, `make live-app`, `make rollback`, `make releases`, `make live-status` and its like | the owner's live app (§2.5; [deploy.md](deploy.md), Part 5) |
@@ -489,7 +489,7 @@ Two kinds of configuration, deliberately separated:
   paths, which indices, market hours, bind address.
 - **Tunable parameters** (`ParameterSet`, stored as numbered versions in the database):
   everything that shapes a recommendation. Edited in the app; each save is a new version
-  applied at the next minute close. See §3.2.
+  in force at once, which the bias and the signals read at the next minute close. See §3.2.
 
 ### 3.1 Static settings
 
@@ -834,7 +834,9 @@ A `MarketCalendar` (`core:clock.py`) holds the days an exchange differs from its
 shut all day, or trading from or to another time (MCX's evening alone on most NSE holidays, its
 morning alone on 1 January). A weekend day with times of its own is a special session, such as
 Diwali's. Each clock reads its calendar every time it is asked, so a change in the
-broker's list counts at once; the files are read once, so a line added to one waits for a restart.
+broker's list counts at once, and a file changed by hand within half a minute
+(`MarketDays.look_again`, from `core:main.py:watch_new_day`). One that cannot be read by then, such as
+a line half typed, is an error in the log and leaves the calendar as it was.
 
 A calendar is made of two lists (`core:market/days.py:MarketDays`):
 
@@ -848,7 +850,7 @@ A calendar is made of two lists (`core:market/days.py:MarketDays`):
 - **The home's files**, `config/nse/nse-holidays.txt` and `config/macro/mcx-holidays.txt`, one
   day a line: `YYYY-MM-DD` (shut), `YYYY-MM-DD HH:MM` (opens then) or `YYYY-MM-DD HH:MM-HH:MM`.
   A line wins for its day, so it corrects the broker; one that disagrees on whether the exchange
-  trades that day, or from when, is a warning in the log. The files serve alone where nothing was
+  trades that day, from when or until when, is a warning in the log. The files serve alone where nothing was
   fetched.
 
 `MarketClock.next_trading_day` is the first day after another that the exchange trades at all.
@@ -1128,8 +1130,8 @@ connector declares, `hub.py`, `stand_in.py`). A connection is infrastructure tha
 share; a market owns the keys it asks for, never the connection.
 
 - A connector package implements `Connection`: a `name` and a `label` (how the evidence and the page
-  name its prices' source), `auth_state()` (`missing`, `valid`, `expired`, `not_required` or
-  `not_configured`), `login_kind()` (`daily`, or `token` for one that lasts, §13.4), `open_stream()`
+  name its prices' source), `auth_state()` (`missing`, `valid`, `expired`, `refused`,
+  `not_required` or `not_configured`), `login_kind()` (`daily`, or `token` for one that lasts, §13.4), `open_stream()`
   (a `MarketDataProvider`, or None while it cannot open, such as without credentials),
   `housekeeping(now_ms)` (periodic upkeep such as a token refresh; its result says whether the
   stream must open again) and `close()`. It also serves capabilities, each a protocol in core's
@@ -1237,7 +1239,8 @@ no one-year range, so those read "—".
     The log warns, and the banner's code is `no_instruments` (§10.2): in the full and NSE apps
     NIFTY's (`NseMarket.contracts_unknown`), before the market's hours and after an outage; in the
     shares app theirs, before anything else;
-  - **the metals**, whose file is MCX's, are not replayed, and the log says so.
+  - **the metals**, whose file is MCX's, are not replayed, and the log says so. In the bullion app the
+    banner does too (`BullionMarket.contracts_unknown`), before anything else.
 
   NIFTY's first strikes are picked by the day's first index tick, else the last price of an earlier
   day, else the synthetic feed's; the contracts are the day's own in each case.
@@ -1760,7 +1763,7 @@ Every file is counted in exactly one line, at its own size, so the lines add up 
 
 | Line | Files |
 |---|---|
-| your data: `books`, `recorded` | the database's two files, each with its WAL files; one line, `database`, where there is no recorded file |
+| your data: `books`, `recorded` | the database's two files, each with its WAL files; one line, `database`, while everything is still in one (`make split`, §8.1) |
 | your data: `day_files` | the database's day files (§8.4) |
 | your data: `backups` | `backup_dir` |
 | app files: `program` | what the app runs from: its bundle, Python's libraries and the page included; run from source, its Python environment and the built page |
@@ -1915,7 +1918,7 @@ so the client can compute per-hop latency, and `t_mkt`, the market clock when it
 tick names that market in `lat`, for the browser's latency (§12.5). The page re-bases its market
 clock on each frame (`core/lib/marketClock.ts`) and measures against it everything compared
 with market timestamps: the signal countdown, time held, the feed's age, the top-bar clock
-and the "applies from" minute. Headlines and latency stay on the wall clock. Frames are
+and the minute a save applies from. Headlines and latency stay on the wall clock. Frames are
 serialised with pydantic and the standard `json` module; throttled channels send only the
 latest state of the window.
 
@@ -1969,8 +1972,7 @@ Server → client, `{type, t_out, t_mkt, payload}`:
 | `raw_ticks` | every 250 ms while connected | `{provider, rate, skipped, ticks}` |
 | `pong` | answering a ping | none |
 
-A tick (`RawTickOut`) is every field of `Tick` but the auction's three (§6.1; a null: the feed did
-not send it), `t_in`, `name`, `group` and `source`: the connection that delivered it, stamped by the
+A tick (`RawTickOut`) is every field of `Tick` (§6.1; a null: the feed did not send it), `t_in`, `name`, `group` and `source`: the connection that delivered it, stamped by the
 hub (`upstox`, `ctrader`, `coinbase`, or `synthetic` or `replay`, whose one stand-in serves every
 feed, so a replayed tick does not say where it was first recorded from). `ticks` are newest first,
 and `rate` is ticks a second over every instrument across the last 2 s. Client → server:
@@ -2216,7 +2218,7 @@ NIFTY tab                           Headlines minimised
   minimised, naming them on hover; then the tools: the modules' menus (Equity, §10.5), Admin (a
   menu holding Config, Live Feeds, Storage, Logs, Latency, Ops, App, Upstox and cTrader, with a
   chip beside it while cTrader's token, or the Analytics Token when it is the login chosen, is
-  missing or expired) and the theme switch; last the account: Login or a green Logout (neither on
+  missing or expired, or cTrader refuses its login) and the theme switch; last the account: Login or a green Logout (neither on
   the Analytics Token, §13.4), then, where people sign in, the user's name and Sign out
   (`UserMenu`, §9.6). There is no Restore panels or Headlines button: each panel expands
   from its own frame, or the chain and headlines from the right-hand strip. The tick age is
@@ -2318,8 +2320,8 @@ NIFTY tab                           Headlines minimised
   With no tab open, as in the shares app when it has no shares, the app's first market decides the
   band and which panels there are, as the server's banner is about that market. A replay whose
   instrument file is gone (`no_instruments`, §6.3) has a red band titled "No instrument file", which
-  dims nothing: the index's prices are the recorded ones. The shares app's says that no share is
-  replayed.
+  dims nothing: the index's prices are the recorded ones. The shares app's and the bullion app's
+  say that nothing of theirs is replayed.
 
   A page reconnecting after it was connected shows the lost-backend band at once, not only once
   the retry fails; the first connect of a page load shows none. A page built for another app
@@ -2599,7 +2601,8 @@ NIFTY tab                           Headlines minimised
   average, price now, cost, worth, the day's change, the net if it were sold now, target and
   stop, and all of them together (no total while one has no price); a share's name opens its
   purchases with their dates, when each settles, and whether a gain would be long term (held for
-  over a year; for bonus shares, since they were listed). Buy and Sell open the ticket, Levels a
+  over a year; for bonus shares, since they were listed: they are marked, as they carry the date of
+  the purchase they came from, and so are those sold today). Buy and Sell open the ticket, Levels a
   small form. **Bought with borrowed money** (§30.4) is the same with what the trader put in, the
   loan and the interest so far beside each share, what all of it costs a day in the heading, a
   notice for each margin call, and Pay off, which asks once more. **Intraday** is the same for
@@ -2889,8 +2892,8 @@ NIFTY tab                           Headlines minimised
   plain frame: a file that did not match, and the last move that went well, with what it moved.
   "No alerts." when there is neither.
 - **Config drawer** (`ConfigDrawer`, from Admin → Config): its header reads "Config  in
-  force: v7 higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save
-  until that minute comes. Three tabs:
+  force: v7 higher bar, saved DD/MM/YYYY HH:MM", with "the bias and signals from HH:MM" after a
+  save until that minute comes. Three tabs:
   - **Parameters**: a form built from `/parameters/schema`, one group per section and group as
     in §3.2, headed by the schema's label ("Shared · news", "Trades · bank", "NIFTY · bias",
     "Bullion", the metals' own group, "Bullion · trend"), in the app's sections only. Each row
@@ -2901,8 +2904,9 @@ NIFTY tab                           Headlines minimised
     directly under it ("0 – 1", "> 0, ≤ 1", "≥ 1, whole number", "HH:MM IST"; the input's
     accessible description). A changed field is outlined and shows its previous value ("was
     0.5"). Saving needs a tag and at least one change; the server's field errors appear beside
-    the field, its group or the tag, and the draft is kept. Discard drops the draft. After a
-    save the header shows "applies from HH:MM". When a new version arrives (a save, a factor
+    the field, its group or the tag, and the draft is kept. Discard drops the draft. Beside
+    Save it says that the bias and the signals take a save from the next minute close, and the rest at
+    once. When a new version arrives (a save, a factor
     flip or a revert), values the trader has not touched follow it and unsaved edits are kept.
   - **Factors · N off**: the factor switches (§7.2), one section per index and metal contract
     (NIFTY, GOLD, GOLDM, SILVER, SILVERM) with its count of factors off. Each row has the
@@ -3129,7 +3133,8 @@ bias, signals or paper trades, and nothing about it is stored.
   (`.1` the newest of them). A `tradedisha.log` in the same folder, without an app in its name,
   is read as the full app's. The log is set up by the app factory when it runs for real, in the
   dev server's reload worker too; tests leave logging alone. uvicorn's own errors reach the file,
-  its access lines do not. The Logs drawer reads it (§10.2).
+  its access lines do not. One of asyncio's is left out: a name lookup that failed after its
+  connect had timed out. uvloop does not end such a lookup, and the connect is logged already. The Logs drawer reads it (§10.2).
 - **The startup line.** Once the state is built, one INFO line says what the process
   is: the app, its packages with their versions, the roles and the connectors bound to
   them (the stand-in's name on replay and synthetic), the feed, the home folder, the
@@ -3607,7 +3612,8 @@ TradeDisha has no login route for cTrader: the credentials are entered in the ap
 - `state()` is `not_configured` (no client id or secret), `missing` (no access token),
   `valid` or `expired`. An access token lasts 2,628,000 s (about 30 days); a pasted one is
   dated from its save, a refreshed one by cTrader's `expiresIn`. The refresh token does not
-  expire.
+  expire. The connection's `auth_state()` is `refused` in the place of `valid` while a refusal
+  stands that no new token has mended, until the stream is opened again.
 - **Refresh.** `POST https://openapi.ctrader.com/apps/token?grant_type=refresh_token…`
   swaps the refresh token for a new pair. It is done before the stream opens and from an
   hourly check when under three days are left (both the connection's upkeep, run by the
@@ -3691,8 +3697,8 @@ refused.
     the server and says what happened, or cTrader's reason.
   - A line on getting the tokens from the Playground, with a link to
     `openapi.ctrader.com/apps`.
-  - While the state is `missing` or `expired` (and cTrader is set up), a warn chip beside
-    Admin, "cTrader token" or "cTrader expired", opens this drawer.
+  - While the login is `missing`, `expired` or `refused` (and cTrader is set up), a warn chip
+    beside Admin, "cTrader token", "cTrader expired" or "cTrader refused", opens this drawer.
 
 ---
 
@@ -3991,7 +3997,7 @@ class StrikeRow:
 class ChainState:
     index: str; expiry: date; step: float; atm: float; spot: float | None
     rows: dict[float, StrikeRow]
-    history: deque[ChainSnapshotMinute]   # the last 60 minutes
+    history: deque[ChainSnapshotMinute]   # 61 minutes: the longest window, and its first
     oi_baseline: "session_open" | "partial"
     next_expiry: date | None      # on the current chain only (§16.2)
 ```
@@ -4374,7 +4380,8 @@ are added; a vote that holds all day has no within-day figure there.
 - `rearm_hysteresis` (default 0 = off): if set > 0, a new signal in the *same* direction as
   the one that just ended requires `|bias|` to fall below
   `entry_threshold − rearm_hysteresis` (`setup_threshold` in the place of `entry_threshold`
-  under the trigger rule, §20.4) and re-cross first.
+  under the trigger rule, §20.4) and re-cross first. It is kept below `setup_threshold` (the
+  metals': below their `entry_threshold`), or no bias would ever re-arm the side.
 - Within hours: `market_open ≤ now < last_signal_time` (`last_signal_time_expiry` on
   expiry day; both 15:30 by default), and before the intraday day of the index's options ends
   (§28.1; the engine is given the paper trades' `TradeRules`), whichever is first: by
@@ -5291,7 +5298,7 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/shares` | the list (`SharesOut`): each share with its key, name, series, price step, lot, whether it is an F&O stock or was added, its price as it stands and its `year` (§27.6); the watchlists (`lists`, §27.8); today's continuous trading (`session_start`, `session_end`); `reason` when there is no list |
+| GET | `/shares` | the list (`SharesOut`): each share with its key, name, series, price step, lot, whether it is an F&O stock (`fno`) or on a watchlist (`added`; neither for one only held), its price as it stands and its `year` (§27.6); the watchlists (`lists`, §27.8); today's continuous trading (`session_start`, `session_end`); `reason` when there is no list |
 | GET | `/shares/search?q=` | shares on NSE by symbol or company (at most 60 characters asked, 20 found), each with `listed` |
 | POST | `/shares/{symbol}` | puts a share on the list (on the first watchlist, §27.8) and returns the list; 409 says why not |
 | DELETE | `/shares/{symbol}` | takes it off; 409 for an F&O stock, a share held or on order, or one not on the list |

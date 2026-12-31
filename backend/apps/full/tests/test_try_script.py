@@ -97,11 +97,12 @@ def trial(tmp_path: Path) -> Trial:
         ("full", True),
         ("nse,bullion", True),
         ("bullion,shares", True),
-        ("nse", False),
-        ("nse,shares", False),
+        ("nse", True),  # its view reads USD/INR, crude, gold and silver
+        ("nse,shares", True),
+        ("shares", False),
     ],
 )
-def test_the_mcx_ticks_are_played_when_the_app_has_bullion(
+def test_the_mcx_ticks_are_played_when_the_app_reads_them(
     trial: Trial, app: str, plays: bool, live: bool
 ) -> None:
     if live:  # today is not in a day file yet
