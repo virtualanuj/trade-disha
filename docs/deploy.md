@@ -297,6 +297,10 @@ than `~/apps/tradedisha`. The port and the database are read from the home's `.e
 then run by hand) have no `make` target: run them as they are, with `TRADEDISHA_HOME` set for a
 live home other than `~/apps/tradedisha`.
 
+**A second live home on one Mac** needs a port of its own in its `.env` and a service name of its own:
+set `TRADEDISHA_SERVICE` (`com.tradedisha.live` by default) with every command for it. `live-install`
+gives both agents that name, so its updater restarts its own app.
+
 **A restart while a market is open** is asked about first: the app's `/api/up` says which are
 open. `YES=1` answers. It loses about 20 seconds of ticks. A release asks before it builds.
 

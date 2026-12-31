@@ -16,6 +16,7 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>TRADEDISHA_HOME</key><string>@HOME@</string>
+        <key>TRADEDISHA_SERVICE</key><string>@LABEL@</string>
         <key>PATH</key><string>@PATH@</string>
     </dict>
     <key>WorkingDirectory</key><string>@HOME@</string>

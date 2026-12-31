@@ -47,7 +47,8 @@ milestone 47.
 **Asked** (30/12/2026): take up the defects listed in [future.md](future.md) one by one.
 
 **Decided:** in the file's order, each with its own tests and commit; a fixed one is taken out of the
-file. The owner parked D7 and D13: they are under "Bugs" below.
+file. The owner parked D7, D13 and D18: they are under "Bugs" below. D15 is left as it is, on the owner's word, and
+stays in future.md.
 
 The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue corrected in it
 (31/12/2026); what the fixes add is here alone.
@@ -101,7 +102,7 @@ The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue cor
   before, and a paper trade was opened in it at ₹0.05. Neither can happen now: no signal fires on an
   expired option, with the reason under the signal card, and no paper trade opens in an expired
   contract, from a signal or by hand, on any market. The builder's call: this holds on the synthetic
-  feed too, where hours are not kept. How such a session comes about is a defect of its own, D18.
+  feed too, where hours are not kept. How such a session comes about is a defect of its own, D18, under "Bugs" below.
 - **D11, `make try` did not know a list of apps** (spec §2.1, §2.2; milestone 57). With `APP=nse,bullion` a
   replayed day, or today beside the live app, had empty MCX tabs, and the list's own settings file was
   not found. Both work now, whatever the order the apps are typed in. The builder's call: an app that
@@ -123,6 +124,9 @@ The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue cor
   - A trial of the NSE app now goes on until MCX's close, as that app does live (spec §2.1).
   - Left in [future.md](future.md): a synthetic recording among live ones. The two share the index's key,
     so they are mixed before any replay.
+- **D16, the updater of a second live home acted on the first one's app** (spec §2.6; milestone 60). It was
+  told its home and not its service's name. It is told both now. Nothing changes for a Mac with one live
+  home, whose updater need not be installed again.
 
 ## Open
 
@@ -244,6 +248,20 @@ streaming until the next start, though it is still on the list. Until it is fixe
 whole watchlist and making it again takes the share off.
 
 *Fix:* remove by the row's own symbol or key, and bring the stored symbol up to date at the start.
+
+### D18. A session left running overnight still gives signals after its login has ended
+
+Parked by the owner on 31/12/2026. The code says so; what came of it was seen once, on 18/11/2026.
+
+The daily login ends at 03:30, and a socket that is open then stays open. The next morning, until
+somebody logs in, the feed counts as live (`nse:market/part.py:live` asks for a connection and a fresh
+tick, not for a login), so signals fire and paper trades open on the day before's session, where the
+design says that neither happens (spec §4). That session also takes an expiry day for an ordinary one
+when it began the day before: its signal hours, weights and levels are then not the expiry day's. An
+option past its expiry is refused. On the Analytics Token the app starts each day itself, so this is the
+daily login's alone. Until it is fixed, log in before the market opens, or use the Analytics Token.
+
+*Fix:* count the feed as not live while the login is not valid, or the session is an earlier day's.
 
 ## Deferred
 

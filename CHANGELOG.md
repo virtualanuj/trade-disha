@@ -70,6 +70,8 @@ No release places a real order: there is no order code in TradeDisha.
 - **On an MCX tab** the disabled Levels and Close buttons say that it is the bullion prices that are not live.
 - **Replaying in the bullion app** a day whose MCX file is gone says so. It had said that the feed was not
   delivering prices, or that the NSE market was closed.
+- **A second live app on one Mac**, installed under a service name of its own: an upgrade or a rollback from
+  its page restarts that app. It would have restarted the first one's.
 - **Live Feeds** shows a share's auction price and quantity. **Storage** no longer shows a database that is
   not yet divided as the books alone.
 - **`make try APP=nse`** with a recorded day has the votes of USD/INR, crude, gold and silver.

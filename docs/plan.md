@@ -1198,3 +1198,13 @@ request 2; spec §20.1, §28.1).
 - `scripts/try.sh`: the MCX ticks play for every app but the shares alone (spec §2.1).
 - **Tests.** Beside each part; `apps/nse/tests/test_holiday_files.py` for the files in a running app.
 - **Demo.** `make try APP=nse DAY=2026-12-24`: NIFTY's view has the votes of USD/INR, crude and gold.
+
+### Milestone 60. An updater restarts its own app
+
+**Goal.** Two live homes on one Mac, each with its updater (enhancements.md, request 2; deploy.md, Part 5).
+
+- `deploy/mac/updates.plist.template`: the updater's agent is given the service's name with the home.
+- **Tests.** `core:tests/test_deploy_release.py`: the agent `install` writes, and its own command run with
+  what launchd gives it.
+- **Demo.** In a throwaway home with a service name of its own: `live.sh install`, then an upgrade from the
+  page: that home's app restarts and the live one does not.

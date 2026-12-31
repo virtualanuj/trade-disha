@@ -23,20 +23,12 @@ prices. The two recordings share the index's key, so they are mixed already when
 
 ### D15. Memory and database left apart by a write that fails
 
+Left as it is by the owner (31/12/2026).
+
 *Read; not on any ordinary path.* A signal is taken out of memory before its end is written (both
 engines' `_end`), so a write that fails leaves the two apart until a restart. A hint's row is
 written before its trade's, so while the trade's row cannot be written a hint row is added at every
 pass. The rule everywhere else is to write first and adopt after (spec §31).
-
-### D16. The updater of a second live home would restart the first one's app
-
-*Read; it does not touch a Mac with one live home.* `deploy/mac/live.sh` takes the service's name from
-`TRADEDISHA_SERVICE`, and `install` gives the updater's agent its own name, but
-`deploy/mac/updates.plist.template` passes on the home alone. An updater installed under another name
-so works with the default name, `com.tradedisha.live`: an upgrade asked for in the second home
-would stop and start the first home's service.
-
-*Fix:* pass the name on in the template, with a test that the filled-in agent holds it.
 
 ### Suspected and not confirmed
 
@@ -44,18 +36,6 @@ would stop and start the first home's service.
 - Whether cTrader credentials saved while a token refresh is on its way can be overwritten by it.
 - One refusal (401) marks the Analytics Token as refused until a test in Admin → Upstox passes
   (`upstox:auth.py:mark_expired`). Whether Upstox ever answers 401 for another reason is not known.
-
-### D18. A session left running overnight still gives signals after its login has ended
-
-*Read; what came of it was seen once, on 18/11/2026.* The daily login ends at 03:30, and a socket that
-is open then stays open. The next morning, until somebody logs in, the feed counts as live
-(`nse:market/part.py:live` asks for a connection and a fresh tick, not for a login), so signals fire and
-paper trades open on the day before's session, where the design says that neither happens (spec §4).
-That session also takes an expiry day for an ordinary one when it began the day before: its signal
-hours, weights and levels are then not the expiry day's. An option past its expiry is refused. On the
-Analytics Token the app starts each day itself, so this is the daily login's alone.
-
-*Fix:* count the feed as not live while the login is not valid, or the session is an earlier day's.
 
 ## 2. Where version 1 does less than was asked
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import plistlib
 import shutil
 import signal
 import socket
@@ -28,7 +29,7 @@ pytestmark = pytest.mark.skipif(
 # What a release of the stand-in does is in the plan.json it was built with. Each start writes
 # down the data it found, before it changes any.
 APP = """
-import http.server, json, os, signal, sqlite3, sys, time
+import http.server, json, os, signal, socketserver, sqlite3, sys, time
 from pathlib import Path
 
 home = Path(os.environ["TRADEDISHA_HOME"])
@@ -88,7 +89,9 @@ class Up(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-http.server.HTTPServer(("127.0.0.1", int(os.environ["STAND_IN_PORT"])), Up).serve_forever()
+# not HTTPServer: it asks for the machine's name before it listens, which can take seconds
+socketserver.TCPServer.allow_reuse_address = True
+socketserver.TCPServer(("127.0.0.1", int(os.environ["STAND_IN_PORT"])), Up).serve_forever()
 """
 RUN = """#!/usr/bin/env bash
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -114,6 +117,12 @@ case "$*" in
         exit 1
     fi ;;
 esac
+"""
+
+
+# launchd, as far as `install` asks it: it knows the one service of the test, and any agent is taken
+LAUNCHCTL = """#!/bin/bash
+if [[ "$1" == print ]]; then [[ "$2" == */com.tradedisha.test-* ]]; fi
 """
 
 
@@ -176,7 +185,7 @@ class Mac:
             "TRADEDISHA_SERVICE": f"com.tradedisha.test-{port}",
             "STAND_IN_PORT": str(port),
             "STAND_IN_PYTHON": sys.executable,
-            "WAIT": "3",
+            "WAIT": "10",  # a start takes seconds beside the other tests
             "STOP_WAIT": "4",
         }
         script(tmp / "bin" / "uv", UV)
@@ -511,3 +520,26 @@ def test_a_build_that_fails_leaves_nothing_behind(mac: Mac, build: str) -> None:
     assert [s["release"] for s in mac.starts()] == ["one"]
     assert not (mac.home / ".lock").exists()
     assert mac.runs() == "one"
+
+
+def test_the_updater_of_a_home_with_its_own_service_name_acts_on_that_service(mac: Mac) -> None:
+    """Two live homes on one Mac: an updater told its home alone would take the usual name, and
+    stop and start the other home's app."""
+    script(mac.tmp / "bin" / "launchctl", LAUNCHCTL)
+    name = mac.env["TRADEDISHA_SERVICE"]
+    agents = mac.tmp / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    (agents / f"{name}.plist").touch()  # the app is a service already, and is left as it is
+    code, said = mac.live("install")
+    assert code == 0, said
+
+    agent = plistlib.loads((agents / f"{name}.updates.plist").read_bytes())
+    assert agent["Label"] == f"{name}.updates"
+    *command, what = agent["ProgramArguments"]
+    assert what == "tick"
+    given = agent["EnvironmentVariables"] | {"HOME": str(mac.tmp)}  # launchd's own, and no more
+    done = subprocess.run(
+        [*command, "status"], env=given, capture_output=True, text=True, check=True, timeout=60
+    )
+    assert f"(the service {name})" in done.stdout
+    assert f"updater: the service {name}.updates" in done.stdout
