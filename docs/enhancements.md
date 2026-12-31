@@ -7,11 +7,11 @@ builder's own calls) and where it is built. intent.md is not edited for a reques
 owner merges an item into intent.md, intent.md and this file together are the requirements.
 
 "Open" is what waits for a decision or for a look at a live market, some of it built and switched
-off; "Bugs" is the defects the owner has parked, known and not fixed; "Deferred" is what was
-considered and left for later, and is not built. The builder's own recommendations, and the defects
-found while the documents were checked against the code, are in [future.md](future.md).
+off; "Bugs" is the defects known and not fixed, parked by the owner; "Deferred" is what was
+considered and left for later, and is not built, the builder's own recommendations among it. An item
+of these three is taken out when it is fixed, built or turned down.
 
-The next request is **3**.
+The next request is **3**, and the next defect **D19**: a number is not used again.
 
 ## Requests
 
@@ -42,13 +42,14 @@ the new release wrote over it within the hour.
 **Built:** `deploy/mac/live.sh` (`set_aside`, `put_back`, `go_back`, `switch`, `restore`);
 milestone 47.
 
-### 2. The defects of future.md, one by one
+### 2. The defects of version 1, one by one
 
-**Asked** (30/12/2026): take up the defects listed in [future.md](future.md) one by one.
+**Asked** (30/12/2026): take up, one by one, the defects found while the documents were checked against
+the code. They were listed in a file of their own, `future.md`.
 
-**Decided:** in the file's order, each with its own tests and commit; a fixed one is taken out of the
-file. The owner parked D7, D13 and D18: they are under "Bugs" below. D15 is left as it is, on the owner's word, and
-stays in future.md.
+**Decided:** in the file's order, each with its own tests and commit. The owner parked D7, D13 and
+D18, and left D15 as it is: they are under "Bugs" below. When the rest was done (31/12/2026) the owner
+had what remained in the file parked here, under "Open", "Bugs" and "Deferred", and the file deleted.
 
 The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue corrected in it
 (31/12/2026); what the fixes add is here alone.
@@ -122,7 +123,7 @@ The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue cor
   - A re-arm distance has to be below the setup threshold, as both signal rules run, one of them in shadow. No
     version saved in the live home has one (spec §20.1).
   - A trial of the NSE app now goes on until MCX's close, as that app does live (spec §2.1).
-  - Left in [future.md](future.md): a synthetic recording among live ones. The two share the index's key,
+  - Left, under "Bugs" below: a synthetic recording among live ones. The two share the index's key,
     so they are mixed before any replay.
 - **D16, the updater of a second live home acted on the first one's app** (spec §2.6; milestone 60). It was
   told its home and not its service's name. It is told both now. Nothing changes for a Mac with one live
@@ -203,7 +204,13 @@ The upper limit that would pass over the strongest readings exists (`bias.entry_
 
 The database is two files, the books and the recorded data (spec §8.1), and its earlier days are
 day files beside them (spec §8.4). Nothing checks that they belong together, so a copy must take
-all of them.
+all of them. The builder recommends one check at the start, so that a copy that misses one says so.
+
+### Which delta sets a waiting signal's levels
+
+With ATR levels the target and stop follow the price with the delta the signal fired with; on expiry
+day, with the option's current delta. The code's own comments say the current one for both, and the
+documents describe what it does. For the owner to choose.
 
 ### Still to be seen live
 
@@ -249,6 +256,23 @@ whole watchlist and making it again takes the share off.
 
 *Fix:* remove by the row's own symbol or key, and bring the stored symbol up to date at the start.
 
+### D14. A synthetic recording in the folder of a live one
+
+The code says so; no such day is kept in the live home. It replays on the real contracts where that folder has the day's
+instrument file (`nse:market/part.py:_load_instruments`, the shares' the same), so its options have no
+prices. The two recordings share the index's key, so they are mixed already when that happens.
+
+*Fix:* none is worth it. Keep the synthetic feed's database apart (`TRADEDISHA_DB_PATH`).
+
+### D15. Memory and database left apart by a write that fails
+
+Left as it is by the owner on 31/12/2026.
+
+The code says so; it is not on any ordinary path. A signal is taken out of memory before its end is written (both
+engines' `_end`), so a write that fails leaves the two apart until a restart. A hint's row is
+written before its trade's, so while the trade's row cannot be written a hint row is added at every
+pass. The rule everywhere else is to write first and adopt after (spec §31).
+
 ### D18. A session left running overnight still gives signals after its login has ended
 
 Parked by the owner on 31/12/2026. The code says so; what came of it was seen once, on 18/11/2026.
@@ -263,12 +287,68 @@ daily login's alone. Until it is fixed, log in before the market opens, or use t
 
 *Fix:* count the feed as not live while the login is not valid, or the session is an earlier day's.
 
+### Suspected and not confirmed
+
+- Whether USD/INR still counts as fresh after its market shuts at 17:00.
+- Whether cTrader credentials saved while a token refresh is on its way can be overwritten by it.
+- One refusal (401) marks the Analytics Token as refused until a test in Admin → Upstox passes
+  (`upstox:auth.py:mark_expired`). Whether Upstox ever answers 401 for another reason is not known.
+
+### Texts and comments that are wrong
+
+What the trader reads:
+
+- **Config → bullion**: "Bullion has no option chain, so its bias rests mostly on trend"
+  (`bullion:parameters.py`). MCX options are a group of its bias.
+- **Config → NSE**: the help of `weights.expiry_oi_weight_factor` says that trend and premium take
+  the OI group's share on expiry day; the macro group does too.
+- **A gold or silver signal's tooltip** names "the contract set in Config, Bullion"
+  (`frontend/src/modules/trade/components/SignalActions/SignalActions.tsx`). There is no such
+  setting.
+- **Config → bullion**: the help of `event_block_trades` says that it refuses trades opened by hand;
+  it refuses a signal's trade too. And `config/bullion/us-events.txt` gives the end of bullion's
+  signal hours as 22:45; it is 23:00, or 23:25 when MCX closes at 23:55.
+- **A trade's chart** with no ticks sends the trader to "Data, Delete ticks"
+  (`frontend/src/modules/trade/components/TradeChart/TradeChart.tsx`); it is Admin → Storage.
+- **The trades summary** says R is "from fill to stop"; it is measured from the stop the trade
+  opened with.
+- **The last-signal times** (NIFTY's 15:30, bullion's 23:55) fall after the end of intraday trading,
+  so they limit only trades opened by hand. Their help does not say so.
+
+What a developer reads (no effect on what the app does):
+
+- `core:engine/bias_common.py` and `core:engine/signal_common.py` name files that are each market's
+  own (`nse:engine/bias.py`, `bullion:engine/signals.py`).
+- `bullion:engine/signals.py` (levels as a percentage), `bullion:engine/bias.py` (no world price)
+  and `bullion:indicators/futures.py` (no option chain) describe less than there is.
+- `core:apps.py`, `core:modules.py`, `core:parameters/model.py` and
+  `frontend/src/core/lib/modules.ts` leave the shares out of the markets; `macro:config.py` and
+  `macro:module.py` say that macro is in every app.
+- `core:main.py` and `core:app_state.py` say that every installed connector is opened; only the
+  app's are.
+- `core:clock.py` says that `epoch_ms_now` is only for latency; `core:engine/evidence.py` and
+  `core:api/schemas.py` speak of US rows and hops.
+- `macro:indicators/votes.py` points to a file of the bullion package as its own;
+  `nse:research/stats.py` says that NIFTY is judged after the close.
+- `trade:trades.py` and `trade:api/trades.py` speak of choosing a metal's mini; `trade:hints.py`
+  gives the square-off as 15:35.
+- On the page, `frontend/src/core/lib/frameBatch.ts` speaks of a signal's sound, and comments in
+  `frontend/src/core/lib/panels.ts`, `frontend/src/core/components/Live/Live.tsx` and
+  `frontend/src/core/components/Drawer/Drawer.tsx` of panels closed and a Data view.
+
+Code that nothing uses: `AppDeclaration.bindings` (the settings decide, not the app:
+`core:apps.py`); `NOT_TAKEN_MS` in `core:updates.py`; the headlines' and the chain's summaries for a
+minimised panel, which is never drawn; the retired parameter names that `bullion:parameters.py`
+still accepts; the table `share_picks`.
+
 ## Deferred
 
 ### A cloud server
 
 The app does not know where it runs (spec §2.4), people can sign in (spec §9.6) and
-[deploy.md](deploy.md) describes a server; none has been set up.
+[deploy.md](deploy.md), Part 3, has the steps to set up a server by hand; none has been set up. A
+script would add the machine itself, a copy of the database before a migration, and the backups' copy
+elsewhere.
 
 ### Strike ladder (ATM ±3)
 
@@ -312,3 +392,78 @@ An app only its own machine can reach takes its page from `localhost` or a loopb
 alone, and refuses another website's sockets and changes (spec §9.7). A site that points its own
 name at the machine can still read by a plain GET; closing that needs a list of the host names
 the app answers to.
+
+### Where version 1 does less than was asked
+
+The requirements once said more than the app does. intent.md now says what is built; these are the
+differences, for the owner to accept or to ask for.
+
+- **Waking from sleep.** Asked: live prices within a couple of seconds. Built: within about a
+  minute. A socket that died while the computer slept is noticed only by the library's own ping (20
+  seconds, and 20 more to give up), as `upstox:feed/client.py` sets none of its own. *To do:* notice
+  the jump in the clock, or a silence in market hours, and connect again at once.
+- **A start after the open.** Asked: the whole view is valid at once. Built: the chart and the price
+  trend are; the votes that compare the chain, open interest or order flow over minutes gather them
+  again, as the chain's history is in memory alone. *To do:* read it back from the recorded chain
+  minutes.
+- **A gap in the shares' feed.** Missed minutes are fetched for the share that is open, and for
+  another when it is opened; not for the whole list.
+- **A share in doubt after a company event.** Asked: a sale by hand is taken and waits. Built: it is
+  refused until the doubt is cleared.
+- **Scores for every recommendation.** Only NIFTY's are followed live after they fire. A metal's are
+  worked out afterwards by the research tool.
+
+### Recommendations for the signals
+
+In the order they would tell the trader most, after deciding on what is already measured (under "Open"
+above, "What the analysis of signal accuracy recommends"). The measurements are in
+[research.md](research.md), Part 2.
+
+1. **Score gold's and silver's signals live**, tick by tick as NIFTY's are, in place of the research
+   report's 1-minute bars.
+2. **Let `nse:tools/score.py` replay the other markets too**, so that a trial is judged on the bias
+   the live app has: today it leaves the macro votes out.
+3. **Read the premium factors at the true ATM strike**, not at the chain's centre, which can be one
+   strike off.
+4. **Small additions the research asked for**: no signal on the day before expiry as a parameter; a
+   switch for gold's signals alone; group weights for each metal; a time stop; a gate against
+   chasing a move already made; the option's price kept at the end of the horizon; 1-minute candles
+   of the spot prices.
+
+### Recommendations for the shares and the running of the app
+
+- **MCX's closing time**, 23:30 or 23:55, worked out from the US daylight saving dates in place of a
+  setting changed by hand twice a year.
+- **The hours a release asks about**: `/api/up` counts NSE as shut from 15:30, while options trade
+  until 15:45 and the shares' closing session runs to 16:00. A release at 15:35 asks nothing.
+- **A benchmark stretch with shares in it**: today's recording has none, so the shares app's figures
+  say little (spec §12.6).
+- **A copy of the backups off this Mac.** They are on the same disk as the books.
+- **`make` targets** for the live app's restart and removal, which `deploy/mac/live.sh` has and the
+  Makefile does not.
+
+### Recommendations for the code
+
+Each when its part is next changed for a feature, not before.
+
+- **The settlement out of `PaperTradeManager`**, in the shape of the shares' `LoanDesk`; the share
+  book's sessions and read-only views likewise.
+- **One signal lifecycle for NIFTY and the metals**: the two engines share how a signal ends,
+  expires and is re-armed. D15 is in both, and D10 would be asked in one place, which is the
+  argument for it.
+- **One reconnecting socket on the page**: `MarketSocket`, `OwnSocket` and `RawFeedSocket` each have
+  their own.
+- **The largest components split**: `TradeLog` (926 lines), `TradeChart`, `OptionWeek`, `ShareBook`,
+  `ConfigDrawer`; one hook for sending a form, one shell for the tickets, one helper for IST in
+  place of three offsets.
+- **Focus in drawers and tickets**: moved in, kept in, and put back on closing.
+- **A transaction where one is meant**: `nse:tools/score.py` and `nse:research/rebuild.py` use
+  `with` on a connection that opens none.
+- **A narrow protocol for what `trade` is given**, so that "no network" is checked beyond its
+  imports; and the rest of NIFTY's paper-trade tests moved to `trade`.
+- **An index on a recorded table that already has rows** cannot be added by a migration. None needs
+  it yet.
+- **A test that holds dd.md against the schemas**: nothing says when a new table or column is
+  missing from it.
+- **The citation test** reads no SQL and no configuration file, so a wrong section number there is
+  not caught.

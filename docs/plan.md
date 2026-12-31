@@ -944,7 +944,7 @@ From here a demo may need a broker account. No test does: they fake Upstox's RES
 - [intent.md](intent.md), [spec.md](spec.md), this plan, [signal.md](signal.md), [dd.md](dd.md),
   [developer.md](developer.md), [deploy.md](deploy.md), [research.md](research.md), `README.md` and
   `CLAUDE.md`. Requests made after version 1 go in [enhancements.md](enhancements.md),
-  recommendations in [future.md](future.md).
+  with the known bugs and the recommendations.
 - The checklist below, worked through on trading days.
 - **Tests.** In `core:tests/` `test_spec_citations.py` (every `§` cited names a heading),
   `test_doc_paths.py` (every path cited exists), in `apps/full/tests/` `test_param_sections.py` (the

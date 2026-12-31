@@ -633,8 +633,8 @@ Things that are easy to get wrong, by package.
   the design: NIFTY's factors (Part 1), how the recorded signals turned out and what to change
   (Part 2; the base for the next analysis, rerun with `nse:tools/research.py signals`), the strike
   ladder, not built (Part 3), and what a change costs to test (Part 4). `docs/enhancements.md`
-  takes the requests after version 1, and `docs/future.md` the builder's recommendations and
-  the defects found and not yet fixed.
+  takes the requests after version 1, what is open, the known bugs, and what is deferred, the
+  builder's recommendations included.
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
   request gets its own numbered item there (the numbers start at 1 after version 1): what was
   asked, what was decided (with the owner, and the builder's calls) and where it is built. Do not
@@ -646,8 +646,9 @@ Things that are easy to get wrong, by package.
 - CHANGELOG.md describes version 1 for the user, and what changes after it goes under "Unreleased"
   (Admin → App shows that section and the newest dated one, 8,000 characters of each). The git tags
   carry on from `release-2.1.1`; those before mark steps in the building of version 1.
-- A defect or an improvement noticed along the way and not asked for goes in future.md; one that is
-  fixed or built is taken out of it.
+- A defect or an improvement noticed along the way and not asked for goes in enhancements.md: a
+  defect under "Bugs" with the next D number (none is used twice), an improvement under "Deferred".
+  One that is fixed or built is taken out.
 - intent.md, spec.md and the guides describe the app as it is, as one design: no milestone tags,
   dates or "added later" wording. spec.md is in nine parts (the suite, core, connectors, macro,
   NSE, bullion, shares, paper trading, quality; spec §1 to §34), each section opening with the

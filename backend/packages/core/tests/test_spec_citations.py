@@ -26,7 +26,6 @@ DOCS = (
     "docs/deploy.md",
     "docs/research.md",
     "docs/enhancements.md",
-    "docs/future.md",
     "README.md",
     "CLAUDE.md",
 )

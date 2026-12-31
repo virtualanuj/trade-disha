@@ -142,5 +142,5 @@ shares, watched live, with recommendations explained and trades made on paper.
 - Not yet watched on a live market: share orders in the auctions, a company event on a share held, a
   past expiry fetched from Upstox, and the charges for shares beside a real contract note.
 - A cloud server and the Mac over Tailscale are written down (docs/deploy.md) and not tried.
-- The defects known and not yet fixed are in docs/future.md. The first: a signal still waiting when
+- The defects known and not yet fixed are in docs/enhancements.md. One of version 1: a signal still waiting when
   the app stops stays "active" in the history.

@@ -192,8 +192,7 @@ What is still open (spec §34):
 | [docs/developer.md](docs/developer.md) | A guided reading of the code: how the suite is put together (packages, apps, the module seam, connections), a signal from tick to screen, and checklists for adding a market or a connector. |
 | [docs/deploy.md](docs/deploy.md) | Where the app can run, always the same app (spec §2.4): your own machine, a cloud server, the Mac over Tailscale (these two written, not yet tried), and the owner's live app with its releases (Part 5). |
 | [docs/research.md](docs/research.md) | Research and analysis, in four parts: how well each part of NIFTY's bias predicts; how the recorded signals turned out and what would improve them; what signals for ATM ±3 strikes would take; what a code change costs to test. |
-| [docs/enhancements.md](docs/enhancements.md) | Requests made after version 1, each with what was asked, what was decided and where it is built; what is still open; and the Deferred list of what is not built. |
-| [docs/future.md](docs/future.md) | Recommendations: possible bugs and improvements worth considering. |
+| [docs/enhancements.md](docs/enhancements.md) | Requests made after version 1, each with what was asked, what was decided and where it is built; what is still open; the bugs known and not fixed; and the Deferred list of what is not built, with the recommendations. |
 | [CHANGELOG.md](CHANGELOG.md) | What version 1 has, and what changes for the user after it. |
 
 ## Stack

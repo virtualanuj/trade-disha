@@ -17,7 +17,7 @@ How to read it:
 - **Each recommendation says whether it is built.** "Built" names the parameter or the spec
   section that carries it. "Not built" means the app does not do it. What waits for the
   owner's decision is also under "Open" in [enhancements.md](enhancements.md), and what is
-  worth building in [future.md](future.md).
+  worth building under "Deferred" there.
 - **Parameters are named as in the Config drawer** (`bias.entry_threshold` in NIFTY's
   section, `bullion.entry_ceiling` in the metals'). The values given as defaults are those of
   `config/nse/params.toml` and `config/bullion/params.toml`.
