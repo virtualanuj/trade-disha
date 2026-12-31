@@ -56,6 +56,7 @@ READS: dict[str, tuple[str, ...]] = {
     ),
     f"{_CORE}/test_boundaries.py": ("backend/*.py", "frontend/src/*", "scripts/build.sh"),
     f"{_CORE}/test_no_orders.py": ("backend/*.py",),
+    f"{_CORE}/test_deploy_proxy.py": ("deploy/*",),
     f"{_CORE}/test_deploy_release.py": ("deploy/*",),
     f"{_CORE}/test_deploy_updates.py": ("deploy/*",),
     f"{_CORE}/test_reads.py": ("backend/*.py",),

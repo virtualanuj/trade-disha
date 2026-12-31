@@ -1,0 +1,19 @@
+# The proxy in front of the app, on a home network and on a server alike (docs/deploy.md, Parts 3
+# and 5). It ends HTTPS and passes everything on, the sockets included, with the browser's Host,
+# address and scheme.
+#
+#   TRADEDISHA_SITE       the name the page is opened by: trade.example.com, tradedisha.local
+#   TRADEDISHA_APP_PORT   the app's port on this machine (8000)
+#   TRADEDISHA_HTTP_PORT  the port that sends http:// to https:// (80)
+#
+# The certificate follows from the name: a public one for a domain, one of Caddy's own authority
+# for a .local name, which each device is told to trust once.
+{
+	admin off
+	skip_install_trust
+	http_port {$TRADEDISHA_HTTP_PORT:80}
+}
+
+{$TRADEDISHA_SITE} {
+	reverse_proxy 127.0.0.1:{$TRADEDISHA_APP_PORT:8000}
+}

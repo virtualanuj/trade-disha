@@ -14,6 +14,12 @@ No release places a real order: there is no order code in TradeDisha.
 
 ## [Unreleased]
 
+### Added
+
+- **The live app by name:** `make live-proxy` opens it at `https://tradedisha.local` on the Mac, behind the
+  same proxy a server would have. It needs the sign-in on, and the Mac is told once to trust its
+  certificate. A phone on the same Wi-Fi can open it where the router lets it find the name. `make live-proxy-remove` takes it out again.
+
 ### Changed
 
 - **An upgrade that fails no longer needs you.** The data is set aside before each upgrade. If the new

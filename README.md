@@ -314,6 +314,8 @@ make live-app APP=nse      # the live app becomes another app, at the commit tha
 make live-status           # what runs and what answers; live-logs, live-stop, live-start
 make live-install          # the app and its updater as launchd agents: from login on, after a crash
 make live-check            # what the updater does every 5 minutes, once, by hand
+make live-proxy            # the live app at https://tradedisha.local on this Mac (needs Caddy
+                           # and the sign-in on); live-proxy-status, live-proxy-remove
 make try                   # a change from source on the synthetic feed, in a throwaway home, page on :5174
 make try DAY=2026-12-24    # the same on a recorded day of the live app, with nothing built
 make try DAY=2026-12-28 FROM=11:00 BOOKS=1   # from 11:00 on, with your trades, bank and parameters

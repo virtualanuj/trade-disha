@@ -1,4 +1,4 @@
-.PHONY: live-check live-app live-install live-logs live-start live-status live-stop release releases rollback try accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev move-market-data setup split start test user-add user-list user-new user-remove user-reset
+.PHONY: live-check live-app live-install live-logs live-proxy live-proxy-remove live-proxy-status live-start live-status live-stop release releases rollback try accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev move-market-data setup split start test user-add user-list user-new user-remove user-reset
 
 # APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
@@ -38,6 +38,7 @@ try:            ## uncommitted code from source in a throwaway home, page on :51
 # The live app on this Mac (docs/deploy.md, Part 5): its home is LIVE_HOME, apart from the repository
 LIVE_HOME ?= $(HOME)/apps/tradedisha
 LIVE_SH = TRADEDISHA_HOME='$(LIVE_HOME)' YES='$(YES)' ./deploy/mac/live.sh
+PROXY_SH = TRADEDISHA_HOME='$(LIVE_HOME)' ./deploy/mac/proxy.sh
 
 release:        ## put a commit on the live app (COMMIT=, default HEAD; APP= to change the app too)
 	@$(LIVE_SH) release '$(or $(COMMIT),HEAD)' $(if $(APP),'$(APP)')
@@ -56,6 +57,12 @@ live-check:     ## do what the page asked for and look for updates now (the upda
 
 live-status live-logs live-start live-stop live-install:  ## the live app: what runs, its console, start, stop, the service
 	@$(LIVE_SH) $(subst live-,,$@)
+
+live-proxy:     ## the live app at https://tradedisha.local, on the home network too (the sign-in must be on)
+	@$(PROXY_SH) install
+
+live-proxy-status live-proxy-remove:  ## the proxy: what runs and answers; take it out (the app is not restarted)
+	@$(PROXY_SH) $(if $(filter %-remove,$@),uninstall,status)
 
 build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, run.sh)
 	./scripts/build.sh '$(APP)'

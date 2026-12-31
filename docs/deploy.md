@@ -23,8 +23,8 @@ folder can move from one to another.
 |---|---|---|---|---|
 | App | from source, or the bundle | the bundle | the bundle | the bundle, one per release |
 | Home | the repository, or any folder | a folder on the server's data disk | as Part 5 | `~/apps/tradedisha` |
-| In front of it | nothing | a proxy, for HTTPS | Tailscale, for HTTPS | nothing |
-| `TRADEDISHA_SIGN_IN` | off, or on | on | on | off, or on |
+| In front of it | nothing | a proxy, for HTTPS | Tailscale, for HTTPS | nothing, or the server's proxy |
+| `TRADEDISHA_SIGN_IN` | off, or on | on | on | off, or on; on behind the proxy |
 | Kept running by | you | a service of the server's | as Part 5 | launchd |
 
 ### What a deployment works with
@@ -108,9 +108,9 @@ To keep a live app apart from the folder you develop in, see Part 5.
 ## Part 3: a cloud server
 
 **Written, not yet tried.** No server has been set up. The repository has what the app needs for
-one (the bundle, the sign-in, `make user-new`, `/api/up`), and nothing that creates a server,
-installs a proxy or a service on it, or ships a release to it: those steps are done by hand, with
-the tools of your choice.
+one (the bundle, the sign-in, `make user-new`, `/api/up`, the proxy's configuration), and nothing that
+creates a server, installs the proxy or a service on it, or ships a release to it: those steps are done
+by hand, with the tools of your choice.
 
 ```
 browser --HTTPS--> proxy :443 --> TradeDisha 127.0.0.1:8000 (sign-in; page, /api, /ws*)
@@ -127,7 +127,10 @@ browser --HTTPS--> proxy :443 --> TradeDisha 127.0.0.1:8000 (sign-in; page, /api
   Finished days are moved to day files, about a tenth of the size (spec §8.4).
 - **A proxy** on the same machine that ends HTTPS and passes everything to `127.0.0.1:8000`,
   WebSockets included, with the `Host`, `X-Forwarded-For` and `X-Forwarded-Proto` headers. The
-  app's port stays closed to other machines.
+  app's port stays closed to other machines. `deploy/proxy/Caddyfile` does this with
+  [Caddy](https://caddyserver.com/), the same file as on the Mac (Part 5): give it the domain in
+  `TRADEDISHA_SITE`, point the domain at the server and open ports 80 and 443, and Caddy gets a
+  public certificate by itself.
 - **A service** that starts `run.sh` at boot and again after a crash, with `TRADEDISHA_HOME` set,
   and that waits for the data disk: started without it, the app would make a new, empty database.
 - **Its own Upstox account**, on the Analytics Token (spec §13.4). The daily login also works:
@@ -368,6 +371,49 @@ in a release that then did not start, leaves no trace.
   folder's copy and is the way out.
 - With the sign-in on, every signed-in user may press Upgrade.
 - The Mac must be awake and online for the updater to look.
+
+**By name, on the home network**
+
+`make live-proxy` puts the server's proxy (Part 3) in front of the live app, so it opens at
+`https://tradedisha.local` on the Mac and on a phone on the same Wi-Fi:
+
+```
+Mac, phone --HTTPS--> Caddy :443 --> 127.0.0.1:8000  live app (sign-in on)
+      ^ tradedisha.local, announced on the home network; the Mac keeps its own name
+```
+
+1. `brew install caddy` (once; not as a service of Homebrew's).
+2. Add a user: `TRADEDISHA_HOME=~/apps/tradedisha ~/apps/tradedisha/current/run.sh user add NAME`.
+3. Put `TRADEDISHA_SIGN_IN=true` in the live home's `.env`, then `make live-stop` and
+   `make live-start`. See at `http://127.0.0.1:8000` that you can sign in and prices move.
+4. `make live-proxy`. It refuses while the app does not ask for a sign-in.
+5. Tell each device once to trust the certificate; the command prints how. On the iPhone: AirDrop
+   `root.crt`, install the profile, then switch it on in Settings → General → About →
+   Certificate Trust Settings.
+
+| Command | What it does |
+|---|---|
+| `make live-proxy` | Installs two launchd agents (`deploy/mac/proxy.sh`): `com.tradedisha.live.proxy`, Caddy with `deploy/proxy/Caddyfile`, and `com.tradedisha.live.name`, which announces the name and follows the Mac's address (`deploy/mac/announce.sh`). `SITE=` is another name. After a change to either file, or to the app's port, run it again. |
+| `make live-proxy-status` | Whether both run, the page answers and the name is found. It warns when the app asks for no sign-in. |
+| `make live-proxy-remove` | Takes both out. The app is not restarted. |
+
+- **A phone has to find the name,** which it does by a message to every device on the Wi-Fi (Bonjour).
+  Some routers drop these between devices: on the owner's home network the phone found the name only
+  now and then, while the Mac always does. Opening the Mac by its address does not help, as the
+  certificate is for the name alone. Look in the router for client or AP isolation and for IGMP
+  snooping; a domain of one's own, pointed at the Mac's address, would not need these messages.
+- **It is apart from the releases:** its files are in the home's `proxy/`, and a release or a rollback
+  does not touch it. While the app restarts, the page waits for it as it always does.
+- **`http://127.0.0.1:8000` goes on working**, with the sign-in, and is the way in without a network.
+  Upstox's daily login returns there, so log in there, on the Mac. The Analytics Token needs nothing.
+- **Going back:** `make live-proxy-remove`. To be without the sign-in too, do that first, then take
+  `TRADEDISHA_SIGN_IN` out of `.env` and restart: in the other order the app would be open to the
+  network for a while. The app's feed does not pass through the proxy, and no data changes.
+- **`proxy/` holds the key of Caddy's own certificate authority.** A device that trusts it trusts
+  whatever that key signs, so only `root.crt` ever leaves the folder. The folder stays after a
+  removal, for another time; to be rid of it, delete it and the certificate on each device.
+- **What a server has and this does not:** a public certificate, a name in DNS, a firewall, a service
+  of its own system, and Upstox reached from another address. Away from home, see Part 4.
 
 **Beside development**
 

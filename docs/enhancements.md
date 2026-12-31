@@ -11,7 +11,7 @@ off; "Bugs" is the defects known and not fixed, parked by the owner; "Deferred" 
 considered and left for later, and is not built, the builder's own recommendations among it. An item
 of these three is taken out when it is fixed, built or turned down.
 
-The next request is **3**, and the next defect **D19**: a number is not used again.
+The next request is **4**, and the next defect **D19**: a number is not used again.
 
 ## Requests
 
@@ -129,6 +129,28 @@ The owner had the statements of intent.md that D1, D2, D4 and D5 made untrue cor
   told its home and not its service's name. It is told both now. Nothing changes for a Mac with one live
   home, whose updater need not be installed again.
 
+### 3. The live app by a friendly name, set up as a server is
+
+**Asked** (31/12/2026): a reverse proxy on the Mac, identical to the one planned for the cloud server,
+to open the live app by a friendly name in place of `localhost:8000`, on the Mac and on the phone over the
+home Wi-Fi; and how to go back if it does not work.
+
+**Decided** (deploy.md, Parts 3 and 5): `https://tradedisha.local`, with the Mac keeping its own name, and
+the sign-in turned on, which it was not. The builder's calls:
+
+- One Caddyfile does for the Mac and a server: the certificate follows from the name.
+- The name is announced by a small service of its own, which follows the Mac's address and passes over a
+  VPN's, so neither the Mac nor the router is set up for it.
+- The proxy is not installed in front of an app that asks for no sign-in, as anyone on the network could
+  then use it.
+- It is apart from the app and its releases: taking it out is one command and no restart, and
+  `http://127.0.0.1:8000` works all the while.
+
+**Tried** (01/01/2027), in a throwaway home: from the Mac all of it works, with a VPN on too. The phone
+found the name only now and then, so the owner goes on with the Mac alone; the phone is under "Open" below.
+
+**Built:** `deploy/proxy/Caddyfile`, `deploy/mac/proxy.sh`, `deploy/mac/announce.sh`; milestone 61.
+
 ## Open
 
 ### Performance: the stages still to build
@@ -211,6 +233,15 @@ all of them. The builder recommends one check at the start, so that a copy that 
 With ATR levels the target and stop follow the price with the delta the signal fired with; on expiry
 day, with the option's current delta. The code's own comments say the current one for both, and the
 documents describe what it does. For the owner to choose.
+
+### The live app by name on the phone
+
+On the owner's Wi-Fi the phone's lookups of `tradedisha.local` mostly do not reach the Mac, though the phone
+opens the Mac by its address and answers when asked directly. The router is the likely cause: another
+device's messages to the whole network were lost in the same way. HTTPS, the sign-in and moving prices were
+not seen on the phone. The ways on: the router's settings (client isolation, IGMP snooping), or a domain of
+the owner's own pointed at the Mac, which the builder recommends, as it needs no certificate on the phone and
+can move to a server (deploy.md, Part 5).
 
 ### Still to be seen live
 

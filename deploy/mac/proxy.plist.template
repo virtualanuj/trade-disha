@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The proxy in front of the live app as a launchd agent (deploy/mac/proxy.sh install fills in
+     the @...@). -->
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>@LABEL@.proxy</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@CADDY@</string>
+        <string>run</string>
+        <string>--adapter</string><string>caddyfile</string>
+        <string>--config</string><string>@HOME@/proxy/Caddyfile</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>TRADEDISHA_SITE</key><string>@SITE@</string>
+        <key>TRADEDISHA_APP_PORT</key><string>@APP_PORT@</string>
+        <key>TRADEDISHA_HTTP_PORT</key><string>@HTTP_PORT@</string>
+        <key>XDG_DATA_HOME</key><string>@HOME@/proxy/data</string>
+        <key>XDG_CONFIG_HOME</key><string>@HOME@/proxy/config</string>
+    </dict>
+    <key>WorkingDirectory</key><string>@HOME@/proxy</string>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ThrottleInterval</key><integer>10</integer>
+    <key>StandardOutPath</key><string>@HOME@/data/logs/proxy.log</string>
+    <key>StandardErrorPath</key><string>@HOME@/data/logs/proxy.log</string>
+</dict>
+</plist>

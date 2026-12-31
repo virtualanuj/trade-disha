@@ -1208,3 +1208,17 @@ request 2; spec §20.1, §28.1).
   what launchd gives it.
 - **Demo.** In a throwaway home with a service name of its own: `live.sh install`, then an upgrade from the
   page: that home's app restarts and the live one does not.
+
+### Milestone 61. The live app by a friendly name
+
+**Goal.** The live app at `https://tradedisha.local`, behind the proxy a server would have
+(enhancements.md, request 3; deploy.md, Parts 3 and 5).
+
+- `deploy/proxy/Caddyfile`: the proxy's configuration, for the Mac and a server alike.
+- `deploy/mac/proxy.sh`: puts the proxy and the name in as launchd agents, says how they are, takes them
+  out. `deploy/mac/announce.sh`: the name on the home network. `make live-proxy`, `live-proxy-status`,
+  `live-proxy-remove`.
+- **Tests.** `core:tests/test_deploy_proxy.py`: refused without the sign-in, the agents, the name after a
+  change of address, and the real proxy in front of a stand-in for the app where Caddy is installed.
+- **Demo.** In a throwaway home with a service name of its own: the app on the synthetic feed at
+  `https://tradedisha-try.local:8443`, signed in to from the Mac; then taken out, with the app still running.

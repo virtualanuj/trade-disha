@@ -42,6 +42,8 @@ make release    # put HEAD on the owner's live app (COMMIT=, APP= to change the 
                 # (RESTORE=1: past a database change, losing what was done since), releases,
                 # live-app APP=, live-status, live-logs, live-stop, live-start, live-check
                 # (deploy.md, Part 5); a pushed commit can also go live from Admin → App
+make live-proxy # the live app at https://tradedisha.local behind Caddy (deploy/proxy/Caddyfile, for a
+                # server too); refused with the sign-in off. live-proxy-status, live-proxy-remove
 make start      # build the working folder's bundle (dist/<app>/) and run it on the .env's port, the repo as home
 make start APP=nse      # the NSE-only app; APP=shares, APP=bullion the other lean ones (also on
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
